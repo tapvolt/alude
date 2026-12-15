@@ -1,0 +1,68 @@
+# First COM execution path
+
+1. `src/main.c` accepts `ALUDE program.com [arguments ...]`. Only `argv[1]` names the program. The CLI validates the entire command tail before [optional host settings discovery](conventional-ram.md#discovery). It [acquires conventional RAM](#host-allocation), clears the successful allocation, maps it at linear `02000h` and borrows a [checked destination](guest-memory.md#one-translation-for-every-access) at `0200:0100` for `host_read`. The 65,279 bytes through `FFFEh` include one oversize probe byte, so no seek is needed. A failed check skips the host read. Either check or read failure returns status 10 without execution. No guest operation takes a path. The POSIX adapter uses stdio; the Amiga adapter uses native DOS `Open`/`Read`/`Close`/`Output`/`Write`.
+2. `src/dos/com.c` receives the same `GuestMemory`, the explicit arena byte count, image length and separate command tail. `com_start` accepts 1–65,278 bytes, checking for MZ/ZM with two guest byte reads only when both bytes are in the image. COM has no magic number: this is a size and format gate, not proof of valid code. After validating the tail, it borrows the full 64 KiB window at `0200:0000`. It validates the [arena extent](conventional-ram.md#from-a-successful-allocation-to-a-dos-program) and one [program block](guest-memory.md#dos-accounting-not-protection) owned by PSP `0200h`, checking that the exclusive end fits a word before changing any bytes. It clears the PSP, writes `CD 20`, the validated end at `0002h` (`00 12` at 72 KiB, `00 A0` at 640 KiB) and the counted tail. It preserves the image and zeros the rest of the window including the return word, leaving any extra RAM and guards untouched. Only then does it set CS=DS=ES=SS=`0200h`, IP=`0100h`, SP=`FFFEh`, FLAGS=`0202h` (DF clear) and all remaining general registers to zero. Setup failure leaves the map contents, CPU and block table unchanged and prevents execution. No environment or relocations.
+3. `com_run` owns the table until it returns. Guest writes to the PSP do not change ownership. No guest call can allocate, free or resize a block. `com_run` passes only the map, not the table, to `cpu_run` on entry and after each returning interrupt. The interpreter uses [checked logical addresses](guest-memory.md#access-and-commit-order), including for odd little-endian words. It makes no OS calls and never borrows guest bytes. The loader uses file length for validation and zero-fill. The CPU sees only the [mapped segment](#execution-bounds), so copied or modified instructions can execute anywhere in it. The initial-stack `RET` still reaches the PSP's `INT 20h`. Each COM run has a [one-million-unit execution budget](#execution-bounds), retained across intercepted interrupts, so loops and repeated copies return control to the host deterministically. See [instruction coverage](instruction-coverage.md).
+4. Interrupts are intercepted, not dispatched through a guest vector table or stack. INT 20h returns 0 and INT 21h/AH=4Ch returns AL. [Returning INT 21h calls](../../src/dos/output.c) use the same map. AH=02h writes DL and returns it in AL. AH=09h reads DS:DX bytewise until the first `$`, without wrapping at `FFFFh`. Reaching the mapping or offset limit first gives `unterminated DOS string` with no output. Only after finding `$` does it borrow the preceding bytes for one write (none for empty text) and return `$` in AL on success. AH=40h writes [counted stdout](#counted-stdout). Output bytes, including CRLF, are preserved. Errors report the INT's original IP and AH; successful calls resume after the INT with the remaining budget.
+
+## Host allocation
+
+The CLI calls `ram_acquire(settings, &host_ram)` with validated settings or `ram_defaults`. The [portable policy](conventional-ram.md#allocation-under-pressure) tries descending sizes within each memory class. POSIX uses `malloc` only. AmigaOS optionally tries all `MEMF_FAST` candidates before `MEMF_ANY`, with `AvailMem(MEMF_ANY)` checks before and after allocation for a nonzero reserve. The policy releases any candidate rejected after allocation. Exhaustion returns `{NULL, 0}` and stops the CLI with a diagnostic and status 10 before opening the program.
+
+On success the CLI owns one [HostAllocation](../../include/host.h) of 64–632 KiB. The first 8 KiB of the conventional total are neither allocated nor mapped.
+
+Before mapping, the CLI clears exactly the owned host bytes, not a logical span. The allocation's byte count supplies `GuestMemory.capacity`, `GuestMemory.length` and the arena extent passed to `com_run`. Other callers must initialise any extra RAM themselves; a larger map does not imply a larger arena. Neither the borrowed image destination nor the file length describes the allocation. After a failed borrow or read, or once `com_run` returns for any reason, the CLI passes the original pair to `host_ram.release` exactly once. POSIX frees the pointer; Exec `FreeMem` requires both the pointer and the exact successful byte count. DOS block accounting never releases host storage.
+
+## PSP command tail
+
+The CLI prefixes each argument from `argv[2]` onwards with one ASCII space, even for an empty string. It checks space for both the separator and argument before each append. CR, LF or more than 126 bytes in total cause status 10 before execution. No quoting, expansion, character conversion, FCB parsing or drive mapping is performed by ALUDE. See [the argument policy](../decisions/0004-command-tail.md).
+
+`com_run` takes a separate byte span, not `argv`. It rejects lengths above 126 and nonzero lengths with a null pointer before writing the PSP. After clearing the PSP, `com_start` writes the byte count at `80h`, the bytes at `81h`, and one uncounted `0Dh` at `81h + count`. No NUL is appended. No arguments gives `00 0D`; `alpha beta` gives `0B`, the bytes of ` alpha beta`, then `0D`. At capacity the CR is at `FFh`, immediately before the entry opcode. Like the rest of the PSP, the tail is ordinary mapped memory.
+
+## Counted stdout
+
+INT 21h/AH=40h checks the full `BX` first. Only `BX=0001h` selects stdout. Any other handle returns `AX=0006h` with CF set, even for an empty or invalid buffer. No buffer is accessed and the guest resumes. This is not a host descriptor or a general DOS handle table.
+
+For stdout, zero `CX` requires no address lookup, even for unmapped `DS:DX`. Otherwise borrow exactly `CX` read-only bytes at `DS:DX` through [guest memory](guest-memory.md#one-translation-for-every-access). The exclusive offset end may be `10000h`. An invalid range stops execution with `DOS write exceeds COM segment`, status 10, the INT's IP and value `40h`, without emitting any bytes from that call.
+
+A nonempty valid range goes to `host_write` once, without scanning for `$` or NUL or adding a terminator. Zero length skips the host call. Success returns `AX=CX` and clears CF. Both returning paths preserve all other registers and flags. A host failure stops execution with `console write failed` (status 10); a prefix may already have been written. See [why there is no retry or short count](../decisions/0005-counted-stdout.md).
+
+## Directional byte copies
+
+`MOVSB` reads one byte at DS:SI, writes it at ES:DI, then advances both offsets by one if DF is clear or decrements them if set. DS and ES are independent inputs to translation, initially equal in a COM run. Each offset wraps independently between `FFFFh` and `0000h`; no word straddles the boundary. Bare `MOVSB` ignores CX and leaves it unchanged. `REP MOVSB` decodes once. While CX is nonzero, it performs the checked read and write, then decrements the full 16-bit CX regardless of ZF. Overlapping copies see earlier writes even when DS and ES differ. Neither form changes flags. Subsequent instruction fetches see the copied bytes.
+
+If the source read or destination write fails, `CPU_MEMORY` leaves IP at the instruction start. The failed attempt costs one unit but does not change memory, SI, DI or CX. Earlier repeat iterations remain committed.
+
+Even with CX=0, the byte after `F3` must be mapped and equal to `A4`. An unmapped byte gives `CPU_FETCH`; any other opcode (including zero just past EOF) gives `CPU_UNSUPPORTED` reporting `F3`. Both leave IP at the prefix, with registers, flags and memory unchanged. A valid empty repeat makes no data access.
+
+## Directional loads
+
+Bare `LODSB` (`AC`) reads DS:SI into AL, preserving AH. Bare `LODSW` (`AD`) reads a little-endian word into AX, even at an odd offset. DF affects only the next SI: add the width (one or two bytes) when clear, subtract it when set, wrapping to 16 bits. The high byte of a word is always at SI+1. Neither load changes flags, CX, DI or memory. Both execute once even with CX=0; `F3 AC` and `F3 AD` are unsupported at `F3`.
+
+A missing source byte, including the high byte of a word starting at `FFFFh`, gives `CPU_MEMORY` at the instruction's original IP without changing AX or SI. The opcode still costs one unit. An unmapped opcode gives `CPU_FETCH` without a charge.
+
+## Add with carry
+
+`ADC` requires `mod=11b`. The r/m field selects the destination word register. `11 /r` takes its source from the reg field; `83 /2 ib` sign-extends the immediate byte to 16 bits. Both read the original operands and CF before writing, even for self-addition. SP is ordinary data, not a stack access.
+
+The low 16 bits of `destination + source + incoming CF` replace the destination. CF reports carry out of bit 15, AF carry out of bit 3 and OF signed overflow. SF and ZF reflect the word result; PF indicates even parity of its low byte. All other flags are unchanged.
+
+Both forms cost one unit once the opcode is fetched. Decode the full instruction, including any displacement and immediate, before rejecting a memory destination. Missing encoding bytes give `CPU_FETCH`; a complete memory form gives `CPU_UNSUPPORTED` with the opcode, even for a word at `FFFFh`. Neither fault accesses the data operand or changes guest state, including IP.
+
+## Register complement
+
+`NOT r16` (`F7 /2`, `mod=11b`) inverts all 16 bits of the register selected by r/m. The reg field is the `/2` opcode extension. SP is ordinary data; there is no stack access. Only the destination and IP change. The entire FLAGS word is preserved, including carry, even when the result is zero or negative.
+
+Fetching `F7` costs one unit. Decode ModR/M and any displacement first: missing bytes give `CPU_FETCH`. Reject memory forms and other extensions with `CPU_UNSUPPORTED` at `F7` before accessing data (even at `FFFFh`) or fetching any other operand. Both faults leave IP at the opcode. Success advances IP by two, wrapping between bytes if needed.
+
+## Execution bounds
+
+[Whole-segment execution](../decisions/0007-whole-segment-execution.md) is the default. `cpu_run` rejects a malformed map with `CPU_MEMORY` before checking the budget. On a valid map it checks the budget before fetching at CS:IP. An unmapped opcode costs nothing. Every encoding byte and taken near target uses CS, stack words use SS, and ModR/M memory operands use SS for BP-based addresses or DS otherwise (including direct disp16). Register operands and `LEA` require no data access. All 16-bit near targets are valid in a COM run, including the PSP, stack and untouched zero-filled memory. Fetch reads current bytes, not a cached image. Falling through EOF or decoding an operand beyond it can consume zeros rather than faulting. For example, `00 00` decodes as `ADD [BX+SI],AL`.
+
+IP wraps after a byte at `FFFFh` or a word at `FFFEh`. Words starting at `FFFFh`, including immediates and displacements, never wrap: they fault before either byte is accessed. A bad instruction operand fetch reports `CPU_FETCH` at the instruction start; a bad stack or data access reports `CPU_MEMORY`.
+
+Fetching the first byte of an instruction costs one unit. That is the entire cost of `STD`, `CLD`, bare `MOVSB`, `LODSB` and `LODSW`. For `REP MOVSB` the prefix fetch covers the first copy or an empty repeat. The CPU charges before each additional copy, for a total of `max(1, initial CX)` on completion. If the budget expires mid-repeat, `CPU_BUDGET` leaves IP at `F3`, SI and DI at the next byte, CX at the remaining count and completed writes intact. If the last byte uses the last unit, IP is already past `A4`. A new CPU call decodes afresh; the COM runtime instead stops with `execution budget exhausted` (status 10). See [the repeat budget decision](../decisions/0006-repeat-budget.md).
+
+Relative targets wrap to 16 bits before the mapping check. CPU tests use shorter mappings to exercise truncated operands and invalid targets. On an unmapped taken target, `cpu_run` reports `CPU_FETCH` at the offending instruction without changing stack memory, SP or CX. The instruction still costs one budget unit. See [control-transfer faults](../decisions/0003-control-transfer-faults.md).
+
+The CLI maps linear memory from `02000h` up to the actual conventional limit. Only `[02000h,12000h)` is reachable by a running COM program: no supported instruction changes or overrides a segment register. Distinct segment values in CPU tests exercise translation independently of startup. Never treat an x86 value as a host pointer. Keep the interpreter as the reference for future execution engines.

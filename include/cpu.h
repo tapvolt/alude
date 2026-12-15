@@ -1,0 +1,52 @@
+#ifndef ALUDE_CPU_H
+#define ALUDE_CPU_H
+
+#include "guest_memory.h"
+
+/* Word register order is the three-bit 8086 instruction encoding. */
+enum { AX, CX, DX, BX, SP, BP, SI, DI };
+
+enum {
+    CPU_FLAG_CF = 0x0001,
+    CPU_FLAG_PF = 0x0004,
+    CPU_FLAG_AF = 0x0010,
+    CPU_FLAG_ZF = 0x0040,
+    CPU_FLAG_SF = 0x0080,
+    CPU_FLAG_DF = 0x0400,
+    CPU_FLAG_OF = 0x0800
+};
+
+typedef struct {
+    uint16_t reg[8];
+    uint16_t cs, ds, es, ss, ip, flags;
+} Cpu;
+
+typedef struct {
+    uint8_t reg, rm;
+    uint8_t is_memory, uses_ss;
+    uint16_t offset;
+} CpuModRm;
+
+typedef enum {
+    CPU_OK,
+    CPU_INT,
+    CPU_UNSUPPORTED,
+    CPU_FETCH,
+    CPU_MEMORY,
+    CPU_BUDGET
+} CpuStop;
+
+/* Decode at CS:*ip and advance past the ModR/M byte and any displacement. */
+CpuStop cpu_decode_modrm(const Cpu *cpu, const GuestMemory *memory,
+                         uint16_t *ip, CpuModRm *modrm);
+
+/* Run until an interrupt, fault or budget exhaustion. The caller retains the
+ * budget across INT resumptions. Each opcode fetch costs one unit; REP MOVSB
+ * charges one more per byte after the first (total max(1, initial CX)).
+ * Mid-repeat CPU_BUDGET leaves IP at F3, CX remaining and completed copies
+ * committed. Exact completion leaves IP after A4.
+ * Invalid taken targets return CPU_FETCH at the transferring instruction
+ * without committing stack or loop-counter changes. */
+CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value);
+
+#endif

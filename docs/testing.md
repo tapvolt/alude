@@ -1,0 +1,91 @@
+# Running the ALUDE tests
+
+Run commands from the repository root. See the [build guide](building.md) for prerequisites. The host tests need no Amiga tools. The 68000 tests need the cross-compiler, but only the FS-UAE test needs a Kickstart ROM. For real machines use the [hardware checklist](hardware-testing.md).
+
+## Host regression suite
+
+```sh
+make test
+```
+
+This builds the host CLI, examples, test executables and DOS probes. It runs the allocation, RAM policy, configuration, guest memory, DOS block, COM startup, CPU, ownership and CLI checks. For a separate sanitizer run see the [tooling notes](research/tooling.md).
+
+## 68000 regression suite in vamos
+
+After setting up the [Amiga cross-compiler](building.md#amiga-cross-build), use Python 3.11–3.14 to install the optional tools locally:
+
+```sh
+python3 -m venv build/vamos
+build/vamos/bin/python -m pip install 'amitools[vamos]==0.10.2' machine68k==0.5.3 greenlet==3.5.6
+make test-amiga
+```
+
+This runs the 68000 binaries with replacement OS calls. It covers the same areas as the host suite except the host-only CLI ownership test. The platform allocation test substitutes recording functions for `AllocMem`, `FreeMem` and `AvailMem`. It verifies the requested flags and sizes, not where a real Amiga places the memory.
+
+## Kickstart 1.3 in FS-UAE
+
+Use FS-UAE (tested with 3.1.66) and your own Kickstart 1.3 revision 34.5 ROM. Put one `.rom` in the ignored `roms/` directory or set `KICK13` to the file path. Set `FS_UAE` to override the macOS app or `fs-uae` command. No ROM is included or used by CI.
+
+```sh
+make test-kick13                  # A500, 1 MiB Chip + 8 MiB Fast
+STOCK_A500=1 make test-kick13     # A500, 512 KiB Chip only
+```
+
+Each invocation of [the smoke test](../tests/kick13.sh) boots two fresh directories and checks the ROM revision and CPU configuration in both logs:
+
+1. With no settings file, run the ten terminating examples and compare redirected output byte for byte. This excludes `LOOP.COM`, which deliberately exhausts the execution budget.
+2. On a separate drive, set both RAM bounds to 73 KiB in `S:ALUDE.cfg`. Run the [Program Segment Prefix (PSP) probe](../tests/fixtures/psp.asm) and check for `40 12` at PSP:0002. This value cannot result from the default allocation sequence.
+
+Logs and drives remain under `build/kick13.*/`. These are ROM CLI smoke tests, not the CPU suite, a Workbench installation or a physical Amiga test.
+
+## Running individual checks
+
+For example, run only the settings parser on the host or under vamos:
+
+```sh
+make build/test-ram-config && ./build/test-ram-config
+make build/test-ram-config-68k && build/vamos/bin/vamos -S -C 68000 build/test-ram-config-68k
+```
+
+Replace `test-ram-config` with a name from the table. The `-68k` suffix selects the cross-build. The host-only [ownership test](../tests/ownership.c) runs through the CLI suite, not as a standalone check.
+
+| Test | What it checks |
+| --- | --- |
+| [test-alloc](../tests/host_alloc.c) | Platform requests and releases of exactly 70,001 bytes. On POSIX a failed 98,304-byte `malloc` leads to a 65,536-byte attempt without Fast or reserve queries. On Amiga the policy tries smaller Fast before larger Any and releases a block before retrying if the reserve falls short. |
+| [test-ram](../tests/ram.c) | [RAM sizing](architecture/conventional-ram.md#allocation-under-pressure) under simulated fragmentation and changing free memory without allocating the requested blocks. |
+| [test-ram-config](../tests/ram_config.c) | Settings grammar, defaults, error locations and limits using in-memory input. |
+| [test-memory](../tests/guest_memory.c) | Checked guest addresses and ranges. |
+| [test-blocks](../tests/dos_blocks.c) | Internal allocation, resize and free operations on synthetic partitions. These are not available as guest DOS calls. |
+| [test-com](../tests/com.c) | Startup with [72, 256 and 640 KiB layouts](architecture/conventional-ram.md#from-a-successful-allocation-to-a-dos-program). A recording writer checks exact output, skipped writes and failures without opening an output device. |
+| [test-cpu](../tests/cpu.c) | [Segment and offset translation](architecture/guest-memory.md#access-and-commit-order) with distinct code, data, destination and stack segments, all 256 ModR/M encodings and 27 selected AMD D8088 hardware cases. COM programs still start with all four segments equal and cannot change them. |
+
+The [CLI tests](../tests/cli.sh) isolate `HOME` and the vamos `S:` volume to avoid using personal settings. Both suites check settings discovery, errors and guest-visible memory sizes. The host-only recording adapter checks that the real CLI clears and releases exactly the successful allocation, including after fallback, and handles failures before and after acquisition.
+
+## DOS probes
+
+Both CLI suites run test-only programs in addition to the eleven deployed examples. `make deploy` never copies these probes. The [PSP](../tests/fixtures/psp.asm) and [counted write](../tests/fixtures/test-write.asm) probes produce binary data; use the CLI suite to check them. After `make test`, run a text probe directly, for example:
+
+```sh
+./build/alude build/test-unpack.com
+# ABABAB
+```
+
+| Probe | Expected output (each line ends in CRLF) | Behaviour exercised |
+| --- | --- | --- |
+| [test-copy.com](../tests/fixtures/test-copy.asm) | `AABCDE` then `AAAAAA` | Overlapping directional byte copies. |
+| [test-relocate.com](../tests/fixtures/test-relocate.asm) | `Relocated` | A copied routine runs at `3579h`. |
+| [test-xchg.com](../tests/fixtures/test-xchg.asm) | `XCHG OK` | SI/DI, AX/BX and BL/BH swaps. Memory `XCHG` and `LOCK` remain unsupported. |
+| [test-lods.com](../tests/fixtures/test-lods.asm) | `LODS OK` | Bare `LODSB` and `LODSW` in both directions without consuming CX. |
+| [test-adc.com](../tests/fixtures/test-adc.asm) | `ADC OK` | Carry propagation through an odd `LODSW` and three register additions. |
+| [test-not.com](../tests/fixtures/test-not.asm) | `NOT OK` | Two complements of AX and flag preservation. |
+| [test-unpack.com](../tests/fixtures/test-unpack.asm) | `ABABAB` | Relocates code and input, rewrites the entry point, fixes a near `CALL` and expands `AB` from the growing buffer. This is an invented stream, not a real packer or FreeDOS `FIND`. |
+
+See [instruction coverage](architecture/instruction-coverage.md) for the exact supported forms and [runtime notes](architecture/runtime.md) for flags and memory effects.
+
+## Reproducing the CPU test vectors
+
+Normal tests use [checked-in vectors](../tests/8088.inc) offline. They don’t need Python or a corpus download to generate vectors. To reproduce the selection, put the [listed `.json.gz` files from the pinned revision](research/engines.md#test-only-data-singlesteptests8088) in `build/8088/`, then run:
+
+```sh
+python3 tools/select-8088.py build/8088 | cmp - tests/8088.inc
+```

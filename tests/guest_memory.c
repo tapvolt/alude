@@ -1,0 +1,131 @@
+#include "guest_memory.h"
+#include <assert.h>
+
+static uint8_t bytes[65536];
+
+static void image_span(void)
+{
+    GuestMemory memory = {bytes, sizeof bytes, 0x10000, sizeof bytes};
+    uint8_t *image;
+
+    /* The 65,279th byte probes oversize at FFFEh, not FFFFh. */
+    bytes[0xffff] = 0x5a;
+    assert(guest_borrow_mut(&memory, 0x1000, 0x0100, 65279, &image));
+    assert(image == bytes + 0x100);
+    image[65278] = 0xab;
+    assert(bytes[0xfffe] == 0xab && bytes[0xffff] == 0x5a);
+    assert(!guest_borrow_mut(&memory, 0x1000, 0x0100, 65281, &image));
+    assert(image == bytes + 0x100);
+}
+
+static void com_addresses(void)
+{
+    GuestMemory memory = {bytes, sizeof bytes, 0x10000, sizeof bytes};
+    uint8_t value;
+
+    assert(guest_write8(&memory, 0x1000, 0, 0xcd) && bytes[0] == 0xcd);
+    assert(guest_write8(&memory, 0x1000, 0x100, 0xc3) && bytes[0x100] == 0xc3);
+    assert(guest_read8(&memory, 0x1010, 0, &value) && value == 0xc3);
+    assert(guest_write8(&memory, 0x1010, 0, 0x90));
+    assert(guest_read8(&memory, 0x1000, 0x100, &value) && value == 0x90);
+    assert(guest_mapped(&memory, 0x1000, 0xffff));
+    assert(guest_write8(&memory, 0x1000, 0xffff, 0x12) && bytes[0xffff] == 0x12);
+    assert(!guest_mapped(&memory, 0x2000, 0));
+    assert(!guest_write8(&memory, 0x2000, 0, 0) && bytes[0] == 0xcd);
+    assert(!guest_read8(&memory, 0xffff, 0xffff, &value) && value == 0x90);
+    assert(!guest_read8(&memory, 0x1000, 0, NULL));
+}
+
+static void word_boundaries(void)
+{
+    uint8_t guarded[] = {0xaa, 0x56, 0x34, 0xbb};
+    GuestMemory memory = {guarded + 1, 3, 0x1ffff, 2};
+    uint16_t value = 0xdead;
+
+    /* Both bytes are mapped, but only one spelling permits a word. */
+    assert(guest_mapped(&memory, 0x1000, 0xffff));
+    assert(!guest_read16(&memory, 0x1000, 0xffff, &value) && value == 0xdead);
+    assert(!guest_write16(&memory, 0x1000, 0xffff, 0));
+    assert(guest_read16(&memory, 0x1fff, 0x000f, &value) && value == 0x3456);
+    assert(guest_write16(&memory, 0x1fff, 0x000f, 0xabcd));
+    assert(guarded[1] == 0xcd && guarded[2] == 0xab);
+    assert(!guest_read16(&memory, 0x1fff, 0x000f, NULL));
+
+    /* Neither adjacent byte is mapped, even with spare capacity on the right. */
+    assert(!guest_mapped(&memory, 0x1fff, 0x000e));
+    assert(!guest_mapped(&memory, 0x2000, 1));
+    assert(!guest_write16(&memory, 0x1fff, 0x000e, 0));
+    assert(!guest_write16(&memory, 0x2000, 0, 0));
+    assert(!guest_read16(&memory, 0x2000, 0, &value) && value == 0x3456);
+    assert(guarded[0] == 0xaa && guarded[1] == 0xcd);
+    assert(guarded[2] == 0xab && guarded[3] == 0xbb);
+}
+
+static void span_limits(void)
+{
+    GuestMemory memory = {bytes, sizeof bytes, 0, sizeof bytes};
+    const uint8_t *text;
+    uint8_t *dest = bytes;
+
+    assert(guest_borrow(&memory, 0, 0, 65536, &text) && text == bytes);
+    assert(!guest_borrow(&memory, 0, 1, 65536, &text) && text == bytes);
+    assert(!guest_borrow(&memory, 0, 1, SIZE_MAX, &text) && text == bytes);
+#if SIZE_MAX > UINT32_MAX
+    assert(!guest_borrow(&memory, 0, 0, (size_t)UINT32_MAX + 2, &text));
+#endif
+    assert(guest_borrow(&memory, 0xffff, 0xffff, 0, &text) && !text);
+    assert(guest_borrow_mut(&memory, 0xffff, 0xffff, 0, &dest) && !dest);
+    assert(!guest_borrow(&memory, 0, 0, 1, NULL));
+    assert(!guest_borrow_mut(&memory, 0, 0, 1, NULL));
+}
+
+static void invalid_maps(void)
+{
+    GuestMemory invalid[] = {
+        {NULL, 1, 0, 1},
+        {bytes, sizeof bytes, 0, 0},
+        {bytes, 0, 0, 1},
+        {bytes, sizeof bytes, 0, 65537},
+        {bytes, sizeof bytes, 0xfffff, 2},
+        {bytes, sizeof bytes, 0x100000, 1},
+        {bytes, sizeof bytes, UINT32_MAX, 1}
+    };
+    uint8_t *dest = bytes;
+    assert(!guest_borrow_mut(NULL, 0, 0, 0, &dest));
+    for (size_t i = 0; i < sizeof invalid / sizeof invalid[0]; ++i) {
+        assert(!guest_borrow_mut(&invalid[i], 0, 0, 0, &dest));
+        assert(!guest_mapped(&invalid[i], 0, 0));
+        assert(dest == bytes);
+    }
+}
+
+static void linear_limit(void)
+{
+    uint8_t last[] = {0, 0xa5};
+    GuestMemory high = {last, sizeof last, 0xfffff, 1};
+    GuestMemory low = {bytes, sizeof bytes, 0, sizeof bytes};
+    uint16_t word = 0x1234;
+
+    assert(guest_write8(&high, 0xffff, 0x000f, 0x78));
+    assert(!guest_read16(&high, 0xffff, 0x000f, &word) && word == 0x1234);
+    assert(!guest_write16(&high, 0xffff, 0x000f, 0));
+    assert(last[0] == 0x78 && last[1] == 0xa5);
+
+    /* Neither 100000h nor 10FFEFh may wrap into low RAM. */
+    bytes[0] = 0xaa;
+    bytes[0xffef] = 0xbb;
+    assert(!guest_write8(&low, 0xffff, 0x0010, 0));
+    assert(!guest_write8(&low, 0xffff, 0xffff, 0));
+    assert(bytes[0] == 0xaa && bytes[0xffef] == 0xbb);
+}
+
+int main(void)
+{
+    image_span();
+    com_addresses();
+    word_boundaries();
+    span_limits();
+    invalid_maps();
+    linear_limit();
+    return 0;
+}

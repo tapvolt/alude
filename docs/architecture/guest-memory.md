@@ -1,0 +1,130 @@
+# Phase 2H — guest addresses and DOS blocks
+
+**Steps 1–5 complete.** [Decision 0008](../decisions/0008-guest-memory.md) separates two questions: *is this byte mapped?* and *who owns these paragraphs?* Only the first matters to instruction execution.
+
+[Today](runtime.md) `src/main.c` uses [GuestMemory](../../include/guest_memory.h) to borrow the image destination for `host_read`. It passes the same map to `com_run` for [startup](../../src/dos/com.c), [execution](../../src/cpu/interpreter.c) and [DOS output](../../src/dos/output.c). Only DOS uses the separate [block table](../../include/dos_blocks.h). The [historical startup analysis](../research/freedos-find.md#turbo-c-before-and-after-main) suggests why a program might inspect its block end, request the same size and use another segment. It is not execution evidence.
+
+## One translation for every access
+
+The caller owns the backing allocation and its actual byte capacity until the run ends. It lends the memory module a non-null byte array and describes **one contiguous mapped guest span** `[base, base + length)` in linear bytes. The map stays fixed through interrupts. Backing index zero corresponds to `base`, not necessarily guest address zero. No padding, implicit low memory or independent arrays per segment. Reject layouts with internal holes; never bridge a gap with a larger length. Initialise all mapped bytes before execution, including any future free space.
+
+CPU and DOS supply a **logical address** (segment and offset, both unsigned 16-bit values) and a byte count. Wrap effective offsets and relative targets to 16 bits before translation; wrap index updates between accesses. The memory module alone computes the **guest linear address** and **backing index**. Use at least 32-bit unsigned arithmetic for addresses, and `size_t` for capacities and counts without narrowing them. Stop at the first failed check:
+
+```text
+map:    require bytes != NULL, 0 < length <= capacity
+        require base < 0x100000 and length <= 0x100000 - base
+access: if n == 0: succeed with an empty span, no pointer or address lookup
+        require n <= 0x10000UL - offset
+        linear = (uint32_t)segment * 16UL + offset
+        require linear < 0x100000 and n <= 0x100000 - linear
+        require linear >= base
+        index = linear - base
+        require index < length and n <= length - index
+        only now use bytes + index for n bytes
+```
+
+An empty span on a valid map touches no bytes, so it needs no valid starting address. No A20 emulation or masking to 20 bits: a high address must not alias low RAM. A word or buffer never wraps its offset, even with contiguous RAM beyond it. Thus `0200:FFFF` and `11FF:000F` name the same byte but only the latter can start a word when byte `12000h` is also mapped. A failed check changes neither memory nor a read result.
+
+For the [minimum 72 KiB layout](conventional-ram.md#from-a-successful-allocation-to-a-dos-program) with `base=02000h`, `length=capacity=10000h` (addresses below in hex):
+
+| Logical | Linear | Result |
+|---|---|---|
+| `01FF:000F` | `01FFF` | last byte below the mapping, unmapped |
+| `0200:0000` | `02000` | index `0000`, PSP stub |
+| `0200:0100` and `0210:0000` | `02100` | index `0100`; a write through either is immediately visible through both, including fetch |
+| `0200:FFFF` | `11FFF` | index `FFFF` for one byte; a word fails the offset check |
+| `1200:0000` | `12000` | first byte above the mapping, not index zero |
+| `FFFF:FFFF` | `10FFEF` | outside 20 bits; never redirected to `0FFEF` |
+
+### Memory interface
+
+[The module](../../src/guest_memory.c) uses one private range check for `guest_read8/16`, `guest_write8/16`, the one-byte target check `guest_mapped` and both span borrows. Words use two explicit little-endian byte operations after checking **both** bytes; odd addresses work. `guest_valid` checks the map itself, both on CPU entry and as the first part of every range check. It does not look up a guest address. The CPU selects the segment and classifies failures; it receives values or success indicators, never pointers into guest storage.
+
+The loader/PSP builder borrows exact mutable spans for initialisation; DOS output borrows exact read-only spans. Both use the same check. A setup or I/O borrow lasts only for the synchronous fill, copy or host call. Never retain it across guest execution or free. Host adapters receive just the checked pointer and length, never a guest address. The CLI clears its owned host storage before mapping. Once mapped, access guest bytes only through checked operations or within a borrowed span, never from the allocation base. Guest values are never cast to host pointers.
+
+## Access and commit order
+
+### Interpreter (`src/cpu/interpreter.c`)
+
+A malformed map gives `CPU_MEMORY` before execution. Otherwise check budget before fetch. Charge one unit only after fetching the first byte, even if the instruction later fails. Report faults at the original IP; preserve registers, flags and bytes except for completed repeat iterations. Fetch current bytes anywhere mapped, including modified code, PSP, stack and zeros beyond EOF. No execution bitmap or second mode.
+
+| Path | Check in order | Commit or failure |
+|---|---|---|
+| Opcode and encoding | CS:IP for each opcode, prefix follower, ModR/M, displacement, immediate and INT vector, byte or whole word as encoded | Advance IP after each successful fetch, wrapping after `FFFFh`. Missing bytes: `CPU_FETCH`. Fall-through checks the next opcode only on the next iteration. INT returns `CPU_INT` after its vector; no vector-table or stack access. |
+| Near jump, taken condition, loop | Decode first; check one byte at CS:wrapped target only if taken | `CPU_FETCH` before changing IP or committing a tentative CX decrement. `JCXZ` never decrements. No extra fetch charge for checking a target. |
+| PUSH / POP | Whole word at SS:(SP−2) for push, SS:SP for pop | `CPU_MEMORY` before write, SP or destination change. `PUSH SP` stores decremented SP; `POP SP` ends with the popped value. |
+| Near CALL / RET | CALL: CS target byte **before** SS push of return IP. RET: decode optional adjustment, peek SS:SP word **before** CS target check | Bad target: `CPU_FETCH`; bad stack: `CPU_MEMORY`. Commit transfer and stack only after both succeed; RET adds 2 plus adjustment to SP. |
+| ModR/M data | Translated byte/word at effective offset. BP, BP+SI, BP+DI use SS; others use DS, including direct `mod=00,r/m=110` disp16 | `CPU_MEMORY` before changing destination or flags. For read/modify/write the checked read covers the identical write on the fixed read/write map. Register forms and `LEA` never translate data. |
+| `LODSB/W` | DS:SI byte/word, low byte first even with DF set | On success set AL/AX then move SI by ±width. `CPU_MEMORY` changes neither. |
+| `MOVSB`, `REP MOVSB` | Per iteration read DS:SI byte then write ES:DI byte | Only after write advance both indices by ±1 and, for REP only, decrement CX. `CPU_MEMORY` keeps earlier iterations, not progress on the failed byte. Never snapshot the range: aliases must see earlier writes. |
+
+Keep existing decode precedence. For memory `86/87`, `11`, `83 /2` and `F7 /2`, decode ModR/M and displacement (also the immediate for `83`) before `CPU_UNSUPPORTED`, without touching data. Other `F7` extensions stop after ModR/M and displacement. Do not globally reorder group decoding: e.g. existing `81 /3` reads r/m after its immediate before rejecting the extension.
+
+Decode `F3 A4` once even if it overwrites itself. A missing follower faults on fetch; a different follower is unsupported at `F3`, even at CX=0. The prefix pays for the first attempt or an empty repeat (no data access). Charge before each additional attempt. On mid-repeat fault or exhaustion keep IP at `F3`, CX remaining and indices at the next byte; exact completion leaves IP after `A4`. Preserve the [one-million-unit budget](runtime.md#execution-bounds) across returning interrupts.
+
+### Loader and DOS
+
+| Path | Checked range and effects |
+|---|---|
+| Load | After validating arguments and host settings, acquiring RAM and clearing the actual backing, borrow PSP:`0100h` for `COM_MAX + 1` bytes (through `FFFEh` inclusive). Only the CLI supplies the path. The extra byte probes oversize and is never image data. Reject read failure and lengths outside 1–65,278. For size ≥2 reject MZ/ZM using checked byte reads at PSP:`0100h` and `0101h`. |
+| Startup | Validate the separate tail (≤126 bytes, non-null if nonempty), preflight the full PSP:0000 window and check the [explicit arena extent](conventional-ram.md#from-a-successful-allocation-to-a-dos-program), program record and end before modifying the PSP. Clear `[0000,0100)`, set `CD 20`, the little-endian end paragraph at `0002`, count at `0080`, payload at `0081` and CR at `0081+count` (at most `00FF`). Preserve the image; clear `[0100+size,10000)` including the return word. Publish the block table and initial CPU state only on success. Any setup failure stops before execution, status 10; release any allocation. |
+| INT 21h/AH=09h | Scan DS:DX with checked byte reads and a widened cursor, stopping at the first `$`, mapping end or offset end, never rolling to zero. Require the delimiter **before** borrowing the preceding bytes for output. Empty text skips I/O. Missing delimiter or unmapped start: `unterminated DOS string`, no output. Success sets AL=`24h`. |
+| INT 21h/AH=40h | Check full BX **first**. Unless `0001h`, return AX=6, CF set, without any lookup. For stdout, CX=0 succeeds even with unmapped DS:DX, without I/O. Otherwise borrow exactly CX bytes at DS:DX or stop with `DOS write exceeds COM segment` before emitting anything. Write once, including NUL and `$`. Success sets AX=CX and clears CF. Preserve all other registers and flags on return. |
+
+Invalid DOS ranges and host write failures stop with status 10 at the INT's IP and AH value, not a CPU fault. A host failure can already have emitted a prefix; [never retry](../decisions/0005-counted-stdout.md). AH=02h uses DL, not a guest buffer. INT 20h and AH=4Ch terminate without memory access.
+
+## DOS accounting, not protection
+
+[DosBlocks](../../include/dos_blocks.h) holds up to [eight records](../decisions/0008-guest-memory.md) per run, sorted by starting **paragraph** (16 bytes). Each record has a start, positive paragraph count, kind (program, auxiliary allocation, free or reserved) and owner. The one live program's nonzero PSP segment is its first paragraph, not necessarily the backing base. It owns the program block and all auxiliary allocations. Free and reserved records have owner zero.
+
+[Validation](../../src/dos/blocks.c) checks the first and last arena bytes with `guest_mapped`. On a valid contiguous map this covers every intervening byte without relying on spare backing capacity or requiring the arena to fit one segment. For arena `[first, limit)` in paragraphs, require `first <= start < limit <= 10000h` and `count <= limit - start` before adding. Compute exclusive ends and convert to bytes (×16) in at least 32 bits. The arena consists of whole mapped paragraphs; records partition it exactly, without overlaps, gaps or adjacent free records. Unmapped space is never free. Mapped free or reserved bytes remain ordinary readable, writable, executable RAM. A DOS free does not unmap or release host memory.
+
+```text
+Minimum CLI layout, paragraph numbers in hex, ends exclusive
+  [0000,0200)  unmapped and unallocated, not a reserved DOS block
+  [0200,1200)  program, owner 0200; all 1000h paragraphs, no free space
+    [0200,0210)  PSP inside the program block
+    0210:0000    image begins; initial stack word at 0200:FFFE
+  [1200,10000) unmapped
+```
+
+At launch `dos_program_end` supplies the program block's exclusive end for PSP:0002 (`1200h`, bytes `00 12` here), not the end of the file or a promise of free memory there. [Expanded startup](conventional-ram.md#from-a-successful-allocation-to-a-dos-program) assigns the entire declared arena to the program, up to paragraph `A000h` exclusive. Generic partitions can end at `10000h` paragraphs, but a program ending there cannot supply a launch word and is rejected rather than truncated. Start CS=DS=ES=SS=`0200h`, IP=`0100h`, SP=`FFFEh`, FLAGS=`0202h`. The zero word lets `RET` wrap SP to zero and reach PSP:0000 `INT 20h`. More backing alone changes neither the 16-bit window nor `COM_MAX = 65536 − 256 − 2`. Guest edits to PSP:0002 cannot resize anything.
+
+No guest memory control blocks (MCBs) in 2H. A host table suffices for ownership and resize checks. If a compatibility case needs to walk an MCB chain, explicitly budget one **mapped** header paragraph immediately before each payload, including free blocks. For example, not a RAM recommendation:
+
+```text
+Hypothetical mapped arena [0FFF,2200); everything else unmapped
+  [0FFF,1000)  program MCB       [1000,2000)  program, owner 1000
+  [2000,2001)  second MCB        [2001,2100)  other allocation, owner 1000
+  [2100,2101)  free MCB          [2101,2200)  free payload
+```
+
+Here the backing starts at `0FFF0h`, so the PSP is at index `10h`; no write before the array. PSP:0002 still says `2000h`. Headers are reserved, excluded from payload counts. Splitting would need room for a new header and nonempty remainder; merging would reclaim the intervening header. Treat headers as checked projections of the host table, never authority for a pointer, map or owner. Decide corruption handling before exposing them.
+
+### Internal operations on the headerless model
+
+Each operation validates the whole partition and caller PSP. It validates any proposed change on a copy before committing. No operation reads or writes guest bytes.
+
+- `dos_allocate` takes a positive count from the low end of the first sufficient free run, splitting only when needed. No compaction or implicit host allocation.
+- `dos_resize` requires an exact owned block start. Same size succeeds unchanged. Shrink releases the suffix; growth consumes only immediately following free space. Repartitioning the block and its free neighbour together avoids needing an extra slot to shrink beside free space. The live program must retain its 16-paragraph PSP. No stack move or liveness inference from guest bytes.
+- `dos_free` releases only an exact owned auxiliary block. It merges free neighbours on both sides, never across a reservation. The program's ownership ends when `com_run` returns and discards the table.
+- Zero sizes, invalid or foreign owners, interior starts, double frees, overflow and malformed partitions are invalid. Insufficient contiguous space or record slots means out of memory. Failures leave records, outputs, PSP and backing unchanged. These are model outcomes, not DOS calls or error codes.
+
+## Implementation and acceptance sequence
+
+Phase 2H kept one execution path and a 65,536-byte allocation at PSP `1000h`. Phase 2I relocated the PSP; the synthetic maps below remain independent of the live layout.
+
+1. **Memory module and image read — complete.** [Memory tests](../../tests/guest_memory.c) cover the original segment aliases, tiny and malformed maps, full-width counts, empty spans, the last 20-bit byte, odd and truncated words, guards and the offset limit with the following byte mapped. [CLI tests](../../tests/cli.sh) cover one-byte `RET`, maximum image, one extra byte, MZ/ZM, empty and failed reads. The checked borrow changes neither allocation nor execution, output or statuses.
+2. **Startup and DOS — complete.** [COM tests](../../tests/com.c) check `com_start` with a displaced PSP, tail and image limits, zero-fill, initial CPU state and unchanged bytes and registers on rejection. `dos_output` tests use a distinct DS, short maps and a recording `host_write` adapter to check delimiters, offset limits, full-width handle precedence, exact binary output, preserved state and host failure without retry. Invalid and empty buffers cause no host call. The CLI checks binary writes, exact diagnostics and failed stdout on the host.
+3. **CPU routing — complete.** [CPU tests](../../tests/cpu.c) cover all 256 ModR/M decodes and 27 selected 8088 captures. With CS/DS/ES/SS=`1000/1100/1200/1300` and different sentinels at equal offsets, they check CS fetch and taken targets, direct DS versus BP-based SS reads and writes, `LEA` with unmapped data, odd loads, SS stack and ES copy destination. Truncated encodings and words, simultaneous CALL target and stack faults, bad RET word versus target, and rejected LOOP check stop, IP, budget, registers, flags and guards.
+4. **Alias and progress regressions at `cpu_run` — complete.** On fresh `ABCDE_` inputs, copying five bytes forward from `1000:0300` to `1010:0201` produces `AAAAAA`; copying backward from `1000:0304` to `1010:0205` produces `AABCDE`. A guest store to `1010:0006` replaces `F4` with `CD`; a jump to `1000:0106` executes the new `INT 21h`.
+   - With CX=4, an unmapped third source or destination byte costs the third unit but leaves just two writes, CX=2, SI and DI at the failed byte and IP at `F3`.
+   - After `INT 21h` spends one of three units, two forward copies leave `AAADE_` and CX=3. Resuming with zero changes nothing. Three more units finish at the first unmapped IP after `A4` without a fetch fault.
+   - With CX=0 and both data addresses unmapped, one unit buys the empty repeat. A missing `A4` still faults on fetch.
+5. **Block accounting — complete.** [Block tests](../../tests/dos_blocks.c) distinguish the program end from the arena limit, check exact fit, splits, same-size `1000h` resize, shrink/regrow, blocked growth despite enough total free space, two-sided merge, reservations, foreign owner, corrupted guest PSP, overflow and exhausted slots. They compare expected partitions on success and snapshots on failure. COM tests check the single launch record, failure atomicity and `RET` via the PSP even after an internal shrink leaves the image and stack in free space. CLI tests confirm INT 21h/AH=48h, 49h and 4Ah remain unsupported.
+
+CPU tests supply maps explicitly, never deriving the base from live CS. Short maps retain the actual backing capacity. `SEGMENT_SIZE + 1` fails against a 64 KiB array but is valid with sufficient backing. Even on the larger map a word immediate starting at `FFFFh` fails.
+
+For subsequent code changes run `make test` at every step, including all [CLI probes](../../tests/cli.sh): relocation, both overlap directions and [synthetic unpacking](../../tests/fixtures/test-unpack.asm) (`ABABAB` plus CRLF, status 0) must stay connected. Run `make test-amiga` for shared code (68000 vamos, replacement OS calls). For startup, OS or build changes run both Kickstart 1.3 FS-UAE profiles where available (ten finite fixtures without settings, then the configured PSP probe; not CPU tests or hardware). Preserve `-m68000 -msoft-float -mcrt=nix13` at compile and link, the plain 68000 Hunk without FPU/MMU, and matching Fast-first/any `AllocMem` and `FreeMem` sizes.
+
+**Still open:** What record capacity is justified when allocations become observable? Should a future successful resize refresh PSP:0002 or leave the launch value? What software, if any, requires visible MCBs? [Phase 2I](conventional-ram.md) supplies RAM sizing, configuration, reserves and fallback. No segment-changing instructions, new DOS/BIOS calls, environment, streams, files or devices here.

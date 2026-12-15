@@ -1,0 +1,60 @@
+# Building and running ALUDE
+
+Run all build commands from the repository root on macOS or Linux. Both builds use GNU Make and NASM (tested with 3.02) to assemble the [original DOS programs](../tests/fixtures/). Use `NASM=/path/to/nasm` on the `make` command line if needed.
+
+## Amiga cross-build
+
+Use `m68k-amigaos-gcc` with `-mcrt=nix13` support. The [Makefile](../Makefile) targets a 68000 with software floating point and the Kickstart 1.3 runtime for both compilation and linking.
+
+On Apple Silicon macOS or x86-64 Linux, the optional [fetcher](../tools/fetch-amiga-gcc.sh) downloads the pinned [AmigaPorts GCC 16.2-rc28](https://github.com/AmigaPorts/m68k-amigaos-gcc/releases/tag/v16.2-rc28) archive, checks its SHA-256 digest and unpacks it under `build/tools/`. You’ll need curl, shasum and tar with xz support. No system install or Docker is needed.
+
+```sh
+sh tools/fetch-amiga-gcc.sh  # once
+make amiga
+```
+
+Alternatively, put a suitable compiler on `PATH` or pass its location explicitly:
+
+```sh
+make amiga AMIGA_CC=/path/to/m68k-amigaos-gcc
+```
+
+`build/amiga/` now contains a native Hunk executable, `ALUDE`, and eleven `.COM` files. Copy them to an Amiga drive in binary mode. See [physical Amiga testing](hardware-testing.md) for example commands and expected output.
+
+If you use the ignored `amigahd/` directory as a drive, run `make deploy`. It builds the Amiga files, checks the Hunk header and copies only `ALUDE` and the eleven generated programs. It replaces files with those names but leaves unrelated files alone. It doesn’t mount the directory. To check the header without copying, run `make verify-amiga-hunk`.
+
+## Development host
+
+A C99 compiler is required in addition to GNU Make and NASM. Override the compiler with `CC` if needed.
+
+```sh
+make
+./build/alude build/HELLO.COM
+# Hello from ALUDE
+./build/alude build/ARGS.COM alpha beta
+# alpha beta
+./build/alude build/WRITE.COM 'a$b' end
+# a$b end
+```
+
+`make` builds `build/alude` and the examples under `build/`. Don’t copy this executable to the Amiga. `make test` builds and runs the [host suite](testing.md). `make clean` removes generated executables and fixtures from the build directories, not local tools, ROMs, deployed copies or emulator logs.
+
+## Arguments and output
+
+```text
+ALUDE program.com [arguments ...]
+```
+
+Only the first argument names a file to open. Everything after it is data for the DOS program, even options and paths. Each argument received from the host adds one ASCII space followed by its bytes to the [DOS command tail](architecture/runtime.md#psp-command-tail). An empty argument adds just a space. Spaces within arguments survive, but the original shell quoting and whitespace between arguments cannot be recovered.
+
+The limit is **126 bytes including separators**: a single 125-byte argument fits. ALUDE rejects longer tails and arguments containing CR or LF with status 10 rather than truncating them. Host shells and startup code may transform input first. For example, under vamos/nix13 a supplied LF reached ALUDE as `N`; on the POSIX host it reached ALUDE as LF and was rejected.
+
+`ARGS.COM` and `WRITE.COM` skip the first space and print the rest, including literal `$`, followed by CRLF. `ARGS.COM` prints one byte at a time with INT 21h/AH=02h. `WRITE.COM` uses [AH=40h](architecture/runtime.md#counted-stdout) once for the payload and once for CRLF. Only standard output is supported. Redirecting the Amiga command’s output does not give the guest access to files.
+
+## Configuration and exit codes
+
+ALUDE checks [optional RAM settings](architecture/conventional-ram.md#discovery) after validating arguments and before opening the program. It never creates the file or looks next to the program. Missing files, empty files and omitted keys use the [defaults](../README.md#optional-ram-settings). To require exactly 256 KiB of conventional memory, set both `MinRAM` and `MaxRAM` to `256`. This needs 248 KiB of contiguous backing because the first 8 KiB are unmapped. The COM window remains 64 KiB.
+
+Successful sizing is silent. Unreadable or invalid settings, insufficient memory, loading errors and runtime failures report a diagnostic and return 10. Normal termination via INT 20h returns 0; INT 21h/AH=4Ch returns the guest’s AL value.
+
+Use trusted programs only. The [one-million-unit execution budget](architecture/runtime.md#execution-bounds) spans returning interrupts. Instructions cost one unit except `REP MOVSB`, which costs one per byte (minimum one). This limits loops, not output bytes or terminal control sequences. Execution can continue beyond the file’s end into zero-filled memory or copied code anywhere in the [COM segment](decisions/0007-whole-segment-execution.md).

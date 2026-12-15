@@ -1,0 +1,88 @@
+# 8086 instruction coverage
+
+ALUDE currently interprets a deliberately bounded real-mode subset in one 64 KiB
+COM segment. [Checked translation](guest-memory.md#access-and-commit-order) uses
+CS for fetch and near targets, SS for the stack and the 8086 DS/SS defaults
+for ModR/M operands. String instructions read DS:SI; only `MOVSB` writes ES:DI.
+COM startup sets all four segment registers to `0200h`. A larger DOS program
+block does not extend the 16-bit offset range or enable segment changes.
+
+| Family | Supported forms |
+|---|---|
+| Data movement | `MOV r8/r16, imm`, `MOV r/m8/r16, r8/r16`, `MOV r8/r16, r/m8/r16`, `LEA r16,m` |
+| Register exchange | `XCHG r8,r8` (`86 /r`) and `XCHG r16,r16` (`87 /r`) with `mod=11b`; `XCHG AX,r16` (`90`–`97`, including `90` NOP) |
+| [Directional byte copies](runtime.md#directional-byte-copies) | `STD` (`FD`), `CLD` (`FC`), `MOVSB` (`A4`), `REP MOVSB` (`F3 A4`) |
+| [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) |
+| Stack and calls | `PUSH r16`, `POP r16`, near relative `CALL`, near `RET`, `RET imm16` |
+| Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 and r/m8 |
+| [Add with carry](runtime.md#add-with-carry) | `ADC r16,r16` (`11 /r`) and `ADC r16,sign-extended imm8` (`83 /2 ib`), both with `mod=11b` only |
+| [Register complement](runtime.md#register-complement) | `NOT r16` (`F7 /2` with `mod=11b`, `F7 D0`–`F7 D7`) |
+| Control flow | short and near `JMP`, all short `Jcc`, `LOOP`, `LOOPE`, `LOOPNE`, `JCXZ` |
+| DOS boundary | `INT imm8`; runtime handles `20h`, `21h/AH=02h`, `09h`, `40h` ([stdout only](runtime.md#counted-stdout)) and `4Ch` |
+
+The model implements CF, PF, AF, ZF, SF and OF with reference-style eager
+updates. `MOV`, `LEA`, `XCHG` and `NOT` preserve all flags; `INC` and `DEC` preserve CF.
+`AND`, `OR`, `XOR` and `TEST` deterministically clear AF although Intel specifies it as
+undefined. Arithmetic preserves DF (`0400h`); `STD` sets and `CLD` clears only DF.
+All supported string instructions preserve flags. `MOVSB` wraps SI and DI
+independently. `LODSB` preserves AH; `LODSW` reads little-endian even with DF
+set. Both loads adjust only SI by the operand width after reading. Only
+`REP MOVSB` consumes CX (all 16 bits, independent of ZF). Other string forms
+and prefixes, including `F2`, `A5`, `F3 A5`, `F3 AC`, `F3 AD` and segment
+overrides, are unsupported.
+
+`XCHG` reads both registers before writing either, including when they share a
+word (`86 DF` swaps BL and BH). SP is an ordinary register, with no stack
+access. Self-exchanges cost one unit like any other register exchange.
+
+Memory forms of `86`/`87`, `11`, `83 /2` and `F7 /2` decode the displacement and any
+immediate but never access the operand: a truncated encoding gives `CPU_FETCH`,
+a complete one `CPU_UNSUPPORTED` at the original opcode. Other `ADC` encodings
+(`10`, `12`–`15`, `80 /2`, `81 /2`), `LOCK` and `SBB` remain unsupported.
+Byte `NOT` (`F6 /2`) is unsupported. Other `F7` extensions are rejected after
+ModR/M and displacement decode, without fetching an immediate. In contrast,
+`81 /3` fetches its immediate and reads r/m before rejecting the extension:
+an invalid data word gives `CPU_MEMORY` rather than `CPU_UNSUPPORTED`.
+
+`LEA` (`8D`) returns the 16-bit effective offset without accessing the operand.
+It can therefore produce `FFFFh`; the register-only encoding is unsupported.
+`PUSH SP` stores SP **after** decrement, as on the 8086/8088. Immediate `PUSH`
+is a later CPU feature and remains unsupported.
+
+Instruction fetch, fall-through and near transfers can reach any byte of the
+[COM segment](runtime.md#execution-bounds), including the PSP, stack, copied
+code and zero-filled space past EOF. A byte fetch at `FFFFh` advances IP to
+`0000h`. Word operations use explicit little-endian byte accesses, accept
+odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
+byte to `0000h`; this is an intentional safety difference from an 8086.
+
+Unsupported: segment overrides or changes, far control flow, general memory
+allocation, 80186+ instructions,
+interrupt vector dispatch, DOS files and all PC devices. Each run has a fixed
+[one-million-unit budget](runtime.md#execution-bounds): one per instruction,
+except `REP MOVSB` costs one per byte with a minimum of one. Exhaustion is a
+runtime failure.
+
+## Validation scope
+
+`ARGS.COM` reads the PSP count and walks the tail using existing ModR/M, `JCXZ`, `LOOP` and INT 21h/AH=02h support. No new opcode or DOS call is needed. The host and vamos CLI tests also run a [binary PSP probe](../../tests/fixtures/psp.asm) that emits the count, tail, CR, entry byte and initial PSP:0002 word for exact comparison. The launch word is `00 12`, `00 40` or `00 A0` for 72, 256 or 640 KiB respectively. A separate Kickstart 1.3 smoke test checks `40 12` for a configured 73 KiB total outside the default fallback sequence.
+
+`WRITE.COM` writes the same payload and CRLF in two counted DOS calls, checking CF and AX after each. The [test-only write probe](../../tests/fixtures/test-write.asm) exercises invalid handles, flag preservation, zero and one byte at `FFFFh`, 257 bytes from odd offset `FEFFh`, and a buffer containing NUL and `$`. The CLI also checks that a two-byte request at `FFFFh` emits only the diagnostic.
+
+The [test-only copy probe](../../tests/fixtures/test-copy.asm) shifts `ABCDE_` right to `AABCDE` with DF set, then clears DF and expands `A_____` to `AAAAAA` by reading earlier writes. The CLI checks both CRLF-terminated lines and status 0. CPU tests cover index wrap, a synthetic large backward overlap, invalid prefixes, fetch bounds and partial repeats across budget limits.
+
+The [relocation probe](../../tests/fixtures/test-relocate.asm) jumps to a routine copied to `3579h`. It checks the relocated return IP with `CALL`/`POP`, writes `Relocated` plus CRLF and returns via the PSP. CPU tests also call a copied routine, fall through to overwritten code, execute zeros under budget and use short mappings to test genuine truncation and fault ordering.
+
+The [exchange probe](../../tests/fixtures/test-xchg.asm) checks SI/DI, AX/BX and BL/BH, then writes `XCHG OK` plus CRLF. CPU tests exercise all 64 register pairs at each width and all eight short forms, with flags set and clear, plus IP wrap, truncated decodes and rejected memory forms.
+
+The [test-only load probe](../../tests/fixtures/test-lods.asm) checks SI, AH preservation and odd little-endian words in both directions, then writes `LODS OK` plus CRLF. CPU tests also check flags, zero and nonzero CX, budget limits, independent SI and IP wrap, rejected prefixes and unchanged state on failed reads.
+
+The [test-only ADC probe](../../tests/fixtures/test-adc.asm) carries through an odd `LODSW`, `ADC AX,AX` (`11 C0`), `ADC CX,CX` (`11 C9`) and `ADC CX,+1` (`83 D1 01`). It checks CF clear, AX=1 and CX=3 before writing `ADC OK` plus CRLF. CPU tests cover all 64 register pairs and eight immediate destinations with both carry inputs, flag edges, sign extension, fetch wrap, budgets and fault ordering.
+
+The [test-only NOT probe](../../tests/fixtures/test-not.asm) checks CF, OF, ZF and SF before comparing the complemented AX with `EDCBh`. A second `F7 D0` restores `1234h` and preserves clear carry. The CLI checks `NOT OK` plus CRLF and status 0. CPU tests cover all eight registers, full FLAGS preservation, a carry branch after wrapping fetch, budgets, truncation and rejected forms.
+
+The [synthetic unpacking probe](../../tests/fixtures/test-unpack.asm) connects these operations in one COM run. A backward `REP MOVSB` relocates the unpacker and its input to `3579h`. After checking its IP, the copy reads a literal count with `LODSB` and overwrites `0100h` with the payload. `XCHG BL,BH` decodes the high-byte-first target `0104h`; subtracting the return IP `0103h` changes `E8 01 04` to `E8 01 00`.
+
+An odd `LODSW` reads `8000h` with carry set. `ADC AX,AX` yields 1 and sets carry. `NOT AX` yields −2 without clearing carry, so `ADC CX,CX` then `ADC CX,+1` take CX from 1 to 3 to 4. With two literal bytes `AB` at `0600h`, the four-byte forward match reads its own first two writes. The guest appends CRLF, checks the indices, CX and a trailing guard, then returns to `0100h`. The fixed-up call checks the stack and return IP, writes the eight generated bytes via AH=40h and checks CF and AX. The CLI requires `ABABAB` plus CRLF and status 0 via the PSP. This single invented match says nothing about a real unpacker's budget or format.
+
+`tests/cpu.c` uses a one-unit budget to replay [selected 8088 captures](../research/engines.md#test-only-data-singlesteptests8088) at `0100h`. It checks general registers, instruction length, flags (except undefined AF on `TEST`) and the word stored by `PUSH SP`. These replays use a base-zero map, not the captured segment layout. Separate tests use distinct CS, DS, ES and SS values to check segment selection, truncated accesses and fault ordering. Neither suite validates prefetch, bus timing or every supported opcode.

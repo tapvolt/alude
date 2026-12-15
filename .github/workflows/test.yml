@@ -1,0 +1,20 @@
+name: Test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  host-and-amiga:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble fixtures and test host
+        run: |
+          mkdir -p build/tools
+          (cd build/tools && apt-get download nasm && dpkg-deb -x nasm_*.deb nasm-local)
+          make test NASM=build/tools/nasm-local/usr/bin/nasm
+      - name: Test 68000 Hunk under vamos (no ROM)
+        run: |
+          sh tools/fetch-amiga-gcc.sh
+          python3 -m venv build/vamos
+          build/vamos/bin/python -m pip install 'amitools[vamos]==0.10.2' machine68k==0.5.3 greenlet==3.5.6
+          make test-amiga NASM=build/tools/nasm-local/usr/bin/nasm

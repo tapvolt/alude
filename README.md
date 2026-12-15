@@ -1,0 +1,136 @@
+# ALUDE — Amiga Lightweight Universal Dynamic Execution
+
+ALUDE is an experimental DOS compatibility layer for classic Amigas. The goal is to run unmodified x86 DOS programs from the Amiga Shell, starting with a plain Motorola 68000 and Kickstart 1.3.
+
+ALUDE interprets the program’s x86 instructions and handles its DOS calls using AmigaOS. It doesn’t emulate a whole PC, so you don’t need a PC BIOS, a DOS installation or a separate boot disk for DOS.
+
+**What runs today:** small 16-bit `.COM` programs written to test ALUDE. General DOS applications don’t work yet. The first real-world target is the unmodified FreeDOS `FIND` utility.
+
+## What you can try
+
+The build includes [eleven example programs](tests/fixtures/). Here’s an Amiga Shell session with the files on `DF1:`:
+
+```text
+DF1:ALUDE DF1:HELLO.COM
+Hello from ALUDE
+
+DF1:ALUDE DF1:WRITE.COM alpha beta
+alpha beta
+
+DF1:ALUDE DF1:SUM.COM
+55
+```
+
+`WRITE.COM` receives the arguments in DOS format and writes them back through a DOS call. `SUM.COM` does the arithmetic on the interpreted 8086. Each program returns control to the Amiga Shell.
+
+| Area | Current support |
+| --- | --- |
+| Programs | 16-bit `.COM` files up to 65,278 bytes. No DOS `.EXE` loader. |
+| CPU | A [subset of the 8086](docs/architecture/instruction-coverage.md), including arithmetic, branches, loops, calls, stack operations and string copies. |
+| DOS services | Command-line arguments, standard output and exit codes. No standard input or file access from DOS programs. |
+| Memory | Configurable conventional RAM. Code, data and stack still share one 64 KiB segment. Programs can copy, modify and run code within it. |
+| Display and devices | Text output through the host. No PC graphics, sound or direct hardware access. |
+
+ALUDE stops on unsupported instructions and limits execution to catch runaway loops, but programs can still send control sequences to your terminal.
+
+## Why start with DOS utilities?
+
+A command-line utility can use the Amiga’s existing Shell and output stream. That makes it possible to work on useful programs before tackling PC display hardware or interactive applications. The project aims to keep the original 68000 usable, adapt to the memory available and add DOS features that real programs need.
+
+For example, `FIND` reads text and prints matching lines. Running the original binary means ALUDE must first execute its unpacker and set up the DOS environment it expects, then let it read input. The [compatibility investigation](docs/research/freedos-find.md) guides that work. `FIND` itself hasn’t been run under ALUDE.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["DOS .COM file"] --> B["COM loader"]
+    B --> C["8086 interpreter"]
+    C -->|DOS calls| D["DOS services"]
+    D --> E["AmigaOS"]
+    B --> M["Guest memory"]
+    C <--> M
+    D --> M
+```
+
+ALUDE is a native Amiga executable. It loads the DOS program into a separate block of memory and checks each guest memory access. When the program asks DOS to print text, ALUDE writes to the Amiga command’s output stream. The same interpreter and DOS code run on macOS and Linux for development.
+
+## Quick start
+
+### Amiga 68000
+
+The target is a 68000 with Kickstart 1.3. No accelerator, FPU, MMU or Fast RAM is required. The minimum guest allocation needs 64 KiB of contiguous free RAM in addition to ALUDE, the operating system and the configured system reserve.
+
+Build on macOS or Linux with GNU Make, NASM and an Amiga cross-compiler. On Apple Silicon macOS or x86-64 Linux, the first command downloads a verified compiler into `build/tools/`. Skip it if you already have `m68k-amigaos-gcc` with `nix13` support.
+
+```sh
+sh tools/fetch-amiga-gcc.sh
+make amiga
+```
+
+Copy `ALUDE` and the `.COM` files from `build/amiga/` to a disk or directory accessible to your Amiga. If you use `amigahd/` as a mounted drive, `make deploy` copies them there for you.
+
+In the Amiga Shell, replace `DF1:` with your drive or path:
+
+```text
+DF1:ALUDE DF1:HELLO.COM
+```
+
+You should see `Hello from ALUDE` and get the prompt back. See the [build guide](docs/building.md) for other toolchain options and the [hardware checklist](docs/hardware-testing.md) for all eleven programs.
+
+### macOS or Linux
+
+To try the examples without an Amiga or a ROM, use a C99 compiler, GNU Make and NASM. From the repository root:
+
+```sh
+make test
+./build/alude build/HELLO.COM
+./build/alude build/ARGS.COM alpha beta
+```
+
+`build/alude` runs on the development machine. Only `build/amiga/ALUDE` runs on the Amiga.
+
+## Optional RAM settings
+
+No configuration file is needed. To override the defaults, use `S:ALUDE.cfg` on AmigaOS or `$HOME/.config/alude/ALUDE.cfg` on macOS and Linux:
+
+```ini
+MinRAM=72
+MaxRAM=640
+PreferFastRAM=Yes
+SystemReserve=128
+```
+
+Sizes are in KiB. By default ALUDE tries Fast RAM first on the Amiga, falls back to any available memory and aims to leave 128 KiB free for the system. It tries smaller allocations down to `MinRAM`, so you don’t need 640 KiB free to run the examples. See [memory sizing and settings](docs/architecture/conventional-ram.md) for the exact rules.
+
+## What’s been tested
+
+| Environment | Recorded results |
+| --- | --- |
+| Apple Silicon macOS | Host regression suite passed, including sanitizer runs. |
+| vamos, 68000 | Regression suite passed with replacement OS calls. No ROM involved. |
+| FS-UAE A500, Kickstart 1.3 rev 34.5 | All ten terminating examples and a separate RAM configuration check passed on both 512 KiB Chip only and 1 MiB Chip + 8 MiB Fast. |
+| Physical Amiga 500 | An earlier build (Phase 1C) was reported working. The current build still needs hardware verification. |
+
+The FS-UAE runs use the Kickstart CLI, not a full Workbench installation. See [running the tests](docs/testing.md) for commands and coverage.
+
+## Roadmap
+
+- **Now:** configurable conventional memory is implemented and awaiting review (Phase 2I).
+- **Next:** add DOS startup services, redirected input and missing instructions, then compare FreeDOS `FIND` with a reference run under DOS.
+- **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
+
+The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.
+
+## Documentation
+
+- [Building and command-line usage](docs/building.md) · [Test suites](docs/testing.md) · [Physical Amiga testing](docs/hardware-testing.md)
+- [Runtime](docs/architecture/runtime.md) · [8086 coverage](docs/architecture/instruction-coverage.md) · [Guest memory](docs/architecture/guest-memory.md)
+- [Design decisions](docs/decisions/) · [Development tools](docs/research/tooling.md) · [Project terminology](CONTEXT.md)
+
+## Contributing
+
+Reports from real Amigas are especially useful. If you can run the [hardware checklist](docs/hardware-testing.md), please open an issue with your machine configuration, the commands you tried, the output and whether you got back to the Shell. Don’t attach ROMs or commercial software.
+
+## Licence
+
+A project licence hasn’t been chosen yet. The [third-party licences](docs/research/engines.md) cover their respective materials, not ALUDE itself.

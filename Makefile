@@ -1,0 +1,186 @@
+CC ?= cc
+CFLAGS ?= -O2
+WARN = -Wall -Wextra -Werror
+NASM ?= $(or $(wildcard build/tools/nasm/*/bin/nasm),nasm)
+AMIGA_CC ?= $(or $(wildcard build/tools/m68k-amigaos-gcc-16.2/bin/m68k-amigaos-gcc),m68k-amigaos-gcc)
+AMIGA_FLAGS = -m68000 -msoft-float -mcrt=nix13 -Os -s
+VAMOS ?= $(or $(wildcard build/vamos/bin/vamos),vamos)
+CPU = src/cpu/interpreter.c src/guest_memory.c
+CORE = $(CPU) src/dos/com.c src/dos/output.c src/dos/blocks.c
+ALLOC_TEST_SRC = tests/host_alloc.c src/ram.c
+ALLOC_TEST_DEPS = $(ALLOC_TEST_SRC) include/ram.h include/host.h Makefile
+RAM_TEST_SRC = tests/ram.c src/ram.c
+RAM_TEST_DEPS = $(RAM_TEST_SRC) include/ram.h include/host.h Makefile
+CONFIG_TEST_SRC = tests/ram_config.c src/ram_config.c src/ram.c
+CONFIG_TEST_DEPS = $(CONFIG_TEST_SRC) include/ram_config.h include/ram.h include/host.h Makefile
+BLOCK_TEST_SRC = tests/dos_blocks.c src/dos/blocks.c src/guest_memory.c
+BLOCK_TEST_DEPS = $(BLOCK_TEST_SRC) include/dos_blocks.h include/guest_memory.h Makefile
+MEMORY_TEST_DEPS = tests/guest_memory.c src/guest_memory.c include/guest_memory.h Makefile
+CPU_TEST_DEPS = tests/cpu.c tests/8088.inc $(CPU) include/cpu.h include/com.h include/guest_memory.h Makefile
+COM_TEST_DEPS = tests/com.c $(CORE) $(HEADERS) Makefile
+HEADERS = include/cpu.h include/com.h include/host.h include/guest_memory.h include/dos_blocks.h
+CLI_CORE = $(CORE) src/ram.c src/ram_config.c
+CLI_HEADERS = $(HEADERS) include/ram.h include/ram_config.h
+CLI = src/main.c $(CLI_CORE)
+FIXTURES = HELLO RET COUNT ALPHABET SUM CALL FLAGS LOOP TRIM ARGS WRITE
+HOST_FIXTURES = $(addprefix build/,$(addsuffix .COM,$(FIXTURES)))
+AMIGA_FIXTURES = $(addprefix build/amiga/,$(addsuffix .COM,$(FIXTURES)))
+
+.PHONY: all test amiga test-amiga test-kick13 verify-amiga-hunk deploy clean
+all: build/alude $(HOST_FIXTURES)
+
+build build/amiga:
+	mkdir -p $@
+
+build/alude: $(CLI) src/platform/posix.c $(CLI_HEADERS) Makefile | build
+	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude $(CLI) src/platform/posix.c -o $@
+
+build/HELLO.COM: tests/fixtures/hello.asm | build
+	$(NASM) -f bin -o $@ $<
+build/RET.COM: tests/fixtures/ret.asm | build
+	$(NASM) -f bin -o $@ $<
+build/COUNT.COM: tests/fixtures/count.asm | build
+	$(NASM) -f bin -o $@ $<
+build/ALPHABET.COM: tests/fixtures/alphabet.asm | build
+	$(NASM) -f bin -o $@ $<
+build/SUM.COM: tests/fixtures/sum.asm | build
+	$(NASM) -f bin -o $@ $<
+build/CALL.COM: tests/fixtures/call.asm | build
+	$(NASM) -f bin -o $@ $<
+build/FLAGS.COM: tests/fixtures/flags.asm | build
+	$(NASM) -f bin -o $@ $<
+build/LOOP.COM: tests/fixtures/loop.asm | build
+	$(NASM) -f bin -o $@ $<
+build/TRIM.COM: tests/fixtures/trim.asm | build
+	$(NASM) -f bin -o $@ $<
+build/ARGS.COM: tests/fixtures/args.asm | build
+	$(NASM) -f bin -o $@ $<
+build/WRITE.COM: tests/fixtures/write.asm | build
+	$(NASM) -f bin -o $@ $<
+
+build/test-ram: $(RAM_TEST_DEPS) | build
+	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude $(RAM_TEST_SRC) -o $@
+
+build/test-ram-config: $(CONFIG_TEST_DEPS) | build
+	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude $(CONFIG_TEST_SRC) -o $@
+
+build/test-memory: $(MEMORY_TEST_DEPS) | build
+	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude tests/guest_memory.c src/guest_memory.c -o $@
+
+build/test-blocks: $(BLOCK_TEST_DEPS) | build
+	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude $(BLOCK_TEST_SRC) -o $@
+
+build/test-com: $(COM_TEST_DEPS) | build
+	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude tests/com.c $(CORE) -o $@
+
+build/test-cpu: $(CPU_TEST_DEPS) | build
+	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude tests/cpu.c $(CPU) -o $@
+
+build/test-alloc: $(ALLOC_TEST_DEPS) src/platform/posix.c | build
+	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude -Dmalloc=record_alloc -Dfree=record_free \
+		$(ALLOC_TEST_SRC) src/platform/posix.c -o $@
+
+build/test-main.o: src/main.c $(CLI_HEADERS) Makefile | build
+	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude -Dmain=alude_main -c $< -o $@
+
+build/test-ownership: tests/ownership.c build/test-main.o $(CLI_CORE) $(CLI_HEADERS) Makefile | build
+	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude $< build/test-main.o $(CLI_CORE) -o $@
+
+# Binary probes for tests only, not part of the Amiga deployment.
+PROBES = build/test-psp.com build/test-write.com build/test-copy.com \
+	build/test-relocate.com build/test-xchg.com build/test-lods.com build/test-adc.com \
+	build/test-not.com build/test-unpack.com
+build/test-psp.com: tests/fixtures/psp.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-write.com: tests/fixtures/test-write.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-copy.com: tests/fixtures/test-copy.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-relocate.com: tests/fixtures/test-relocate.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-xchg.com: tests/fixtures/test-xchg.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-lods.com: tests/fixtures/test-lods.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-adc.com: tests/fixtures/test-adc.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-not.com: tests/fixtures/test-not.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-unpack.com: tests/fixtures/test-unpack.asm | build
+	$(NASM) -f bin -o $@ $<
+
+test: all build/test-memory build/test-blocks build/test-com build/test-cpu \
+		build/test-alloc build/test-ownership build/test-ram build/test-ram-config $(PROBES)
+	./build/test-alloc
+	./build/test-ram
+	./build/test-ram-config
+	./build/test-memory
+	./build/test-blocks
+	./build/test-com
+	./build/test-cpu
+	sh tests/cli.sh host
+
+amiga: build/amiga/ALUDE $(AMIGA_FIXTURES)
+
+build/amiga/ALUDE: $(CLI) src/platform/amiga.c $(CLI_HEADERS) Makefile | build/amiga
+	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude $(CLI) src/platform/amiga.c -o $@
+
+build/amiga/%.COM: build/%.COM | build/amiga
+	cp $< $@
+
+build/test-ram-68k: $(RAM_TEST_DEPS) | build
+	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude $(RAM_TEST_SRC) -o $@
+
+build/test-ram-config-68k: $(CONFIG_TEST_DEPS) | build
+	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude $(CONFIG_TEST_SRC) -o $@
+
+build/test-memory-68k: $(MEMORY_TEST_DEPS) | build
+	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude tests/guest_memory.c src/guest_memory.c -o $@
+
+build/test-blocks-68k: $(BLOCK_TEST_DEPS) | build
+	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude $(BLOCK_TEST_SRC) -o $@
+
+build/test-com-68k: $(COM_TEST_DEPS) | build
+	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude tests/com.c $(CORE) -o $@
+
+build/test-cpu-68k: $(CPU_TEST_DEPS) | build
+	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude tests/cpu.c $(CPU) -o $@
+
+# Use the NDK function prototypes instead of inline Exec calls for this test only.
+build/test-alloc-68k: $(ALLOC_TEST_DEPS) src/platform/amiga.c | build
+	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude -D_NO_INLINE \
+		-DAllocMem=record_alloc_mem -DFreeMem=record_free_mem -DAvailMem=record_avail_mem \
+		$(ALLOC_TEST_SRC) src/platform/amiga.c -o $@
+
+test-amiga: amiga build/test-memory-68k build/test-blocks-68k build/test-com-68k build/test-cpu-68k \
+		build/test-alloc-68k build/test-ram-68k build/test-ram-config-68k $(PROBES)
+	$(VAMOS) -S -C 68000 build/test-alloc-68k
+	$(VAMOS) -S -C 68000 build/test-ram-68k
+	$(VAMOS) -S -C 68000 build/test-ram-config-68k
+	$(VAMOS) -S -C 68000 build/test-memory-68k
+	$(VAMOS) -S -C 68000 build/test-blocks-68k
+	$(VAMOS) -S -C 68000 build/test-com-68k
+	$(VAMOS) -S -C 68000 build/test-cpu-68k
+	VAMOS="$(VAMOS)" sh tests/cli.sh amiga
+
+test-kick13: amiga build/test-psp.com
+	sh tests/kick13.sh
+
+verify-amiga-hunk: build/amiga/ALUDE
+	@magic=$$(mktemp build/hunk.XXXXXX); trap 'rm -f "$$magic"' EXIT; \
+	printf '\000\000\003\363' > "$$magic"; \
+	dd if=build/amiga/ALUDE bs=4 count=1 2>/dev/null | cmp "$$magic" -
+
+deploy: amiga verify-amiga-hunk
+	mkdir -p amigahd
+	cp build/amiga/ALUDE $(AMIGA_FIXTURES) amigahd/
+	@printf 'Deployed Amiga Hunk and DOS fixtures to amigahd/:\n'; \
+	printf '  %s\n' ALUDE $(FIXTURES:%=%.COM)
+
+clean:
+	rm -f build/alude build/test-memory build/test-memory-68k build/test-cpu build/test-cpu-68k \
+		build/test-blocks build/test-blocks-68k build/test-com build/test-com-68k \
+		build/test-alloc build/test-alloc-68k build/test-main.o build/test-ownership \
+		build/test-ram build/test-ram-68k build/test-ram-config build/test-ram-config-68k \
+		$(PROBES) $(HOST_FIXTURES) \
+		build/amiga/ALUDE $(AMIGA_FIXTURES)

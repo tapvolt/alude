@@ -1,0 +1,37 @@
+cpu 8086
+bits 16
+org 0x100
+
+    mov si, source
+    mov cx, 0x8000
+    mov ax, 0xffff
+    add ax, 1           ; seed CF for the odd word load
+    lodsw
+    adc ax, ax          ; AX=1, CF=1
+    adc cx, cx          ; CX=1, CF=1
+    adc cx, byte 1      ; CX=3, CF=0
+    jc failed
+    cmp ax, 1
+    jne failed
+    cmp cx, 3
+    jne failed
+
+    mov bx, 1
+    mov dx, message
+    mov cx, message_end - message
+    mov ah, 0x40
+    int 0x21
+    jc failed
+    cmp ax, cx
+    jne failed
+    ret
+
+failed:
+    mov ax, 0x4c01
+    int 0x21
+
+align 2, db 0
+    db 0
+source: dw 0x8000
+message: db 'ADC OK', 13, 10
+message_end:

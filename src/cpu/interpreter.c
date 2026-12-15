@@ -1,0 +1,678 @@
+#include "cpu.h"
+
+static int fetch_byte(const GuestMemory *memory, uint16_t cs, uint16_t *ip, uint8_t *value)
+{
+    if (!guest_read8(memory, cs, *ip, value))
+        return 0;
+    *ip = (uint16_t)(*ip + 1u);
+    return 1;
+}
+
+static int fetch_word(const GuestMemory *memory, uint16_t cs, uint16_t *ip, uint16_t *value)
+{
+    if (!guest_read16(memory, cs, *ip, value))
+        return 0;
+    *ip = (uint16_t)(*ip + 2u);
+    return 1;
+}
+
+static uint8_t reg8(const Cpu *cpu, unsigned index)
+{
+    uint16_t word = cpu->reg[index & 3u];
+    return (uint8_t)((index & 4u) ? word >> 8 : word);
+}
+
+static void set_reg8(Cpu *cpu, unsigned index, uint8_t value)
+{
+    uint16_t *word = &cpu->reg[index & 3u];
+    if (index & 4u)
+        *word = (uint16_t)((*word & 0x00ffu) | ((uint16_t)value << 8));
+    else
+        *word = (uint16_t)((*word & 0xff00u) | value);
+}
+
+static int parity_even(uint8_t value)
+{
+    value ^= (uint8_t)(value >> 4);
+    value ^= (uint8_t)(value >> 2);
+    value ^= (uint8_t)(value >> 1);
+    return !(value & 1u);
+}
+
+static void set_flags(Cpu *cpu, unsigned result, unsigned bits,
+                      int carry, int auxiliary, int overflow)
+{
+    unsigned sign = 1u << (bits - 1u);
+    unsigned mask = (1u << bits) - 1u;
+    uint16_t flags = (uint16_t)(cpu->flags & ~(CPU_FLAG_CF | CPU_FLAG_PF |
+                                                CPU_FLAG_AF | CPU_FLAG_ZF |
+                                                CPU_FLAG_SF | CPU_FLAG_OF));
+    result &= mask;
+    if (carry)
+        flags |= CPU_FLAG_CF;
+    if (parity_even((uint8_t)result))
+        flags |= CPU_FLAG_PF;
+    if (auxiliary)
+        flags |= CPU_FLAG_AF;
+    if (!result)
+        flags |= CPU_FLAG_ZF;
+    if (result & sign)
+        flags |= CPU_FLAG_SF;
+    if (overflow)
+        flags |= CPU_FLAG_OF;
+    cpu->flags = flags;
+}
+
+/* Pass the full sum (including carry-in), but the original operands for AF/OF. */
+static void flags_add(Cpu *cpu, unsigned a, unsigned b, uint32_t sum,
+                      unsigned bits, int preserve_cf)
+{
+    unsigned mask = (1u << bits) - 1u;
+    unsigned sign = 1u << (bits - 1u);
+    int carry = preserve_cf ? (cpu->flags & CPU_FLAG_CF) : sum > mask;
+    int auxiliary = ((a ^ b ^ sum) & 0x10u) != 0;
+    int overflow = ((~(a ^ b) & (a ^ sum) & sign) != 0);
+    set_flags(cpu, sum, bits, carry, auxiliary, overflow);
+}
+
+static void adc_reg(Cpu *cpu, unsigned dest, uint16_t source)
+{
+    uint16_t a = cpu->reg[dest];
+    uint32_t sum = (uint32_t)a + source + (cpu->flags & CPU_FLAG_CF);
+    flags_add(cpu, a, source, sum, 16, 0);
+    cpu->reg[dest] = (uint16_t)sum;
+}
+
+static void flags_sub(Cpu *cpu, unsigned a, unsigned b, unsigned result,
+                      unsigned bits, int preserve_cf)
+{
+    unsigned mask = (1u << bits) - 1u;
+    unsigned sign = 1u << (bits - 1u);
+    int carry = (a & mask) < (b & mask);
+    int auxiliary = ((a ^ b ^ result) & 0x10u) != 0;
+    int overflow = (((a ^ b) & (a ^ result) & sign) != 0);
+    uint16_t old_cf = (uint16_t)(cpu->flags & CPU_FLAG_CF);
+    set_flags(cpu, result, bits, carry, auxiliary, overflow);
+    if (preserve_cf)
+        cpu->flags = (uint16_t)((cpu->flags & ~CPU_FLAG_CF) | old_cf);
+}
+
+static void flags_logic(Cpu *cpu, unsigned result, unsigned bits)
+{
+    /* Intel defines AF as undefined here; the reference interpreter clears it. */
+    set_flags(cpu, result, bits, 0, 0, 0);
+}
+
+CpuStop cpu_decode_modrm(const Cpu *cpu, const GuestMemory *memory,
+                         uint16_t *ip, CpuModRm *modrm)
+{
+    uint8_t byte;
+    unsigned mod, rm;
+    uint16_t base = 0;
+    int16_t displacement = 0;
+    if (!cpu || !ip || !modrm || !fetch_byte(memory, cpu->cs, ip, &byte))
+        return CPU_FETCH;
+    mod = byte >> 6;
+    modrm->reg = (byte >> 3) & 7u;
+    rm = byte & 7u;
+    modrm->rm = (uint8_t)rm;
+    modrm->is_memory = mod != 3u;
+    modrm->uses_ss = 0;
+    modrm->offset = 0;
+    if (mod == 3u)
+        return CPU_OK;
+    if (mod == 0u && rm == 6u) {
+        if (!fetch_word(memory, cpu->cs, ip, &modrm->offset))
+            return CPU_FETCH;
+        return CPU_OK;
+    }
+    switch (rm) {
+    case 0: base = (uint16_t)(cpu->reg[BX] + cpu->reg[SI]); break;
+    case 1: base = (uint16_t)(cpu->reg[BX] + cpu->reg[DI]); break;
+    case 2: base = (uint16_t)(cpu->reg[BP] + cpu->reg[SI]); modrm->uses_ss = 1; break;
+    case 3: base = (uint16_t)(cpu->reg[BP] + cpu->reg[DI]); modrm->uses_ss = 1; break;
+    case 4: base = cpu->reg[SI]; break;
+    case 5: base = cpu->reg[DI]; break;
+    case 6: base = cpu->reg[BP]; modrm->uses_ss = 1; break;
+    default: base = cpu->reg[BX]; break;
+    }
+    if (mod == 1u) {
+        if (!fetch_byte(memory, cpu->cs, ip, &byte))
+            return CPU_FETCH;
+        displacement = (int8_t)byte;
+    } else if (mod == 2u) {
+        uint16_t word;
+        if (!fetch_word(memory, cpu->cs, ip, &word))
+            return CPU_FETCH;
+        displacement = (int16_t)word;
+    }
+    modrm->offset = (uint16_t)(base + (uint16_t)displacement);
+    return CPU_OK;
+}
+
+static CpuStop read_rm(const Cpu *cpu, const GuestMemory *memory,
+                       const CpuModRm *modrm, unsigned bits, unsigned *value)
+{
+    uint8_t byte;
+    uint16_t word;
+    if (!modrm->is_memory) {
+        *value = bits == 8u ? reg8(cpu, modrm->rm) : cpu->reg[modrm->rm];
+        return CPU_OK;
+    }
+    uint16_t segment = modrm->uses_ss ? cpu->ss : cpu->ds;
+    if (bits == 8u) {
+        if (!guest_read8(memory, segment, modrm->offset, &byte))
+            return CPU_MEMORY;
+        *value = byte;
+    } else {
+        if (!guest_read16(memory, segment, modrm->offset, &word))
+            return CPU_MEMORY;
+        *value = word;
+    }
+    return CPU_OK;
+}
+
+static CpuStop write_rm(Cpu *cpu, GuestMemory *memory, const CpuModRm *modrm,
+                        unsigned bits, unsigned value)
+{
+    if (!modrm->is_memory) {
+        if (bits == 8u)
+            set_reg8(cpu, modrm->rm, (uint8_t)value);
+        else
+            cpu->reg[modrm->rm] = (uint16_t)value;
+        return CPU_OK;
+    }
+    uint16_t segment = modrm->uses_ss ? cpu->ss : cpu->ds;
+    if (bits == 8u)
+        return guest_write8(memory, segment, modrm->offset, (uint8_t)value) ? CPU_OK : CPU_MEMORY;
+    return guest_write16(memory, segment, modrm->offset, (uint16_t)value) ? CPU_OK : CPU_MEMORY;
+}
+
+static unsigned read_reg(const Cpu *cpu, unsigned index, unsigned bits)
+{
+    return bits == 8u ? reg8(cpu, index) : cpu->reg[index];
+}
+
+static void write_reg(Cpu *cpu, unsigned index, unsigned bits, unsigned value)
+{
+    if (bits == 8u)
+        set_reg8(cpu, index, (uint8_t)value);
+    else
+        cpu->reg[index] = (uint16_t)value;
+}
+
+static void exchange_regs(Cpu *cpu, unsigned a, unsigned b, unsigned bits)
+{
+    unsigned left = read_reg(cpu, a, bits);
+    unsigned right = read_reg(cpu, b, bits);
+    write_reg(cpu, a, bits, right);
+    write_reg(cpu, b, bits, left);
+}
+
+static int condition(const Cpu *cpu, unsigned code)
+{
+    int cf = (cpu->flags & CPU_FLAG_CF) != 0;
+    int pf = (cpu->flags & CPU_FLAG_PF) != 0;
+    int zf = (cpu->flags & CPU_FLAG_ZF) != 0;
+    int sf = (cpu->flags & CPU_FLAG_SF) != 0;
+    int of = (cpu->flags & CPU_FLAG_OF) != 0;
+    switch (code & 15u) {
+    case 0: return of;
+    case 1: return !of;
+    case 2: return cf;
+    case 3: return !cf;
+    case 4: return zf;
+    case 5: return !zf;
+    case 6: return cf || zf;
+    case 7: return !cf && !zf;
+    case 8: return sf;
+    case 9: return !sf;
+    case 10: return pf;
+    case 11: return !pf;
+    case 12: return sf != of;
+    case 13: return sf == of;
+    case 14: return zf || sf != of;
+    default: return !zf && sf == of;
+    }
+}
+
+static int set_target(const GuestMemory *memory, Cpu *cpu, uint16_t target)
+{
+    if (!guest_mapped(memory, cpu->cs, target))
+        return 0;
+    cpu->ip = target;
+    return 1;
+}
+
+static CpuStop movsb(Cpu *cpu, GuestMemory *memory)
+{
+    uint8_t byte;
+    int delta = (cpu->flags & CPU_FLAG_DF) ? -1 : 1;
+    if (!guest_read8(memory, cpu->ds, cpu->reg[SI], &byte) ||
+        !guest_write8(memory, cpu->es, cpu->reg[DI], byte))
+        return CPU_MEMORY;
+    cpu->reg[SI] = (uint16_t)(cpu->reg[SI] + delta);
+    cpu->reg[DI] = (uint16_t)(cpu->reg[DI] + delta);
+    return CPU_OK;
+}
+
+static CpuStop lods(Cpu *cpu, const GuestMemory *memory, int width)
+{
+    uint16_t si = cpu->reg[SI];
+    int delta = (cpu->flags & CPU_FLAG_DF) ? -width : width;
+    if (width == 1) {
+        uint8_t byte;
+        if (!guest_read8(memory, cpu->ds, si, &byte))
+            return CPU_MEMORY;
+        set_reg8(cpu, AX, byte);
+    } else {
+        uint16_t word;
+        if (!guest_read16(memory, cpu->ds, si, &word))
+            return CPU_MEMORY;
+        cpu->reg[AX] = word;
+    }
+    cpu->reg[SI] = (uint16_t)(si + delta);
+    return CPU_OK;
+}
+
+static CpuStop push_word(Cpu *cpu, GuestMemory *memory, uint16_t value)
+{
+    uint16_t offset = (uint16_t)(cpu->reg[SP] - 2u);
+    if (!guest_write16(memory, cpu->ss, offset, value))
+        return CPU_MEMORY;
+    cpu->reg[SP] = offset;
+    return CPU_OK;
+}
+
+static CpuStop pop_word(Cpu *cpu, const GuestMemory *memory, uint16_t *value)
+{
+    uint16_t offset = cpu->reg[SP];
+    if (!guest_read16(memory, cpu->ss, offset, value))
+        return CPU_MEMORY;
+    cpu->reg[SP] = (uint16_t)(offset + 2u);
+    return CPU_OK;
+}
+
+CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
+{
+    if (!cpu || !budget || !value || !guest_valid(memory))
+        return CPU_MEMORY;
+    for (;;) {
+        uint16_t instruction_ip = cpu->ip;
+        uint8_t op;
+        CpuStop stop;
+        if (!*budget)
+            return CPU_BUDGET;
+        if (!fetch_byte(memory, cpu->cs, &cpu->ip, &op))
+            return CPU_FETCH;
+        --*budget;
+
+        if (op >= 0xb8u && op <= 0xbfu) { /* MOV r16, imm16 */
+            uint16_t word;
+            if (!fetch_word(memory, cpu->cs, &cpu->ip, &word))
+                goto fetch_fault;
+            cpu->reg[op & 7u] = word;
+        } else if (op >= 0xb0u && op <= 0xb7u) { /* MOV r8, imm8 */
+            uint8_t byte;
+            if (!fetch_byte(memory, cpu->cs, &cpu->ip, &byte))
+                goto fetch_fault;
+            set_reg8(cpu, op & 7u, byte);
+        } else if (op == 0xfd) { /* STD */
+            cpu->flags |= CPU_FLAG_DF;
+        } else if (op == 0xfc) { /* CLD */
+            cpu->flags &= ~CPU_FLAG_DF;
+        } else if (op == 0xa4) { /* MOVSB */
+            stop = movsb(cpu, memory);
+            if (stop != CPU_OK)
+                goto fault;
+        } else if (op == 0xac || op == 0xad) { /* LODSB / LODSW */
+            stop = lods(cpu, memory, op == 0xac ? 1 : 2);
+            if (stop != CPU_OK)
+                goto fault;
+        } else if (op == 0xf3) { /* REP MOVSB only */
+            uint8_t next;
+            if (!fetch_byte(memory, cpu->cs, &cpu->ip, &next))
+                goto fetch_fault;
+            if (next != 0xa4) {
+                *value = op;
+                stop = CPU_UNSUPPORTED;
+                goto fault;
+            }
+            /* The prefix fetch paid for the first byte or an empty repeat. */
+            while (cpu->reg[CX]) {
+                stop = movsb(cpu, memory);
+                if (stop != CPU_OK)
+                    goto fault;
+                --cpu->reg[CX];
+                if (!cpu->reg[CX])
+                    break;
+                if (!*budget) {
+                    stop = CPU_BUDGET;
+                    goto fault;
+                }
+                --*budget;
+            }
+        } else if (op >= 0x90u && op <= 0x97u) { /* XCHG AX, r16 (90h: NOP) */
+            exchange_regs(cpu, AX, op & 7u, 16);
+        } else if (op == 0x11 || op == 0x86 || op == 0x87) { /* Register-only ADC / XCHG */
+            CpuModRm modrm;
+            if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
+                goto fetch_fault;
+            if (modrm.is_memory) {
+                *value = op;
+                stop = CPU_UNSUPPORTED;
+                goto fault;
+            }
+            if (op == 0x11)
+                adc_reg(cpu, modrm.rm, cpu->reg[modrm.reg]);
+            else
+                exchange_regs(cpu, modrm.reg, modrm.rm, op == 0x86 ? 8u : 16u);
+        } else if (op == 0xf7) { /* /2: NOT r16, preserving all flags */
+            CpuModRm modrm;
+            if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
+                goto fetch_fault;
+            if (modrm.reg != 2 || modrm.is_memory) {
+                *value = op;
+                stop = CPU_UNSUPPORTED;
+                goto fault;
+            }
+            cpu->reg[modrm.rm] = (uint16_t)~cpu->reg[modrm.rm];
+        } else if (op == 0x8d) { /* LEA r16, m: compute the offset, never read it. */
+            CpuModRm modrm;
+            if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
+                goto fetch_fault;
+            if (!modrm.is_memory) {
+                *value = op;
+                stop = CPU_UNSUPPORTED;
+                goto fault;
+            }
+            cpu->reg[modrm.reg] = modrm.offset;
+        } else if (op >= 0x50u && op <= 0x57u) {
+            /* 8086/8088 PUSH SP stores the already decremented SP. */
+            uint16_t word = op == 0x54 ? (uint16_t)(cpu->reg[SP] - 2u) : cpu->reg[op & 7u];
+            stop = push_word(cpu, memory, word);
+            if (stop != CPU_OK)
+                goto fault;
+        } else if (op >= 0x58u && op <= 0x5fu) {
+            uint16_t word;
+            stop = pop_word(cpu, memory, &word);
+            if (stop != CPU_OK)
+                goto fault;
+            cpu->reg[op & 7u] = word;
+        } else if (op >= 0x40u && op <= 0x47u) {
+            unsigned a = cpu->reg[op & 7u];
+            unsigned result = a + 1u;
+            cpu->reg[op & 7u] = (uint16_t)result;
+            flags_add(cpu, a, 1, result, 16, 1);
+        } else if (op == 0xfe) { /* INC/DEC r/m8 */
+            CpuModRm modrm;
+            unsigned a, result;
+            stop = cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm);
+            if (stop != CPU_OK)
+                goto fetch_fault;
+            if (modrm.reg > 1u) {
+                *value = op;
+                cpu->ip = instruction_ip;
+                return CPU_UNSUPPORTED;
+            }
+            stop = read_rm(cpu, memory, &modrm, 8, &a);
+            if (stop != CPU_OK)
+                goto fault;
+            result = modrm.reg ? (a - 1u) & 0xffu : a + 1u;
+            if (modrm.reg)
+                flags_sub(cpu, a, 1, result, 8, 1);
+            else
+                flags_add(cpu, a, 1, result, 8, 1);
+            stop = write_rm(cpu, memory, &modrm, 8, result);
+            if (stop != CPU_OK)
+                goto fault;
+        } else if (op >= 0x48u && op <= 0x4fu) {
+            unsigned a = cpu->reg[op & 7u];
+            unsigned result = (a - 1u) & 0xffffu;
+            cpu->reg[op & 7u] = (uint16_t)result;
+            flags_sub(cpu, a, 1, result, 16, 1);
+        } else if (op >= 0x70u && op <= 0x7fu) {
+            uint8_t byte;
+            if (!fetch_byte(memory, cpu->cs, &cpu->ip, &byte))
+                goto fetch_fault;
+            if (condition(cpu, op & 15u) &&
+                !set_target(memory, cpu, (uint16_t)(cpu->ip + (uint16_t)(int16_t)(int8_t)byte)))
+                goto fetch_fault;
+        } else if (op == 0xeb || op == 0xe9) {
+            uint16_t displacement;
+            if (op == 0xeb) {
+                uint8_t byte;
+                if (!fetch_byte(memory, cpu->cs, &cpu->ip, &byte))
+                    goto fetch_fault;
+                displacement = (uint16_t)(int16_t)(int8_t)byte;
+            } else if (!fetch_word(memory, cpu->cs, &cpu->ip, &displacement)) {
+                goto fetch_fault;
+            }
+            if (!set_target(memory, cpu,
+                            (uint16_t)(cpu->ip + (uint16_t)(int16_t)displacement)))
+                goto fetch_fault;
+        } else if (op >= 0xe0u && op <= 0xe3u) {
+            uint8_t byte;
+            uint16_t count = cpu->reg[CX];
+            int take;
+            if (!fetch_byte(memory, cpu->cs, &cpu->ip, &byte))
+                goto fetch_fault;
+            if (op != 0xe3u)
+                --count;
+            take = op == 0xe3u ? count == 0 : count != 0;
+            if (op == 0xe0u)
+                take = take && !(cpu->flags & CPU_FLAG_ZF);
+            else if (op == 0xe1u)
+                take = take && (cpu->flags & CPU_FLAG_ZF);
+            if (take && !set_target(memory, cpu,
+                                    (uint16_t)(cpu->ip + (uint16_t)(int16_t)(int8_t)byte)))
+                goto fetch_fault;
+            cpu->reg[CX] = count;
+        } else if (op == 0xe8) {
+            uint16_t displacement, return_ip;
+            if (!fetch_word(memory, cpu->cs, &cpu->ip, &displacement))
+                goto fetch_fault;
+            return_ip = cpu->ip;
+            if (!set_target(memory, cpu, (uint16_t)(return_ip + displacement)))
+                goto fetch_fault;
+            stop = push_word(cpu, memory, return_ip);
+            if (stop != CPU_OK)
+                goto fault;
+        } else if (op == 0xc3 || op == 0xc2) {
+            uint16_t target, adjustment = 0;
+            if (op == 0xc2 && !fetch_word(memory, cpu->cs, &cpu->ip, &adjustment))
+                goto fetch_fault;
+            if (!guest_read16(memory, cpu->ss, cpu->reg[SP], &target)) {
+                stop = CPU_MEMORY;
+                goto fault;
+            }
+            if (!set_target(memory, cpu, target))
+                goto fetch_fault;
+            cpu->reg[SP] = (uint16_t)(cpu->reg[SP] + 2u + adjustment);
+        } else if (op == 0xcd) {
+            if (!fetch_byte(memory, cpu->cs, &cpu->ip, value))
+                goto fetch_fault;
+            return CPU_INT;
+        } else if (op == 0x80 || op == 0x81 || op == 0x83) {
+            CpuModRm modrm;
+            unsigned bits = op == 0x80 ? 8u : 16u;
+            unsigned a, immediate, result, mask = bits == 8u ? 0xffu : 0xffffu;
+            uint8_t byte;
+            stop = cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm);
+            if (stop != CPU_OK)
+                goto fetch_fault;
+            if (op == 0x81) {
+                uint16_t word;
+                if (!fetch_word(memory, cpu->cs, &cpu->ip, &word))
+                    goto fetch_fault;
+                immediate = word;
+            } else {
+                if (!fetch_byte(memory, cpu->cs, &cpu->ip, &byte))
+                    goto fetch_fault;
+                immediate = op == 0x83 ? (uint16_t)(int16_t)(int8_t)byte : byte;
+            }
+            if (op == 0x83 && modrm.reg == 2) { /* ADC r16, sign-extended imm8 */
+                if (modrm.is_memory) {
+                    *value = op;
+                    stop = CPU_UNSUPPORTED;
+                    goto fault;
+                }
+                adc_reg(cpu, modrm.rm, immediate);
+                continue;
+            }
+            stop = read_rm(cpu, memory, &modrm, bits, &a);
+            if (stop != CPU_OK)
+                goto fault;
+            switch (modrm.reg) {
+            case 0: result = a + immediate; flags_add(cpu, a, immediate, result, bits, 0); break;
+            case 1: result = a | immediate; flags_logic(cpu, result, bits); break;
+            case 4: result = a & immediate; flags_logic(cpu, result, bits); break;
+            case 5: result = a - immediate; flags_sub(cpu, a, immediate, result, bits, 0); break;
+            case 6: result = a ^ immediate; flags_logic(cpu, result, bits); break;
+            case 7:
+                result = a - immediate;
+                flags_sub(cpu, a, immediate, result, bits, 0);
+                continue;
+            default:
+                *value = op;
+                cpu->ip = instruction_ip;
+                return CPU_UNSUPPORTED;
+            }
+            stop = write_rm(cpu, memory, &modrm, bits, result & mask);
+            if (stop != CPU_OK)
+                goto fault;
+        } else if (op == 0x04 || op == 0x0c || op == 0x24 || op == 0x2c ||
+                   op == 0x34 || op == 0x3c || op == 0xa8) {
+            uint8_t immediate;
+            unsigned a, result;
+            if (!fetch_byte(memory, cpu->cs, &cpu->ip, &immediate))
+                goto fetch_fault;
+            a = reg8(cpu, AX);
+            if (op == 0x04) {
+                result = a + immediate;
+                set_reg8(cpu, AX, (uint8_t)result);
+                flags_add(cpu, a, immediate, result, 8, 0);
+            } else if (op == 0x2c || op == 0x3c) {
+                result = (a - immediate) & 0xffu;
+                if (op == 0x2c)
+                    set_reg8(cpu, AX, (uint8_t)result);
+                flags_sub(cpu, a, immediate, result, 8, 0);
+            } else {
+                if (op == 0x0c) result = a | immediate;
+                else if (op == 0x24 || op == 0xa8) result = a & immediate;
+                else result = a ^ immediate;
+                if (op != 0xa8)
+                    set_reg8(cpu, AX, (uint8_t)result);
+                flags_logic(cpu, result, 8);
+            }
+        } else if (op == 0x05 || op == 0x0d || op == 0x25 || op == 0x2d ||
+                   op == 0x35 || op == 0x3d || op == 0xa9) {
+            uint16_t immediate;
+            unsigned a, result;
+            if (!fetch_word(memory, cpu->cs, &cpu->ip, &immediate))
+                goto fetch_fault;
+            a = cpu->reg[AX];
+            if (op == 0x05) {
+                result = a + immediate;
+                cpu->reg[AX] = (uint16_t)result;
+                flags_add(cpu, a, immediate, result, 16, 0);
+            } else if (op == 0x2d || op == 0x3d) {
+                result = (a - immediate) & 0xffffu;
+                if (op == 0x2d)
+                    cpu->reg[AX] = (uint16_t)result;
+                flags_sub(cpu, a, immediate, result, 16, 0);
+            } else {
+                if (op == 0x0d) result = a | immediate;
+                else if (op == 0x25 || op == 0xa9) result = a & immediate;
+                else result = a ^ immediate;
+                if (op != 0xa9)
+                    cpu->reg[AX] = (uint16_t)result;
+                flags_logic(cpu, result, 16);
+            }
+        } else if (op <= 0x03 ||
+                   (op >= 0x08 && op <= 0x0b) ||
+                   (op >= 0x20 && op <= 0x23) ||
+                   (op >= 0x28 && op <= 0x2b) ||
+                   (op >= 0x30 && op <= 0x33) ||
+                   (op >= 0x38 && op <= 0x3b) || op == 0x84 || op == 0x85 ||
+                   op == 0x88 || op == 0x89 || op == 0x8a || op == 0x8b) {
+            CpuModRm modrm;
+            unsigned bits = (op & 1u) ? 16u : 8u;
+            unsigned source, destination, result;
+            int direction = (op & 2u) != 0;
+            if (op == 0x88 || op == 0x8a) bits = 8;
+            if (op == 0x89 || op == 0x8b) bits = 16;
+            stop = cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm);
+            if (stop != CPU_OK)
+                goto fetch_fault;
+            if (op >= 0x88 && op <= 0x8b) {
+                if (op == 0x88 || op == 0x89) {
+                    stop = write_rm(cpu, memory, &modrm, bits, read_reg(cpu, modrm.reg, bits));
+                } else {
+                    stop = read_rm(cpu, memory, &modrm, bits, &source);
+                    if (stop == CPU_OK)
+                        write_reg(cpu, modrm.reg, bits, source);
+                }
+                if (stop != CPU_OK)
+                    goto fault;
+                continue;
+            }
+            if (op == 0x84 || op == 0x85) {
+                stop = read_rm(cpu, memory, &modrm, bits, &destination);
+                if (stop != CPU_OK)
+                    goto fault;
+                flags_logic(cpu, destination & read_reg(cpu, modrm.reg, bits), bits);
+                continue;
+            }
+            if (direction) {
+                destination = read_reg(cpu, modrm.reg, bits);
+                stop = read_rm(cpu, memory, &modrm, bits, &source);
+            } else {
+                stop = read_rm(cpu, memory, &modrm, bits, &destination);
+                source = read_reg(cpu, modrm.reg, bits);
+            }
+            if (stop != CPU_OK)
+                goto fault;
+            if ((op & 0xf8u) == 0x00u) {
+                result = destination + source;
+                flags_add(cpu, destination, source, result, bits, 0);
+            } else if ((op & 0xf8u) == 0x08u) {
+                result = destination | source;
+                flags_logic(cpu, result, bits);
+            } else if ((op & 0xf8u) == 0x20u) {
+                result = destination & source;
+                flags_logic(cpu, result, bits);
+            } else if ((op & 0xf8u) == 0x28u) {
+                result = destination - source;
+                flags_sub(cpu, destination, source, result, bits, 0);
+            } else if ((op & 0xf8u) == 0x30u) {
+                result = destination ^ source;
+                flags_logic(cpu, result, bits);
+            } else { /* CMP */
+                result = destination - source;
+                flags_sub(cpu, destination, source, result, bits, 0);
+                continue;
+            }
+            result &= bits == 8u ? 0xffu : 0xffffu;
+            if (direction)
+                write_reg(cpu, modrm.reg, bits, result);
+            else {
+                stop = write_rm(cpu, memory, &modrm, bits, result);
+                if (stop != CPU_OK)
+                    goto fault;
+            }
+        } else {
+            *value = op;
+            cpu->ip = instruction_ip;
+            return CPU_UNSUPPORTED;
+        }
+        continue;
+
+fetch_fault:
+        cpu->ip = instruction_ip;
+        return CPU_FETCH;
+fault:
+        cpu->ip = instruction_ip;
+        return stop;
+    }
+}

@@ -1,0 +1,34 @@
+#ifndef ALUDE_GUEST_MEMORY_H
+#define ALUDE_GUEST_MEMORY_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+/* Caller-owned storage. bytes[0] maps to base; length is the mapped byte
+ * count, not the size of any file loaded into it. */
+typedef struct {
+    uint8_t *bytes;
+    size_t capacity;
+    uint32_t base;
+    size_t length;
+} GuestMemory;
+
+/* Nonzero on success. Failure leaves storage and read results unchanged.
+ * guest_valid checks just the map, without looking up an address.
+ * guest_mapped checks one target byte without reading it. */
+int guest_valid(const GuestMemory *memory);
+int guest_mapped(const GuestMemory *memory, uint16_t segment, uint16_t offset);
+int guest_read8(const GuestMemory *memory, uint16_t segment, uint16_t offset, uint8_t *value);
+int guest_write8(GuestMemory *memory, uint16_t segment, uint16_t offset, uint8_t value);
+
+int guest_read16(const GuestMemory *memory, uint16_t segment, uint16_t offset, uint16_t *value);
+int guest_write16(GuestMemory *memory, uint16_t segment, uint16_t offset, uint16_t value);
+
+/* Setup and I/O borrows end before guest execution. An empty borrow on a
+ * valid map succeeds with NULL. Failure leaves the output unchanged. */
+int guest_borrow(const GuestMemory *memory, uint16_t segment, uint16_t offset,
+                 size_t count, const uint8_t **span);
+int guest_borrow_mut(GuestMemory *memory, uint16_t segment, uint16_t offset,
+                     size_t count, uint8_t **span);
+
+#endif

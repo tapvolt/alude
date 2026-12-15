@@ -1,0 +1,115 @@
+#include "com.h"
+#include "dos_blocks.h"
+#include <string.h>
+
+#define CONVENTIONAL_LIMIT 0xa0000ul /* exclusive linear address */
+
+const char *com_start(Cpu *cpu, DosBlocks *blocks, GuestMemory *memory,
+                      size_t arena_bytes, size_t size, const uint8_t *tail, size_t length)
+{
+    uint8_t *mem;
+    if (!cpu)
+        return "invalid CPU state";
+    if (!size || size > COM_MAX)
+        return "invalid COM size";
+    if (size >= 2) {
+        uint8_t first, second;
+        if (!guest_read8(memory, PSP_SEGMENT, COM_ENTRY, &first) ||
+            !guest_read8(memory, PSP_SEGMENT, COM_ENTRY + 1, &second))
+            return "invalid guest memory access";
+        if ((first == 'M' && second == 'Z') || (first == 'Z' && second == 'M'))
+            return "MZ executable not supported";
+    }
+    if (length > COM_TAIL_MAX || (length && !tail))
+        return "invalid command tail";
+    if (!guest_borrow_mut(memory, PSP_SEGMENT, 0, SEGMENT_SIZE, &mem))
+        return "invalid guest memory access";
+
+    if (arena_bytes < SEGMENT_SIZE || arena_bytes % 16ul ||
+        arena_bytes > CONVENTIONAL_LIMIT - PSP_SEGMENT * 16ul)
+        return "invalid DOS program block";
+    const uint32_t paragraphs = arena_bytes / 16ul;
+    const DosBlocks initial = {
+        .memory = memory, .first = PSP_SEGMENT, .limit = PSP_SEGMENT + paragraphs,
+        .used = 1, .records = {{PSP_SEGMENT, paragraphs, DOS_PROGRAM, PSP_SEGMENT}}
+    };
+    uint16_t end_paragraph;
+    if (!blocks || !dos_program_end(&initial, PSP_SEGMENT, &end_paragraph))
+        return "invalid DOS program block";
+
+    /* Both the window and the launch partition are valid before the first write. */
+    size_t end = COM_ENTRY + size;
+    memset(mem, 0, COM_ENTRY);
+    mem[0] = 0xcd;
+    mem[1] = 0x20;
+    mem[2] = (uint8_t)end_paragraph;
+    mem[3] = (uint8_t)(end_paragraph >> 8);
+    mem[0x80] = (uint8_t)length;
+    if (length)
+        memcpy(mem + 0x81, tail, length);
+    mem[0x81 + length] = '\r';
+    memset(mem + end, 0, SEGMENT_SIZE - end); /* includes zero return word */
+
+    *blocks = initial;
+    *cpu = (Cpu){
+        .reg = {[SP] = 0xfffe}, .ip = COM_ENTRY, .flags = 0x0202,
+        .cs = PSP_SEGMENT, .ds = PSP_SEGMENT, .es = PSP_SEGMENT, .ss = PSP_SEGMENT
+    };
+    return NULL;
+}
+
+ComResult com_run(GuestMemory *memory, size_t arena_bytes, size_t size,
+                  const uint8_t *tail, size_t length)
+{
+    Cpu cpu;
+    DosBlocks blocks;
+    ComResult result = {0};
+    size_t budget = COM_EXECUTION_BUDGET;
+    result.error = com_start(&cpu, &blocks, memory, arena_bytes, size, tail, length);
+    if (result.error)
+        return result;
+    for (;;) {
+        uint8_t vector = 0;
+        CpuStop stop = cpu_run(&cpu, memory, &budget, &vector);
+        result.ip = cpu.ip;
+        result.value = vector;
+        if (stop == CPU_FETCH) {
+            result.error = "invalid instruction fetch";
+            return result;
+        }
+        if (stop == CPU_MEMORY) {
+            result.error = "invalid guest memory access";
+            return result;
+        }
+        if (stop == CPU_BUDGET) {
+            result.error = "execution budget exhausted";
+            return result;
+        }
+        if (stop == CPU_UNSUPPORTED) {
+            result.error = "unsupported opcode";
+            return result;
+        }
+        if (stop != CPU_INT) {
+            result.error = "CPU execution failure";
+            return result;
+        }
+        result.ip -= 2; /* report the INT, not the following instruction */
+        if (vector == 0x20) {
+            result.value = 0;
+            return result;
+        }
+        if (vector != 0x21) {
+            result.error = "unsupported interrupt";
+            return result;
+        }
+
+        result.value = (uint8_t)(cpu.reg[AX] >> 8);
+        if (result.value == 0x4c) {
+            result.value = (uint8_t)cpu.reg[AX];
+            return result;
+        }
+        result.error = dos_output(&cpu, memory);
+        if (result.error)
+            return result;
+    }
+}

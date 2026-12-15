@@ -1,0 +1,279 @@
+#!/bin/sh
+set -eu
+
+tmp=$(mktemp -d build/cli.XXXXXX)
+trap 'rm -rf "$tmp"' EXIT
+image=$tmp/test.com
+export HOME="$PWD/$tmp/home"
+mkdir "$HOME"
+
+case "$1" in
+    host)
+        prefix=build/
+        settings=$HOME/.config/alude
+        location=$settings/ALUDE.cfg
+        run() { ./build/alude "$@"; } ;;
+    amiga)
+        prefix=DF1:
+        printf '\000\000\003\363' > "$tmp/magic" # HUNK_HEADER
+        dd if=build/amiga/ALUDE bs=4 count=1 2>/dev/null | cmp "$tmp/magic" -
+        settings=$tmp/S
+        location=S:ALUDE.cfg
+        mkdir "$settings"
+        run() {
+            # Preserve binary output (notably A0h) without console UTF-8 conversion.
+            PYTHONIOENCODING=latin1 "$VAMOS" -S -C 68000 -m 2048 -V "DF1:$PWD/build/amiga" \
+                -V "S:$PWD/$tmp/S" -- DF1:ALUDE "$@"
+        } ;;
+    *) exit 2 ;;
+esac
+
+# AmigaDOS 1.3 diagnostics may share the output handle, so capture both.
+check() {
+    expected=$1
+    shift
+    status=0
+    run "$@" > "$tmp/out" 2>&1 || status=$?
+    if [ "$status" != "$expected" ]; then
+        printf 'Expected status %s, got %s for %s\n' "$expected" "$status" "$*" >&2
+        head "$tmp/out" >&2
+        exit 1
+    fi
+}
+
+check_output() {
+    expected_output=$1
+    shift
+    check 0 "$@"
+    printf '%b' "$expected_output" | cmp - "$tmp/out"
+}
+
+reject() {
+    check 10 "$image"
+    grep -F "ALUDE: $1" "$tmp/out" >/dev/null
+}
+
+check_output 'Hello from ALUDE\r
+' "${prefix}HELLO.COM"
+printf '\303' | cmp - build/RET.COM # minimum image: a single RET through the PSP
+check 0 "${prefix}RET.COM"
+test ! -s "$tmp/out"
+check_output '123456789' "${prefix}COUNT.COM"
+check_output 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' "${prefix}ALPHABET.COM"
+check_output '55' "${prefix}SUM.COM"
+check_output 'Subroutine test passed\r
+' "${prefix}CALL.COM"
+check_output 'CPU flag tests passed\r
+' "${prefix}FLAGS.COM"
+check_output 'Left trimmed\r\n' "${prefix}TRIM.COM"
+
+args=${prefix}ARGS.COM
+check_output '\r\n' "$args"
+check_output 'one\r\n' "$args" one
+check_output 'alpha beta\r\n' "$args" alpha beta
+check_output 'a  b $ -n DF0:missing\r\n' "$args" 'a  b' '$' -n DF0:missing
+check_output ' beta \r\n' "$args" '' beta ''
+limit=$(printf '%0125d' 0)
+check_output "$limit\r\n" "$args" "$limit"
+
+write=${prefix}WRITE.COM
+check_output '\r\n' "$write"
+check_output '\r\n' "$write" ''
+check_output 'alpha beta\r\n' "$write" alpha beta
+check_output 'a$b  end\r\n' "$write" 'a$b' '' end
+check_output "$limit\r\n" "$write" "$limit"
+
+# The same one-byte overlap shifts backward and propagates forward.
+check_output 'AABCDE\r\nAAAAAA\r\n' build/test-copy.com
+check_output 'Relocated\r\n' build/test-relocate.com
+check_output 'XCHG OK\r\n' build/test-xchg.com
+check_output 'LODS OK\r\n' build/test-lods.com
+check_output 'ADC OK\r\n' build/test-adc.com
+check_output 'NOT OK\r\n' build/test-not.com
+check_output 'ABABAB\r\n' build/test-unpack.com
+
+# Last byte, then FEFFh..FFFFh, then four counted bytes (no sentinel).
+check 0 build/test-write.com
+{
+    printf '!'
+    dd if=/dev/zero bs=256 count=1 2>/dev/null
+    printf '!A\000$B'
+} | cmp - "$tmp/out"
+
+# BX=1, CX=2, DX=FFFFh: not even the valid first byte may precede the error.
+printf '\273\001\000\271\002\000\272\377\377\264\100\315\041' > "$image"
+check 10 "$image"
+printf 'ALUDE: DOS write exceeds COM segment (IP=010B, value=40)\n' | cmp - "$tmp/out"
+
+# Inspect the tail, CR, entry opcode 31h ('1') and little-endian PSP:0002.
+launch_end='\0000\0240' # 00 A0: no settings, enough memory for 640 KiB
+check_output "\000\r1$launch_end" build/test-psp.com
+check_output "\0013 alpha beta\r1$launch_end" build/test-psp.com alpha beta
+check_output "\0001 \r1$launch_end" build/test-psp.com ''
+check_output "~ $limit\r1$launch_end" build/test-psp.com "$limit" # '~' = 126
+
+mkdir -p "$settings"
+config=$settings/ALUDE.cfg
+test ! -e "$config"
+mkdir "$config" # A directory is not a missing or empty file, even as root.
+check 10 "$args"
+printf 'ALUDE: %s: cannot read settings\n' "$location" | cmp - "$tmp/out"
+rmdir "$config"
+: > "$config"
+check_output "\000\r1$launch_end" build/test-psp.com
+printf 'MaxRAM=72' > "$config" # Omitted MinRAM defaults to 72.
+check_output '\000\r1\0000\0022' build/test-psp.com
+printf 'MinRAM=256\nMaxRAM=256\nPreferFastRAM=No\nSystemReserve=0\n' > "$config"
+check_output '\000\r1\0000\0100' build/test-psp.com # 00 40: 256 KiB
+check_output '--ram=72 DF0:missing\r\n' "$args" --ram=72 DF0:missing
+
+# Valid on both hosts, impossible to reserve in the 2 MiB vamos machine.
+printf 'MaxRAM=72\nSystemReserve=4194303\n' > "$config"
+if [ "$1" = amiga ]; then
+    check 10 "$tmp/missing.com"
+    printf 'ALUDE: cannot allocate guest RAM; free memory or check MinRAM and SystemReserve\n' | cmp - "$tmp/out"
+else
+    check_output '\000\r1\0000\0022' build/test-psp.com
+fi
+
+# A valid last assignment ends at byte 1024. Even a space beyond it is fatal.
+printf '%1015sMaxRAM=72' '' > "$config"
+check_output '\000\r1\0000\0022' build/test-psp.com
+printf ' ' >> "$config"
+check 10 "$args"
+printf 'ALUDE: %s: settings exceed 1024 bytes\n' "$location" | cmp - "$tmp/out"
+printf 'MaxRAM=72\n#\000' > "$config"
+check 10 "$args"
+printf 'ALUDE: %s:2: expected printable ASCII, tab, LF or CRLF\n' "$location" | cmp - "$tmp/out"
+
+printf 'MaxRAM=256\r\n\n # comment\nPreferFastRAM=yes\n' > "$config"
+check 10 "$args" -n
+printf 'ALUDE: %s:4: PreferFastRAM must be Yes or No\n' "$location" | cmp - "$tmp/out"
+check 10
+printf 'Usage: ALUDE program.com [arguments ...]\n' | cmp - "$tmp/out"
+
+# Require only the diagnostic: ARGS would always write at least CRLF.
+check 10 "$args" "${limit}x"
+printf 'ALUDE: command tail exceeds 126 bytes\n' | cmp - "$tmp/out"
+check 10 "$args" "$limit" ''
+printf 'ALUDE: command tail exceeds 126 bytes\n' | cmp - "$tmp/out"
+check 10 "$args" "$(printf 'a\rb')"
+printf 'ALUDE: command tail contains CR or LF\n' | cmp - "$tmp/out"
+if [ "$1" = host ]; then
+    # Relative HOME would find the malformed file if lookup were not skipped.
+    (export HOME="$tmp/home"; check_output "\000\r1$launch_end" build/test-psp.com)
+    (export HOME=''; check_output "\000\r1$launch_end" build/test-psp.com)
+    (unset HOME; check_output "\000\r1$launch_end" build/test-psp.com)
+    (export HOME="$HOME/$(printf '%05000d' 0)"; check 10 "$args")
+    printf '%s\n' 'ALUDE: $HOME/.config/alude/ALUDE.cfg: cannot read settings' | cmp - "$tmp/out"
+fi
+rm "$config"
+if [ "$1" = host ]; then
+    # Recording host, real CLI and COM runtime. Check the diagnostics too.
+    if ! ./build/test-ownership > "$tmp/out" 2>&1; then
+        head "$tmp/out" >&2
+        exit 1
+    fi
+    diff -u - "$tmp/out" <<'END'
+Usage: ALUDE program.com [arguments ...]
+ALUDE: command tail exceeds 126 bytes
+ALUDE: command tail contains CR or LF
+ALUDE: command tail contains CR or LF
+ALUDE: test.cfg: cannot read settings
+ALUDE: test.cfg:2: MinRAM exceeds MaxRAM
+ALUDE: test.cfg: settings exceed 1024 bytes
+ALUDE: cannot allocate guest RAM; free memory or check MinRAM and SystemReserve
+ALUDE: cannot read program
+ALUDE: cannot read program
+ALUDE: MZ executable not supported (IP=0000, value=00)
+ALUDE: unsupported opcode (IP=0100, value=F4)
+ALUDE: console write failed (IP=0104, value=02)
+END
+
+    # A failed stdout write is fatal, not a guest short write.
+    status=0
+    run "$write" alpha 1>&- 2> "$tmp/out" || status=$?
+    test "$status" = 10
+    grep 'ALUDE: console write failed (IP=...., value=40)' "$tmp/out" >/dev/null
+
+    # One UTF-8 character takes two bytes, plus the separator.
+    check_output "\0003 \0303\0251\r1$launch_end" build/test-psp.com "$(printf '\303\251')"
+    # vamos encodes LF as *N; nix13 delivers N rather than a literal LF.
+    check 10 "$args" "$(printf 'a\nb')"
+    printf 'ALUDE: command tail contains CR or LF\n' | cmp - "$tmp/out"
+fi
+
+check 10 "${prefix}LOOP.COM"
+grep -F 'ALUDE: execution budget exhausted' "$tmp/out" >/dev/null
+
+check 10
+grep -F 'Usage: ALUDE program.com [arguments ...]' "$tmp/out" >/dev/null
+check 10 "$tmp/missing.com"
+grep -F 'cannot read program' "$tmp/out" >/dev/null
+
+# MOV AX,4C2Ah / INT 21h returns AL, not a fixed success status.
+printf '\270\052\114\315\041' > "$image"
+check 42 "$image"
+test ! -s "$tmp/out"
+
+# INT 21h/AH=02h writes DL and returns it in AL.
+printf '\262X\264\002\315\041\315\040' > "$image"
+check_output X "$image"
+
+# Print twice from DS:010Bh; '$' ends the string, not NUL. Exit via INT 20h.
+printf '\272\013\001\264\011\315\041\315\041\315\040A\000B$ignored' > "$image"
+check_output 'A\000BA\000B' "$image"
+
+: > "$image"
+reject 'invalid COM size'
+printf 'MZ' > "$image"
+reject 'MZ executable not supported'
+printf 'ZM' > "$image"
+reject 'MZ executable not supported'
+# Write INT 21h to 010Ch. MOV AL at EOF takes its zero immediate from RAM
+# and falls through to the new instruction with AH=4Ch.
+printf '\273\014\001\270\315\041\211\007\264\114\260' > "$image"
+check 0 "$image"
+test ! -s "$tmp/out"
+printf '\315' > "$image" # the zero-filled vector is decoded, not a fetch fault
+reject 'unsupported interrupt (IP=0100, value=00)'
+printf '\363' > "$image" # F3 00 is not REP MOVSB
+reject 'unsupported opcode (IP=0100, value=F3)'
+# PUSH 00B8h via AX at SP=0, then JMP FFFEh: MOV AX's word starts at FFFFh.
+printf '\274\000\000\270\270\000\120\351\364\376' > "$image"
+reject 'invalid instruction fetch (IP=FFFE, value=00)'
+printf '\274\001\000\120' > "$image" # MOV SP,1 / PUSH AX
+reject 'invalid guest memory access (IP=0103'
+# Store INT 20h at PSP:0002h and RET there via PUSH BX.
+printf '\273\002\000\270\315\040\211\007\123\303' > "$image"
+check 0 "$image"
+test ! -s "$tmp/out"
+printf '\215\300' > "$image" # LEA requires a memory addressing form
+reject 'unsupported opcode (IP=0100, value=8D)'
+printf '\207' > "$image" # zero-filled ModR/M selects unsupported XCHG [BX+SI],AX
+reject 'unsupported opcode (IP=0100, value=87)'
+printf '\364' > "$image"
+reject 'unsupported opcode (IP=0100, value=F4)'
+printf '\315\020' > "$image"
+reject 'unsupported interrupt (IP=0100, value=10)'
+printf '\264\077\315\041' > "$image"
+reject 'unsupported INT 21h function (IP=0102, value=3F)'
+# Block accounting is internal: no guest allocation, free or resize yet.
+printf '\264\110\315\041' > "$image"
+reject 'unsupported INT 21h function (IP=0102, value=48)'
+printf '\264\111\315\041' > "$image"
+reject 'unsupported INT 21h function (IP=0102, value=49)'
+printf '\264\112\315\041' > "$image"
+reject 'unsupported INT 21h function (IP=0102, value=4A)'
+printf '\272\377\377\264\011\315\041' > "$image" # DS:FFFF, no delimiter
+check 10 "$image"
+printf 'ALUDE: unterminated DOS string (IP=0105, value=09)\n' | cmp - "$tmp/out"
+
+# Last valid image byte is at FFFD. The initial zero stack word is reserved.
+printf '\315\040' > "$image"
+dd if=/dev/zero bs=65276 count=1 2>/dev/null >> "$image"
+check 0 "$image"
+test ! -s "$tmp/out"
+printf 'x' >> "$image"
+reject 'invalid COM size'
+printf '%s CLI checks passed\n' "$1"

@@ -1,0 +1,8 @@
+# Engineering rules
+
+- Check [ROADMAP.md](ROADMAP.md) for the active slice. Keep changes independently testable. Run `make test` after each meaningful change; run `make test-amiga` for shared or target code and `make test-kick13` for startup, OS or build changes when the local prerequisites exist. Report skipped checks and distinguish vamos, ROM emulation and hardware.
+- When changing CPU, loading, DOS or host behaviour, read [the runtime invariants](docs/architecture/runtime.md). Keep guest bytes behind checked ranges, use explicit little-endian byte operations, and test odd offsets and truncated operands. Keep Amiga headers out of the CPU. Reject unsupported operations explicitly.
+- Preserve the plain 68000, no-FPU/no-MMU, Kickstart 1.3 Hunk baseline including startup and libraries. No AllocVec, ReadArgs or OpenWindowTags. Gate newer OS, CPU and chipset features independently. Measure on the target before claiming speedups.
+- No guest host-pointer access, direct hardware access or implicit filesystem access. Before adding guest file calls, enforce explicit drive roots, read-only policy and containment including parent, volume and link escapes.
+- Before importing code, data or dependencies, document provenance and redistribution terms in [the research review](docs/research/engines.md). Use original NASM fixtures; never track ROMs, commercial applications or toolchain archives.
+- Record consequential trade-offs under `docs/decisions/`. Update build instructions, architecture and verified scope with the change. No system installs, publishing or remote pushes without approval.

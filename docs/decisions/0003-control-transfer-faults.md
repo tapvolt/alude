@@ -1,0 +1,3 @@
+# Reject invalid control transfers before committing guest effects
+
+A target outside mapped memory is a fault of the transferring instruction, not a later fetch after an otherwise successful transfer. Validate the target before committing `CALL` stack writes, `RET` stack consumption or `LOOP` decrements so the reported IP and guest state describe the same instruction. This prioritises a bounded, inspectable failure over hardware fetch timing; the attempted instruction still consumes budget. With [whole-segment execution](0007-whole-segment-execution.md), no 16-bit near target is unmapped in a normal COM run. Short CPU test mappings still exercise this rule.

@@ -1,0 +1,22 @@
+# Build outputs and local toolchains
+/build/
+*.o
+*.dSYM/
+m68k-amigaos-gcc-*.tar.xz
+
+# Local Amiga drives, ROMs and disk images
+/amigahd/
+/roms/
+*.[rR][oO][mM]
+*.[aA][dD][fF]
+*.[hH][dD][fF]
+
+# Compiled DOS fixtures and local guest programs
+*.[cC][oO][mM]
+*.[eE][xX][eE]
+
+# Python tooling and macOS metadata
+__pycache__/
+.venv/
+.DS_Store
+._*

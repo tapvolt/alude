@@ -432,6 +432,23 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
                 cpu->es = (uint16_t)source;
             else
                 cpu->ds = (uint16_t)source;
+        } else if (op == 0xc4) { /* LES r16, m16:16 */
+            CpuModRm modrm;
+            uint16_t offset, segment;
+            if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
+                goto fetch_fault;
+            if (!modrm.is_memory)
+                goto unsupported;
+            uint16_t source = modrm.uses_ss ? cpu->ss : cpu->ds;
+            /* One four-byte operand: the second word must not wrap to zero. */
+            if (modrm.offset > 0xfffc ||
+                !guest_read16(memory, source, modrm.offset, &offset) ||
+                !guest_read16(memory, source, modrm.offset + 2u, &segment)) {
+                stop = CPU_MEMORY;
+                goto fault;
+            }
+            cpu->reg[modrm.reg] = offset;
+            cpu->es = segment;
         } else if (op == 0x8d) { /* LEA r16, m: compute the offset, never read it. */
             CpuModRm modrm;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)

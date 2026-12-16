@@ -43,13 +43,15 @@ To try the startup probes separately, run the following on the host. None are de
 
 ```sh
 make build/test-segments.com build/test-cs-store.com build/test-version.com \
-     build/test-environment.com build/test-moffs.com build/test-ds-stack.com
+     build/test-environment.com build/test-moffs.com build/test-ds-stack.com \
+     build/test-vectors.com
 ./build/alude build/test-segments.com | od -An -tx1  # CS, DS, ES, SS, PSP:0002 and PSP:002C
 ./build/alude build/test-cs-store.com               # CS OK
 ./build/alude build/test-version.com                # DOS 3.30
 ./build/alude build/test-environment.com            # C:\APP.COM
 ./build/alude build/test-moffs.com                  # AX OK
 ./build/alude build/test-ds-stack.com               # DS STACK OK
+./build/alude build/test-vectors.com                # VECTORS OK
 ```
 
 ## Arguments and output

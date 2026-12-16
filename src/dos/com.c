@@ -77,6 +77,13 @@ void dos_version(Cpu *cpu)
     cpu->reg[CX] = 0;
 }
 
+void dos_get_vector(Cpu *cpu)
+{
+    /* Each run has implicit defaults, not a mapped IVT or callable handlers. */
+    cpu->es = 0xf000;
+    cpu->reg[BX] = (uint8_t)cpu->reg[AX];
+}
+
 ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
                   const uint8_t *tail, size_t length)
 {
@@ -129,6 +136,10 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
         }
         if (result.value == 0x30) {
             dos_version(&cpu);
+            continue;
+        }
+        if (result.value == 0x35) {
+            dos_get_vector(&cpu);
             continue;
         }
         result.error = dos_output(&cpu, memory);

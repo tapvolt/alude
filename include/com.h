@@ -31,6 +31,9 @@ const char *com_start(Cpu *cpu, struct DosBlocks *blocks, GuestMemory *memory,
 /* INT 21h/AH=30h: report the guest DOS version in AX, BX and CX only. */
 void dos_version(Cpu *cpu);
 
+/* INT 21h/AH=35h: return the guest vector selected by AL in ES:BX only. */
+void dos_get_vector(Cpu *cpu);
+
 /* Returning INT 21h output services. NULL resumes execution; on error the
  * CPU is unchanged, but the host may have written a prefix. */
 const char *dos_output(Cpu *cpu, const GuestMemory *memory);

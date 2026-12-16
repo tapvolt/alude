@@ -27,7 +27,7 @@ DF1:ALUDE DF1:SUM.COM
 | --- | --- |
 | Programs | 16-bit `.COM` files up to 65,278 bytes. No DOS `.EXE` loader. |
 | CPU | A [subset of the 8086](docs/architecture/instruction-coverage.md), including arithmetic, branches, loops, calls, stack operations and string copies. |
-| DOS services | Command-line arguments, a [fixed DOS 3.30 version reply](docs/architecture/runtime.md#dos-version), standard output and exit codes. No standard input or file access from DOS programs. |
+| DOS services | Command-line arguments, a [fixed DOS 3.30 version reply](docs/architecture/runtime.md#dos-version), [interrupt vector queries](docs/architecture/runtime.md#guest-interrupt-vectors), standard output and exit codes. No standard input or file access from DOS programs. |
 | Memory | Configurable conventional RAM. Code and stack stay in the 64 KiB COM segment. Programs can load DS and ES to access data anywhere in mapped guest RAM. |
 | Display and devices | Text output through the host. No PC graphics, sound or direct hardware access. |
 
@@ -116,7 +116,7 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation. See [r
 ## Roadmap
 
 - **Now:** DOS startup compatibility (Phase 2J). Programs can read segment registers, store a word through a CS override, [move words between AX and DS-relative memory](docs/architecture/runtime.md#direct-ax-moves) and query the DOS version. They can now [save DS on the stack](docs/architecture/runtime.md#saving-and-restoring-ds), follow the PSP pointer to the [DOS environment](docs/architecture/runtime.md#dos-environment) and restore DS to access their own data. The environment contains no variables and gives every program the guest name `C:\APP.COM`.
-- **Next:** add redirected input and remaining instructions, then compare FreeDOS `FIND` with a reference run under DOS.
+- **Next:** let programs replace and restore the guest interrupt vectors they can now query. The returned addresses are synthetic, not callable handlers. Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
 - **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 
 The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.

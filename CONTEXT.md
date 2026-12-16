@@ -4,6 +4,8 @@
 
 **Host**: The system running ALUDE, either an Amiga or a development machine.
 
+**Guest interrupt vector**: The segment:offset pair associated with an interrupt number in one DOS program run. It is not a host address or a guarantee that the guest can call a handler there.
+
 **Conventional memory size**: The guest address range measured from zero to the exclusive top of conventional memory. It includes any low addresses set aside for system use, even when they are unmapped.
 
 **System reserve**: The free memory ALUDE aims to leave for AmigaOS after acquiring guest RAM. It is not part of the guest address space.

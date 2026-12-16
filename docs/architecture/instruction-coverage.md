@@ -22,7 +22,7 @@ DS and ES can change, but every offset remains 16 bits.
 | [Add with carry](runtime.md#add-with-carry) | `ADC r16,r16` (`11 /r`) and `ADC r16,sign-extended imm8` (`83 /2 ib`), both with `mod=11b` only |
 | [Register complement](runtime.md#register-complement) | `NOT r16` (`F7 /2` with `mod=11b`, `F7 D0`–`F7 D7`) |
 | Control flow | short and near `JMP`, all short `Jcc`, `LOOP`, `LOOPE`, `LOOPNE`, `JCXZ` |
-| DOS boundary | `INT imm8`; runtime handles `20h`, `21h/AH=02h`, `09h`, `30h` ([DOS version](runtime.md#dos-version)), `40h` ([stdout only](runtime.md#counted-stdout)) and `4Ch` |
+| DOS boundary | `INT imm8`; runtime handles `20h`, `21h/AH=02h`, `09h`, `30h` ([DOS version](runtime.md#dos-version)), `35h` ([get interrupt vector](runtime.md#guest-interrupt-vectors)), `40h` ([stdout only](runtime.md#counted-stdout)) and `4Ch` |
 
 The model implements CF, PF, AF, ZF, SF and OF with reference-style eager
 updates. `MOV`, `LEA`, `XCHG` and `NOT` preserve all flags; `INC` and `DEC` preserve CF.
@@ -63,7 +63,7 @@ byte to `0000h`; this is an intentional safety difference from an 8086.
 
 Unsupported: segment overrides other than `2E 89 /r` to memory, prefix chains,
 CS and SS loads, `LDS`, `LES`, far control flow, guest allocation, 80186+ instructions,
-interrupt vector dispatch, DOS files and all PC devices. Each run has a fixed
+setting interrupt vectors (AH=25h), guest handler dispatch, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
 except `REP MOVSB` costs one per byte with a minimum of one. Exhaustion is a
 runtime failure.
@@ -101,5 +101,7 @@ The [environment probe](../../tests/fixtures/test-environment.asm) reads PSP:002
 The [direct AX probe](../../tests/fixtures/test-moffs.asm) places `A3` at `0115h` as in the [static startup trace](../research/freedos-find.md#turbo-c-before-and-after-main). It saves the DOS version at `01FF:0311`, reads the environment string count with `A1`, restores DS and reloads the version from `0200:0301`. CPU tests also check a store that patches the next offset across IP wrap, truncated encodings and data faults without partial writes.
 
 The [DS stack probe](../../tests/fixtures/test-ds-stack.asm) saves DS, loads DS directly from PSP:002Ch and checks the environment string count and `C:` prefix. After `POP DS` it checks DS and SP against their entry values, prints `DS STACK OK` plus CRLF and returns via the PSP. CPU tests also exercise an independent pop from an odd SS word, a subsequent fault through the new DS, SP and IP wrap, and incomplete stack words.
+
+The [vector probe](../../tests/fixtures/test-vectors.asm) saves DS and loads the environment segment, then queries all 256 vectors. It checks carry, AX, DS and both words of ES:BX before restoring DS, writing `VECTORS OK` plus CRLF and returning via the PSP. Separate CLI cases verify that querying vector `06h` does not enable `INT 06h`, AH=25h or a `MOVSB` to the returned address.
 
 `tests/cpu.c` uses a one-unit budget to replay [selected 8088 captures](../research/engines.md#test-only-data-singlesteptests8088) at `0100h`. It checks general registers, instruction length, flags (except undefined AF on `TEST`) and the word stored by `PUSH SP`. These replays use a base-zero map, not the captured segment layout. Separate tests use distinct CS, DS, ES and SS values to check segment selection, truncated accesses and fault ordering. Neither suite validates prefetch, bus timing or every supported opcode.

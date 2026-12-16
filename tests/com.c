@@ -322,16 +322,61 @@ static void version_query(void)
     check_output(NULL, 0);
 }
 
-static void version_budget(void)
+static void vector_query(void)
+{
+    for (unsigned al = 0; al < 256; ++al) {
+        Cpu cpu = sentinel;
+        cpu.reg[AX] = 0x3500 | al;
+        cpu.reg[BX] = 0xabcd;
+        if (al & 1)
+            cpu.flags = 0x0202;
+        Cpu expected = cpu;
+        expected.es = 0xf000;
+        expected.reg[BX] = al;
+        dos_get_vector(&cpu);
+        check_cpu(&cpu, &expected);
+        assert(!guest_mapped(&memory, cpu.es, cpu.reg[BX]));
+    }
+    check_output(NULL, 0);
+}
+
+static void vector_runs(void)
+{
+    static const uint8_t numbers[] = {0, 4, 5, 6, 0xff, 0};
+    /* Reuse the backing across runs; snapshot the launch state in spare space. */
+    assert(memory.length <= sizeof bytes / 2);
+    uint8_t *before = bytes + memory.length;
+    for (size_t i = 0; i < sizeof numbers; ++i) {
+        const uint8_t image[] = {
+            0xbc, 1, 0,             /* MOV SP,1: even one stack push would fault */
+            0xb8, numbers[i], 0x35, /* MOV AX,35nn */
+            0xcd, 0x21,             /* Get vector */
+            0xcd, 0x21,             /* Repeat with the same AX */
+            0x89, 0xd8,             /* MOV AX,BX */
+            0xb4, 0x4c, 0xcd, 0x21  /* Exit with the low byte of the offset */
+        };
+        Cpu cpu;
+        DosBlocks blocks;
+        memcpy(bytes + 16 + COM_ENTRY, image, sizeof image);
+        assert(!com_start(&cpu, &blocks, &memory, SEGMENT_SIZE, sizeof image, NULL, 0));
+        memcpy(before, bytes, memory.length);
+        ComResult result = com_run(&memory, SEGMENT_SIZE, sizeof image, NULL, 0);
+        assert(!result.error && result.ip == 0x10e && result.value == numbers[i]);
+        assert(!memcmp(before, bytes, memory.length));
+        check_output(NULL, 0);
+    }
+}
+
+static void query_budget(uint8_t function)
 {
     /* One setup instruction, then 16 rounds of 62,500 units each. The last
      * INT spends unit 1,000,000. Resetting the budget would reach INT 20h. */
-    static const uint8_t image[] = {
+    const uint8_t image[] = {
         0xbd, 16, 0,       /* MOV BP,16 */
         0xb9, 0x1f, 0xf4,  /* 0103: MOV CX,62495 */
         0xe2, 0xfe,        /* LOOP $ */
         0x4d,              /* DEC BP */
-        0xb4, 0x30,        /* MOV AH,30h */
+        0xb4, function,    /* MOV AH,30h or 35h */
         0xcd, 0x21,        /* INT 21h */
         0x75, 0xf4,        /* 010D: JNZ 0103h */
         0xcd, 0x20
@@ -447,7 +492,10 @@ int main(void)
     missing_cpu();
     check_output(NULL, 0);
     version_query();
-    version_budget();
+    vector_query();
+    vector_runs();
+    query_budget(0x30);
+    query_budget(0x35);
     dollar_strings();
     counted_writes();
     offset_limit();

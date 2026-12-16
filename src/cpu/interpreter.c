@@ -377,6 +377,24 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
                 goto fault;
             }
             cpu->reg[modrm.rm] = (uint16_t)~cpu->reg[modrm.rm];
+        } else if (op == 0x8c) { /* MOV r/m16, Sreg */
+            CpuModRm modrm;
+            uint16_t source;
+            if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
+                goto fetch_fault;
+            switch (modrm.reg) {
+            case 0: source = cpu->es; break;
+            case 1: source = cpu->cs; break;
+            case 2: source = cpu->ss; break;
+            case 3: source = cpu->ds; break;
+            default:
+                *value = op;
+                stop = CPU_UNSUPPORTED;
+                goto fault;
+            }
+            stop = write_rm(cpu, memory, &modrm, 16, source);
+            if (stop != CPU_OK)
+                goto fault;
         } else if (op == 0x8d) { /* LEA r16, m: compute the offset, never read it. */
             CpuModRm modrm;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)

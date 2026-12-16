@@ -63,7 +63,7 @@ The [CLI tests](../tests/cli.sh) isolate `HOME` and the vamos `S:` volume to avo
 
 ## DOS probes
 
-Both CLI suites run test-only programs in addition to the eleven deployed examples. `make deploy` never copies these probes. The [PSP](../tests/fixtures/psp.asm) and [counted write](../tests/fixtures/test-write.asm) probes produce binary data; use the CLI suite to check them. After `make test`, run a text probe directly, for example:
+Both CLI suites run test-only programs in addition to the eleven deployed examples. `make deploy` never copies these probes. The [PSP](../tests/fixtures/psp.asm), [segment](../tests/fixtures/test-segments.asm) and [counted write](../tests/fixtures/test-write.asm) probes produce binary data; use the CLI suite to check them. The segment probe writes five little-endian words: CS, DS, ES, SS and the end paragraph from PSP:0002. Only the last word changes between the minimum and maximum RAM settings. After `make test`, run a text probe directly, for example:
 
 ```sh
 ./build/alude build/test-unpack.com

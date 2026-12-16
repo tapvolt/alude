@@ -104,13 +104,20 @@
 - [x] **Step 6:** [CLI integration and isolated discovery](docs/architecture/conventional-ram.md#discovery). After argument validation both CLIs read optional host settings, acquire contiguous backing through the portable policy and launch using the actual allocation. Invalid settings or exhaustion stop before opening the program. The recording host verified silent fallback from 288 to 256 KiB, minimum failure, exact clearing and release.
 - [x] Host suites passed normally and under ASan+UBSan. The 68000 vamos suites (replacement OS calls) and Hunk header check passed. Both CLI suites checked `00 A0` with no file and sufficient memory, configured `00 12` and `00 40`, diagnostics including the 1,025th byte and synthetic unpacking (`ABABAB` plus CRLF, status 0).
 - [x] FS-UAE A500, Kickstart 1.3 rev 34.5: all ten finite fixtures passed without settings on both 1 MiB Chip + 8 MiB Fast and 512 KiB Chip only. Separate fresh drives with `S:ALUDE.cfg` requiring 73 KiB produced `40 12` at PSP:0002 on both profiles. No measurement of actual Fast placement or default fallback size. No new physical hardware results.
-- [ ] **Review Phase 2I before starting 2J.**
+- [x] Reviewed the implementation at `d88d5ee` against [decision 0009](docs/decisions/0009-configurable-conventional-ram.md) and the [RAM contract](docs/architecture/conventional-ram.md). No blockers found in settings discovery and validation, fallback and reserve checks, allocation lifetime or launch bounds. Host and 68000 vamos suites passed.
+
+## Phase 2J — DOS startup
+
+- [x] **Step 1:** [Read segment registers](docs/architecture/runtime.md#reading-segment-registers) with `MOV r/m16,Sreg` (`8C /r`), including `MOV DX,CS` at the [decoded startup entry](docs/research/freedos-find.md#turbo-c-before-and-after-main). CPU tests cover all 32 register forms, odd DS/SS stores, IP wrap, truncation and fault ordering. Segment loads and overrides remain unsupported.
+- [x] Host tests passed normally and under ASan+UBSan. The 68000 vamos suites (replacement OS calls) and Hunk header check passed. Both CLI suites verified the [segment probe](tests/fixtures/test-segments.asm): CS=DS=ES=SS=`0200h` with PSP:0002=`1200h` or `A000h` at 72 or 640 KiB. FIND was not run.
+- [x] FS-UAE A500, Kickstart 1.3 rev 34.5: ten finite fixtures and the configured 73 KiB PSP check passed on both 1 MiB Chip + 8 MiB Fast and 512 KiB Chip only. Neither profile runs the segment probe or CPU suite. No new physical hardware results.
+- [ ] **Next:** test a CS override on a word store with distinct CS and DS, including truncation and rejected destinations. Then address the DOS version query and environment layout without losing the minimum COM window.
 
 ## Planned DOS compatibility work
 
 The goal is to run unmodified x86 DOS applications on AmigaOS, not to special-case one utility.
 
-- **2J–2L — startup, streams and acceptance:** address the DOS environment, startup services, redirected input and remaining instruction gaps. Only after trust review and an independent DOS reference capture, compare the pinned unmodified FIND externally. See the [static investigation](docs/research/freedos-find.md). When planning the reference capture, consider an [Execintosh-style DOS call census](docs/research/execintosh.md#first-opportunity-a-dos-call-census) to identify the first divergence.
+- **2K–2L — streams and acceptance:** after startup, address redirected input and remaining instruction gaps. Only after trust review and an independent DOS reference capture, compare the pinned unmodified FIND externally. See the [static investigation](docs/research/freedos-find.md). When planning the reference capture, consider an [Execintosh-style DOS call census](docs/research/execintosh.md#first-opportunity-a-dos-call-census) to identify the first divergence.
 
 ## Later, not implemented
 

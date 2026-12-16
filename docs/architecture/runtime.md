@@ -55,6 +55,12 @@ Both forms cost one unit once the opcode is fetched. Decode the full instruction
 
 Fetching `F7` costs one unit. Decode ModR/M and any displacement first: missing bytes give `CPU_FETCH`. Reject memory forms and other extensions with `CPU_UNSUPPORTED` at `F7` before accessing data (even at `FFFFh`) or fetching any other operand. Both faults leave IP at the opcode. Success advances IP by two, wrapping between bytes if needed.
 
+## Reading segment registers
+
+`MOV r/m16,Sreg` (`8C /r`) copies the segment value itself, not bytes at the address it names. The ModR/M reg field selects ES, CS, SS or DS (0–3). A register destination, including SP, needs no data access. A memory destination uses the normal DS or BP-based SS addressing rule regardless of the source. The instruction leaves FLAGS and all segment registers unchanged. It does not enable `MOV Sreg,r/m16` (`8E`) or segment overrides.
+
+Fetching `8C` costs one unit. Decode the full ModR/M and displacement before rejecting fields 4–7: a missing encoding byte gives `CPU_FETCH`, a complete reserved encoding gives `CPU_UNSUPPORTED` at `8C` without touching the destination. An invalid destination word gives `CPU_MEMORY` without a partial write. All three faults leave IP at the opcode.
+
 ## Execution bounds
 
 [Whole-segment execution](../decisions/0007-whole-segment-execution.md) is the default. `cpu_run` rejects a malformed map with `CPU_MEMORY` before checking the budget. On a valid map it checks the budget before fetching at CS:IP. An unmapped opcode costs nothing. Every encoding byte and taken near target uses CS, stack words use SS, and ModR/M memory operands use SS for BP-based addresses or DS otherwise (including direct disp16). Register operands and `LEA` require no data access. All 16-bit near targets are valid in a COM run, including the PSP, stack and untouched zero-filled memory. Fetch reads current bytes, not a cached image. Falling through EOF or decoding an operand beyond it can consume zeros rather than faulting. For example, `00 00` decodes as `ADD [BX+SI],AL`.

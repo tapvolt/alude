@@ -115,8 +115,8 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation. See [r
 
 ## Roadmap
 
-- **Now:** configurable conventional memory is implemented and awaiting review (Phase 2I).
-- **Next:** add DOS startup services, redirected input and missing instructions, then compare FreeDOS `FIND` with a reference run under DOS.
+- **Now:** DOS startup compatibility (Phase 2J). Programs can read the initial segment registers. Segment overrides, the DOS environment and startup services are still to come.
+- **Next:** add redirected input and remaining instructions, then compare FreeDOS `FIND` with a reference run under DOS.
 - **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 
 The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.

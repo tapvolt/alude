@@ -336,6 +336,46 @@ static void split_operands(void)
     check_cpu(&cpu, &expected);
 }
 
+static void segment_reads(void)
+{
+    GuestMemory map = split_map();
+    const uint16_t sources[] = {split_cpu.es, split_cpu.cs, split_cpu.ss, split_cpu.ds};
+    segment[0] = 0x8c;
+    for (unsigned src = 0; src < 4; ++src) {
+        for (unsigned dst = 0; dst < 8; ++dst) {
+            Cpu cpu = split_cpu, expected = cpu;
+            segment[1] = 0xc0 | (src << 3) | dst;
+            /* Only the instruction is mapped. Even SP is just a destination. */
+            assert(step(&cpu, limited(map, 2)) == CPU_BUDGET);
+            expected.reg[dst] = sources[src];
+            expected.ip += 2;
+            check_cpu(&cpu, &expected);
+        }
+    }
+
+    /* MOV [0301],ES; MOV [BP],CS. The source does not select the window. */
+    Cpu cpu = split_cpu;
+    cpu.es = 0xabcd;
+    Cpu expected = cpu;
+    memcpy(segment, "\x8c\x06\x01\x03\x8c\x4e\x00", 7);
+    assert(step(&cpu, map) == CPU_BUDGET);
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 7;
+    check_cpu(&cpu, &expected);
+    check_windows("[\xcd\xab]", "[Ee]", "[\x00\x10]");
+
+    /* MOV DX,CS with the ModR/M byte at CS:0000. */
+    cpu = split_cpu;
+    cpu.ip = 0xffff;
+    expected = cpu;
+    segment[0xffff] = 0x8c;
+    segment[0] = 0xca;
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.reg[DX] = expected.cs;
+    expected.ip = 1;
+    check_cpu(&cpu, &expected);
+}
+
 static void split_strings(void)
 {
     GuestMemory map = split_map();
@@ -404,6 +444,13 @@ static void split_faults(void)
         {{0xe2, 0xfd}, 2, 0x303, 0x3203, CPU_FETCH},       /* LOOP to 00ff */
         {{0x8b, 0x46, 0}, 3, 0x303, 0x3202, CPU_MEMORY},
         {{0x89, 0x46, 0}, 3, 0x303, 0x3202, CPU_MEMORY},
+        {{0x8c, 0x46, 0}, 3, 0x303, 0x3202, CPU_MEMORY}, /* MOV [BP],ES: low byte only */
+        {{0x8c, 0x0e, 0xff, 0xff}, 4, 0x303, 0x3203, CPU_MEMORY},
+        {{0x8c, 0xe0}, 2, 0x303, 2, CPU_UNSUPPORTED}, /* reserved segment fields 4..7 */
+        {{0x8c, 0xe8}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x8c, 0xf0}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x8c, 0x3e, 0xff, 0xff}, 4, 0x303, 4, CPU_UNSUPPORTED},
+        {{0x8e}, 1, 0x303, 1, CPU_UNSUPPORTED}, /* no segment loads */
         {{0x81, 0x46, 0, 1, 0}, 5, 0x303, 0x3202, CPU_MEMORY}, /* ADD [BP],1 */
         {{0x81, 0x5e, 0, 1, 0}, 5, 0x303, 0x3202, CPU_MEMORY}, /* /3 reads before rejection */
         {{0x81, 0x5e, 0, 1, 0}, 5, 0x303, 0x3203, CPU_UNSUPPORTED},
@@ -1426,6 +1473,7 @@ int main(void)
 
     code_window();
     split_operands();
+    segment_reads();
     split_strings();
     split_stack();
     split_faults();

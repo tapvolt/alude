@@ -56,7 +56,7 @@ Replace `test-ram-config` with a name from the table. The `-68k` suffix selects 
 | [test-ram-config](../tests/ram_config.c) | Settings grammar, defaults, error locations and limits using in-memory input. |
 | [test-memory](../tests/guest_memory.c) | Checked guest addresses and ranges. |
 | [test-blocks](../tests/dos_blocks.c) | Internal allocation, resize and free operations on synthetic partitions. These are not available as guest DOS calls. |
-| [test-com](../tests/com.c) | Startup with [72, 256 and 640 KiB layouts](architecture/conventional-ram.md#from-a-successful-allocation-to-a-dos-program). A recording writer checks exact output, skipped writes and failures without opening an output device. |
+| [test-com](../tests/com.c) | Startup with [72, 256 and 640 KiB layouts](architecture/conventional-ram.md#from-a-successful-allocation-to-a-dos-program). The version tests check all 256 incoming AL values, preserved registers and FLAGS, and budget exhaustion immediately after the 16th query. A recording writer checks exact output, skipped writes and failures without opening an output device. |
 | [test-cpu](../tests/cpu.c) | [Segment and offset translation](architecture/guest-memory.md#access-and-commit-order) with distinct code, data, destination and stack segments, all 256 ModR/M encodings and 27 selected AMD D8088 hardware cases. COM programs still start with all four segments equal and cannot change them. |
 
 The [CLI tests](../tests/cli.sh) isolate `HOME` and the vamos `S:` volume to avoid using personal settings. Both suites check settings discovery, errors and guest-visible memory sizes. The host-only recording adapter checks that the real CLI clears and releases exactly the successful allocation, including after fallback, and handles failures before and after acquisition.
@@ -79,6 +79,8 @@ Both CLI suites run test-only programs in addition to the eleven deployed exampl
 | [test-adc.com](../tests/fixtures/test-adc.asm) | `ADC OK` | Carry propagation through an odd `LODSW` and three register additions. |
 | [test-not.com](../tests/fixtures/test-not.asm) | `NOT OK` | Two complements of AX and flag preservation. |
 | [test-unpack.com](../tests/fixtures/test-unpack.asm) | `ABABAB` | Relocates code and input, rewrites the entry point, fixes a near `CALL` and expands `AB` from the growing buffer. This is an invented stream, not a real packer or FreeDOS `FIND`. |
+| [test-cs-store.com](../tests/fixtures/test-cs-store.asm) | `CS OK` | A CS word store patches an odd immediate before execution. A second store uses BP to write `CS` into the output. |
+| [test-version.com](../tests/fixtures/test-version.asm) | `DOS 3.30` | Checks the version bytes, saved CS in DX, zero OEM and serial fields, and carry across a second query. |
 
 See [instruction coverage](architecture/instruction-coverage.md) for the exact supported forms and [runtime notes](architecture/runtime.md) for flags and memory effects.
 

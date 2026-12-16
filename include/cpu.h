@@ -41,8 +41,9 @@ CpuStop cpu_decode_modrm(const Cpu *cpu, const GuestMemory *memory,
                          uint16_t *ip, CpuModRm *modrm);
 
 /* Run until an interrupt, fault or budget exhaustion. The caller retains the
- * budget across INT resumptions. Each opcode fetch costs one unit; REP MOVSB
- * charges one more per byte after the first (total max(1, initial CX)).
+ * budget across INT resumptions. Fetching the first byte, even a prefix,
+ * costs one unit. REP MOVSB charges one more per byte after the first
+ * (total max(1, initial CX)).
  * Mid-repeat CPU_BUDGET leaves IP at F3, CX remaining and completed copies
  * committed. Exact completion leaves IP after A4.
  * Invalid taken targets return CPU_FETCH at the transferring instruction

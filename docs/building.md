@@ -37,7 +37,16 @@ make
 # a$b end
 ```
 
-`make` builds `build/alude` and the examples under `build/`. Don’t copy this executable to the Amiga. `make test` builds and runs the [host suite](testing.md). To inspect the initial segment words separately, run `make build/test-segments.com` and then `./build/alude build/test-segments.com | od -An -tx1`. This binary probe is not deployed. `make clean` removes generated executables and fixtures from the build directories, not local tools, ROMs, deployed copies or emulator logs.
+`make` builds `build/alude` and the examples under `build/`. Don’t copy this executable to the Amiga. `make test` builds and runs the [host suite](testing.md). `make clean` removes generated executables and fixtures from the build directories, not local tools, ROMs, deployed copies or emulator logs.
+
+To try the startup probes separately, run the following on the host. None are deployed to the Amiga.
+
+```sh
+make build/test-segments.com build/test-cs-store.com build/test-version.com
+./build/alude build/test-segments.com | od -An -tx1  # initial segment words and PSP:0002
+./build/alude build/test-cs-store.com               # CS OK
+./build/alude build/test-version.com                # DOS 3.30
+```
 
 ## Arguments and output
 

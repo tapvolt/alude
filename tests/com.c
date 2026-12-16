@@ -238,6 +238,45 @@ static void check_failure(Cpu cpu, const GuestMemory *map, const char *diagnosti
     check_cpu(&cpu, &before);
 }
 
+static void version_query(void)
+{
+    for (unsigned al = 0; al < 256; ++al) {
+        Cpu cpu = sentinel;
+        cpu.reg[AX] = 0x3000 | al;
+        cpu.reg[BX] = 0xabcd;
+        cpu.reg[CX] = 0x1234;
+        if (al & 1)
+            cpu.flags = 0x0202;
+        Cpu expected = cpu;
+        expected.reg[AX] = (30u << 8) | 3u;
+        expected.reg[BX] = expected.reg[CX] = 0;
+        dos_version(&cpu);
+        check_cpu(&cpu, &expected);
+    }
+    check_output(NULL, 0);
+}
+
+static void version_budget(void)
+{
+    /* One setup instruction, then 16 rounds of 62,500 units each. The last
+     * INT spends unit 1,000,000. Resetting the budget would reach INT 20h. */
+    static const uint8_t image[] = {
+        0xbd, 16, 0,       /* MOV BP,16 */
+        0xb9, 0x1f, 0xf4,  /* 0103: MOV CX,62495 */
+        0xe2, 0xfe,        /* LOOP $ */
+        0x4d,              /* DEC BP */
+        0xb4, 0x30,        /* MOV AH,30h */
+        0xcd, 0x21,        /* INT 21h */
+        0x75, 0xf4,        /* 010D: JNZ 0103h */
+        0xcd, 0x20
+    };
+    memcpy(bytes + 16 + COM_ENTRY, image, sizeof image);
+    ComResult result = com_run(&memory, SEGMENT_SIZE, sizeof image, NULL, 0);
+    assert(result.error && !strcmp(result.error, "execution budget exhausted"));
+    assert(result.ip == 0x010d && !result.value);
+    check_output(NULL, 0);
+}
+
 static void dollar_strings(void)
 {
     uint8_t text[] = {'!', 'A', 0, 'B', '$', 'X'};
@@ -338,6 +377,8 @@ int main(void)
     invalid_startup();
     missing_cpu();
     check_output(NULL, 0);
+    version_query();
+    version_budget();
     dollar_strings();
     counted_writes();
     offset_limit();

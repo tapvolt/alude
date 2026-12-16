@@ -27,6 +27,9 @@ struct DosBlocks;
 const char *com_start(Cpu *cpu, struct DosBlocks *blocks, GuestMemory *memory,
                       size_t arena_bytes, size_t size, const uint8_t *tail, size_t length);
 
+/* INT 21h/AH=30h: report the guest DOS version in AX, BX and CX only. */
+void dos_version(Cpu *cpu);
+
 /* Returning INT 21h output services. NULL resumes execution; on error the
  * CPU is unchanged, but the host may have written a prefix. */
 const char *dos_output(Cpu *cpu, const GuestMemory *memory);

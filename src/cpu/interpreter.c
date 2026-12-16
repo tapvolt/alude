@@ -329,15 +329,27 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
             stop = lods(cpu, memory, op == 0xac ? 1 : 2);
             if (stop != CPU_OK)
                 goto fault;
+        } else if (op == 0x2e) { /* MOV [CS:mem], r16 only */
+            uint8_t next;
+            CpuModRm modrm;
+            if (!fetch_byte(memory, cpu->cs, &cpu->ip, &next))
+                goto fetch_fault;
+            if (next != 0x89)
+                goto unsupported;
+            if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
+                goto fetch_fault;
+            if (!modrm.is_memory)
+                goto unsupported;
+            if (!guest_write16(memory, cpu->cs, modrm.offset, cpu->reg[modrm.reg])) {
+                stop = CPU_MEMORY;
+                goto fault;
+            }
         } else if (op == 0xf3) { /* REP MOVSB only */
             uint8_t next;
             if (!fetch_byte(memory, cpu->cs, &cpu->ip, &next))
                 goto fetch_fault;
-            if (next != 0xa4) {
-                *value = op;
-                stop = CPU_UNSUPPORTED;
-                goto fault;
-            }
+            if (next != 0xa4)
+                goto unsupported;
             /* The prefix fetch paid for the first byte or an empty repeat. */
             while (cpu->reg[CX]) {
                 stop = movsb(cpu, memory);
@@ -680,12 +692,14 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
                     goto fault;
             }
         } else {
-            *value = op;
-            cpu->ip = instruction_ip;
-            return CPU_UNSUPPORTED;
+            goto unsupported;
         }
         continue;
 
+unsupported:
+        *value = op;
+        cpu->ip = instruction_ip;
+        return CPU_UNSUPPORTED;
 fetch_fault:
         cpu->ip = instruction_ip;
         return CPU_FETCH;

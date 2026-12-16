@@ -89,7 +89,8 @@ build/test-ownership: tests/ownership.c build/test-main.o $(CLI_CORE) $(CLI_HEAD
 # Binary probes for tests only, not part of the Amiga deployment.
 PROBES = build/test-psp.com build/test-write.com build/test-copy.com \
 	build/test-relocate.com build/test-xchg.com build/test-lods.com build/test-adc.com \
-	build/test-not.com build/test-unpack.com build/test-segments.com
+	build/test-not.com build/test-unpack.com build/test-segments.com build/test-cs-store.com \
+	build/test-version.com
 build/test-psp.com: tests/fixtures/psp.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-write.com: tests/fixtures/test-write.asm | build
@@ -109,6 +110,10 @@ build/test-not.com: tests/fixtures/test-not.asm | build
 build/test-unpack.com: tests/fixtures/test-unpack.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-segments.com: tests/fixtures/test-segments.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-cs-store.com: tests/fixtures/test-cs-store.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-version.com: tests/fixtures/test-version.asm | build
 	$(NASM) -f bin -o $@ $<
 
 test: all build/test-memory build/test-blocks build/test-com build/test-cpu \

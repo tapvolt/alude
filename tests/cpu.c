@@ -278,6 +278,20 @@ static void code_window(void)
     budget = 2;
     assert(cpu_run(&cpu, &wide_map, &budget, &value) == CPU_FETCH && budget == 1);
     check_cpu(&cpu, &expected);
+
+    /* MOV [CS:0301],DX with the displacement starting at FFFFh. */
+    memcpy(wide + 0xfffc, "\x2e\x89\x16\x01\x03", 5);
+    cpu.ip = expected.ip = 0xfffc;
+    assert(step(&cpu, wide_map) == CPU_FETCH);
+    check_cpu(&cpu, &expected);
+    assert(!wide[0x301] && !wide[0x302]);
+
+    /* Both linear bytes exist, but a store at CS:FFFF must not wrap or spill. */
+    memcpy(wide + COM_ENTRY, "\x2e\x89\x06\xff\xff", 5);
+    cpu.ip = expected.ip = COM_ENTRY;
+    assert(step(&cpu, wide_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(wide[0xffff] == 1 && wide[0x10000] == 3 && !wide[0]);
 }
 
 /* Backing starts at CS:0100, so offset 0301 is at index 0201 in CS,
@@ -376,6 +390,42 @@ static void segment_reads(void)
     check_cpu(&cpu, &expected);
 }
 
+static void cs_word_stores(void)
+{
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu;
+    cpu.reg[DX] = 0xabcd;
+    Cpu expected = cpu;
+    size_t budget = 0;
+    uint8_t value;
+
+    /* MOV [CS:0301],DX; MOV [0301],AX. Only the first store overrides DS. */
+    memcpy(segment, "\x2e\x89\x16\x01\x03\x89\x06\x01\x03", 9);
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET);
+    check_cpu(&cpu, &expected);
+    check_windows("[Dd]", "[Ee]", "[Ss]");
+    budget = 2;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip += 9;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0x0200, "[\xcd\xab]", 4));
+    assert(!memcmp(segment + 0x1200, "[\x34\x12]", 4));
+
+    /* Prefix at FFFFh. MOV [CS:BP-2],AX overrides SS, not just DS. */
+    cpu.ip = 0xffff;
+    cpu.reg[BP] = 0x303;
+    expected = cpu;
+    segment[0xffff] = 0x2e;
+    memcpy(segment, "\x89\x46\xfe", 3);
+    memcpy(segment + 0x300, "[Cc]", 4);
+    memcpy(segment + 0x3300, "[Ss]", 4);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip = 3;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0x300, "[\x34\x12]", 4));
+    assert(!memcmp(segment + 0x3300, "[Ss]", 4));
+}
+
 static void split_strings(void)
 {
     GuestMemory map = split_map();
@@ -451,6 +501,15 @@ static void split_faults(void)
         {{0x8c, 0xf0}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x8c, 0x3e, 0xff, 0xff}, 4, 0x303, 4, CPU_UNSUPPORTED},
         {{0x8e}, 1, 0x303, 1, CPU_UNSUPPORTED}, /* no segment loads */
+        {{0x2e, 0x89, 0x16, 1, 3}, 5, 0x303, 0x202, CPU_MEMORY}, /* CS:0301 low byte only */
+        {{0x2e, 0x89, 0x46, 0}, 4, 0x303, 0x202, CPU_MEMORY}, /* CS:[BP] low byte only */
+        {{0x2e, 0x89, 0x06, 0xff, 0}, 5, 0x303, 0x3203, CPU_MEMORY}, /* CS:00ff unmapped, DS:00ff valid */
+        {{0x2e, 0x89, 0xc2}, 3, 0x303, 3, CPU_UNSUPPORTED}, /* register destination */
+        {{0x2e, 0x88}, 2, 0x303, 2, CPU_UNSUPPORTED}, /* no byte stores or loads */
+        {{0x2e, 0x8b}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x2e, 0x8c}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x2e, 0x2e}, 2, 0x303, 2, CPU_UNSUPPORTED}, /* no prefix chains */
+        {{0x2e, 0xf3}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x81, 0x46, 0, 1, 0}, 5, 0x303, 0x3202, CPU_MEMORY}, /* ADD [BP],1 */
         {{0x81, 0x5e, 0, 1, 0}, 5, 0x303, 0x3202, CPU_MEMORY}, /* /3 reads before rejection */
         {{0x81, 0x5e, 0, 1, 0}, 5, 0x303, 0x3203, CPU_UNSUPPORTED},
@@ -473,6 +532,7 @@ static void split_faults(void)
             if (stop == CPU_UNSUPPORTED)
                 assert(value == cases[i].code[0]);
             check_cpu(&cpu, &expected);
+            assert(!memcmp(segment, cases[i].code, cases[i].length));
             check_windows("[Dd]", "[Ee]", "[Ss]");
         }
     }
@@ -1474,6 +1534,7 @@ int main(void)
     code_window();
     split_operands();
     segment_reads();
+    cs_word_stores();
     split_strings();
     split_stack();
     split_faults();

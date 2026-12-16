@@ -58,6 +58,14 @@ const char *com_start(Cpu *cpu, DosBlocks *blocks, GuestMemory *memory,
     return NULL;
 }
 
+void dos_version(Cpu *cpu)
+{
+    /* DOS 3.30: AL is not a selector. Return the minor version in binary. */
+    cpu->reg[AX] = 0x1e03;
+    cpu->reg[BX] = 0; /* OEM in BH, serial in BL:CX */
+    cpu->reg[CX] = 0;
+}
+
 ComResult com_run(GuestMemory *memory, size_t arena_bytes, size_t size,
                   const uint8_t *tail, size_t length)
 {
@@ -107,6 +115,10 @@ ComResult com_run(GuestMemory *memory, size_t arena_bytes, size_t size,
         if (result.value == 0x4c) {
             result.value = (uint8_t)cpu.reg[AX];
             return result;
+        }
+        if (result.value == 0x30) {
+            dos_version(&cpu);
+            continue;
         }
         result.error = dos_output(&cpu, memory);
         if (result.error)

@@ -108,10 +108,16 @@
 
 ## Phase 2J — DOS startup
 
-- [x] **Step 1:** [Read segment registers](docs/architecture/runtime.md#reading-segment-registers) with `MOV r/m16,Sreg` (`8C /r`), including `MOV DX,CS` at the [decoded startup entry](docs/research/freedos-find.md#turbo-c-before-and-after-main). CPU tests cover all 32 register forms, odd DS/SS stores, IP wrap, truncation and fault ordering. Segment loads and overrides remain unsupported.
+- [x] **Step 1:** [Read segment registers](docs/architecture/runtime.md#reading-segment-registers) with `MOV r/m16,Sreg` (`8C /r`), including `MOV DX,CS` at the [decoded startup entry](docs/research/freedos-find.md#turbo-c-before-and-after-main). CPU tests cover all 32 register forms, odd DS/SS stores, IP wrap, truncation and fault ordering. This step did not add segment loads or overrides.
 - [x] Host tests passed normally and under ASan+UBSan. The 68000 vamos suites (replacement OS calls) and Hunk header check passed. Both CLI suites verified the [segment probe](tests/fixtures/test-segments.asm): CS=DS=ES=SS=`0200h` with PSP:0002=`1200h` or `A000h` at 72 or 640 KiB. FIND was not run.
 - [x] FS-UAE A500, Kickstart 1.3 rev 34.5: ten finite fixtures and the configured 73 KiB PSP check passed on both 1 MiB Chip + 8 MiB Fast and 512 KiB Chip only. Neither profile runs the segment probe or CPU suite. No new physical hardware results.
-- [ ] **Next:** test a CS override on a word store with distinct CS and DS, including truncation and rejected destinations. Then address the DOS version query and environment layout without losing the minimum COM window.
+- [x] **Step 2:** [CS word stores](docs/architecture/runtime.md#cs-word-stores) (`2E 89 /r`, memory only). CPU tests distinguish CS from DS and BP-based SS and check one-instruction scope, odd words, IP wrap, budgets, truncated encodings, rejected forms and unchanged state on faults.
+- [x] Host suites passed normally and under ASan+UBSan. The 68000 vamos suites (replacement OS calls) and Hunk header check passed. Both CLI suites verified the [CS store probe](tests/fixtures/test-cs-store.asm) (`CS OK` plus CRLF, status 0). Its store at `0102h` rewrites an immediate at `0109h`. FIND was not run.
+- [x] FS-UAE A500, Kickstart 1.3 rev 34.5: ten finite fixtures and the configured 73 KiB PSP check passed on both 1 MiB Chip + 8 MiB Fast and 512 KiB Chip only. Neither profile runs the CS store probe or CPU suite. No new physical hardware results.
+- [x] **Step 3:** [DOS version reporting](docs/decisions/0010-dos-version.md). INT 21h/AH=30h returns AX=`1E03h` (DOS 3.30), BX=CX=0 for every incoming AL. COM tests check preserved DX, other registers and FLAGS, no output and exhaustion immediately after a query spends the last budget unit.
+- [x] Host suites passed normally and under ASan+UBSan. The 68000 vamos suites (replacement OS calls) and Hunk header check passed. Both CLI suites verified the [version probe](tests/fixtures/test-version.asm) (`DOS 3.30` plus CRLF, status 0) and the IP and AH of an unsupported call after a query. FIND was not run.
+- [x] FS-UAE A500, Kickstart 1.3 rev 34.5: ten finite fixtures and the configured 73 KiB PSP check passed on both 1 MiB Chip + 8 MiB Fast and 512 KiB Chip only. Neither profile runs the version probe or CPU suite. No new physical hardware results.
+- [ ] **Next:** Design the DOS environment and program path without losing the full 64 KiB COM window at minimum RAM. PSP:002Ch is still zero; segment loads remain unsupported.
 
 ## Planned DOS compatibility work
 

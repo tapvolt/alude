@@ -27,7 +27,7 @@ DF1:ALUDE DF1:SUM.COM
 | --- | --- |
 | Programs | 16-bit `.COM` files up to 65,278 bytes. No DOS `.EXE` loader. |
 | CPU | A [subset of the 8086](docs/architecture/instruction-coverage.md), including arithmetic, branches, loops, calls, stack operations and string copies. |
-| DOS services | Command-line arguments, standard output and exit codes. No standard input or file access from DOS programs. |
+| DOS services | Command-line arguments, a [fixed DOS 3.30 version reply](docs/architecture/runtime.md#dos-version), standard output and exit codes. No standard input or file access from DOS programs. |
 | Memory | Configurable conventional RAM. Code, data and stack still share one 64 KiB segment. Programs can copy, modify and run code within it. |
 | Display and devices | Text output through the host. No PC graphics, sound or direct hardware access. |
 
@@ -115,7 +115,7 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation. See [r
 
 ## Roadmap
 
-- **Now:** DOS startup compatibility (Phase 2J). Programs can read the initial segment registers. Segment overrides, the DOS environment and startup services are still to come.
+- **Now:** DOS startup compatibility (Phase 2J). Programs can read the initial segment registers, store a word through a CS override and query the DOS version. The DOS environment and segment loads are still to come.
 - **Next:** add redirected input and remaining instructions, then compare FreeDOS `FIND` with a reference run under DOS.
 - **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 

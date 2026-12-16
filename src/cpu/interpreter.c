@@ -349,6 +349,8 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
                 stop = CPU_MEMORY;
                 goto fault;
             }
+        } else if (op == 0xf9) { /* STC */
+            cpu->flags |= CPU_FLAG_CF;
         } else if (op == 0xfd) { /* STD */
             cpu->flags |= CPU_FLAG_DF;
         } else if (op == 0xfc) { /* CLD */

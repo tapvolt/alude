@@ -79,6 +79,10 @@ With CX=4 and two mapped nonmatches, two units stop before the third read; four 
 
 Both CLI suites require silent success for `F2 AE C3` with CX=0. A lone `F2` at EOF (zero-filled follower), `F2 AF` and `F3 AE` must return 10 and report the first prefix at `0100h`. With ES=`FFFFh` and CX=1, `F2 AE` must return 10 for invalid guest memory at `0108h`.
 
+For [STC](architecture/runtime.md#set-carry), both CPU suites compare the entire CPU and guarded opcode with only `CS:0100` mapped. They check both carry inputs, reserved bits, IP wrap and the order of map, budget and fetch checks. `STC; JC` skips an unsupported `HLT` and reaches INT 21h in three units. Shortening the map makes the taken target fault at `JC` with CF still set. Two consecutive `STC`s leave `JNC` untaken. The suites reject prefixed forms and `CMC`, `CLC`, `CLI` and `STI`.
+
+Both CLI suites require silent success for `F9 C3` and status 10 for `F3 F9` (unsupported `F3` at `0100h`) and `F9 F4` (unsupported `F4` at `0101h`).
+
 The [CLI tests](../tests/cli.sh) isolate `HOME` and the vamos `S:` volume to avoid using personal settings. Both suites check settings discovery, errors and guest-visible memory sizes. The host-only recording adapter checks that the CLI handles workspace failure before settings discovery, releases the workspace last and clears and releases exactly the successful guest allocation, including after fallback. A set/get program requires no extra host calls.
 
 ## DOS probes
@@ -103,6 +107,7 @@ Both CLI suites run test-only programs in addition to the eleven deployed exampl
 | [test-adc.com](../tests/fixtures/test-adc.asm) | `ADC OK` | Carry propagation through an odd `LODSW` and three register additions. |
 | [test-not.com](../tests/fixtures/test-not.asm) | `NOT OK` | Two complements of AX and flag preservation. |
 | [test-neg.com](../tests/fixtures/test-neg.asm) | `NEG OK` | Checks `NEG CX` results and branches on flags for zero, one and `8000h`. Returns 0 via the PSP. Not run by the ROM smoke tests. |
+| [test-stc.com](../tests/fixtures/test-stc.asm) | `STC OK` | Checks carry and preserved ZF, sets carry again and passes it through a taken `JC` and `MOV` to `ADC DX,0`. Returns 0 via the PSP. Not run by the ROM smoke tests. |
 | [test-unpack.com](../tests/fixtures/test-unpack.asm) | `ABABAB` | Relocates code and input, rewrites the entry point, fixes a near `CALL` and expands `AB` from the growing buffer. This is an invented stream, not a real packer or FreeDOS `FIND`. |
 | [test-cs-store.com](../tests/fixtures/test-cs-store.asm) | `CS OK` | A CS word store patches an odd immediate before execution. A second store uses BP to write `CS` into the output. |
 | [test-version.com](../tests/fixtures/test-version.asm) | `DOS 3.30` | Checks the version bytes, saved CS in DX, zero OEM and serial fields, and carry across a second query. |

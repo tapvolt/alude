@@ -24,6 +24,7 @@ DS and ES can change, but every offset remains 16 bits.
 | [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) through DS:SI; `ES:LODSB` (`26 AC`, AL) through ES:SI |
 | Stack and calls | `PUSH r16`, `POP r16`, unprefixed [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL`, near `RET`, `RET imm16` |
 | Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 and r/m8 |
+| [Set carry](runtime.md#set-carry) | Unprefixed `STC` (`F9`), one byte and one unit. Sets CF without changing any other FLAGS bit. `CLC`, `CMC`, `CLI` and `STI` remain unsupported. |
 | [Add with carry](runtime.md#add-with-carry) | `ADC r16,r16` (`11 /r`) and `ADC r16,sign-extended imm8` (`83 /2 ib`), both with `mod=11b` only |
 | [Register complement](runtime.md#register-complement) | Unprefixed `NOT r16` (`F7 /2` with `mod=11b`, `F7 D0`–`F7 D7`) |
 | [Register negation](runtime.md#register-negation) | Unprefixed `NEG r16` (`F7 /3` with `mod=11b`, `F7 D8`–`F7 DF`) |
@@ -111,6 +112,8 @@ The [test-only STOSB probe](../../tests/fixtures/test-stosb.asm) loads ES from P
 The [REP STOSB probe](../../tests/fixtures/test-rep-stosb.asm) clears four nonzero bytes starting at `01FF:0186` with `F3 AA` at `010Dh`. With DF set, `F3 AA` at `013Dh` writes `!` twice starting at the last byte. After each repeat it checks CX, DI, both words and the guards through DS (`0200:0176` aliases the first byte). It prints `REP STOSB OK` plus CRLF and returns via the PSP.
 
 The [REPNE SCASB probe](../../tests/fixtures/test-repne-scasb.asm) loads ES from PSP:002Ch and searches `C:\APP.COM`. `F2 AE` at `010Dh` finds the NUL going forward (DI=`000Fh`, CX=2); at `0124h` it finds `C` going backward from `M` (DI=`000Ah`, CX=7). At `0139h` the count runs out just before that `C` (DI=`000Bh`, CX=0). The probe checks ZF before comparing DI or CX, prints `REPNE SCASB OK` plus CRLF and returns via the PSP.
+
+The [STC probe](../../tests/fixtures/test-stc.asm) starts with `XOR AX,AX`. `F9` at `0102h` sets carry and leaves ZF set, so neither `JNC` nor `JNZ` branches. `F9` at `0107h` keeps carry set for a taken `JC`. After `MOV DX,0`, `ADC DX,0` (`83 D2 00` at `010Fh`) must yield 1 with carry clear. The probe prints `STC OK` plus CRLF and returns via the PSP.
 
 The [test-only ADC probe](../../tests/fixtures/test-adc.asm) carries through an odd `LODSW`, `ADC AX,AX` (`11 C0`), `ADC CX,CX` (`11 C9`) and `ADC CX,+1` (`83 D1 01`). It checks CF clear, AX=1 and CX=3 before writing `ADC OK` plus CRLF. CPU tests cover all 64 register pairs and eight immediate destinations with both carry inputs, flag edges, sign extension, fetch wrap, budgets and fault ordering.
 

@@ -86,6 +86,12 @@ Fetch `26` and its follower as separate bytes through CS, so `CS:FFFF` can be fo
 
 A missing source byte, including the high byte of a word starting at `FFFFh`, gives `CPU_MEMORY`. Never fall back to DS if ES:SI is unmapped. All faults preserve state at the original IP (the prefix for `26 AC`). Fetching the first byte pays for the entire instruction, even on a later fault. An unmapped first byte gives `CPU_FETCH` without a charge.
 
+## Set carry
+
+Unprefixed `STC` (`F9`) sets guest CF to 1 even if already set. It preserves the other 15 FLAGS bits, including reserved bits, and all general and segment registers. It accesses no data or stack. The next `JC`, `JNC` or [ADC](#add-with-carry) sees the set carry immediately. `CLC`, `CMC`, `CLI`, `STI` and prefixed `STC` remain unsupported.
+
+The single opcode fetch costs one unit and advances IP by one, wrapping at `FFFFh`. No following byte is required. Spending the last unit gives `CPU_BUDGET` past `STC`; with budget left, an unmapped next opcode gives `CPU_FETCH` there without another charge. Neither stop nor a later instruction fault undoes the carry.
+
 ## Add with carry
 
 `ADC` requires `mod=11b`. The r/m field selects the destination word register. `11 /r` takes its source from the reg field; `83 /2 ib` sign-extends the immediate byte to 16 bits. Both read the original operands and CF before writing, even for self-addition. SP is ordinary data, not a stack access.
@@ -148,7 +154,7 @@ Fetching `2E` pays for the whole instruction, even on failure. A missing followe
 
 IP wraps after a byte at `FFFFh` or a word at `FFFEh`. Words starting at `FFFFh`, including immediates and displacements, never wrap: they fault before either byte is accessed. A bad instruction operand fetch reports `CPU_FETCH` at the instruction start; a bad stack or data access reports `CPU_MEMORY`.
 
-Fetching the first byte of an instruction costs one unit. That is the entire cost of `STD`, `CLD`, bare `MOVSB`, `STOSB`, `LODSB`, `ES:LODSB` and `LODSW`. For all three repeats the prefix pays for the first attempt or an empty repeat. Charge before each additional attempt, following [decision 0006](../decisions/0006-repeat-budget.md). A completed `REP MOVSB` or `REP STOSB` costs `max(1, initial CX)` units. A completed `REPNE SCASB` costs `max(1, comparisons performed)`.
+Fetching the first byte of an instruction costs one unit. That is the entire cost of `STC`, `STD`, `CLD`, bare `MOVSB`, `STOSB`, `LODSB`, `ES:LODSB` and `LODSW`. For all three repeats the prefix pays for the first attempt or an empty repeat. Charge before each additional attempt, following [decision 0006](../decisions/0006-repeat-budget.md). A completed `REP MOVSB` or `REP STOSB` costs `max(1, initial CX)` units. A completed `REPNE SCASB` costs `max(1, comparisons performed)`.
 
 If another byte is needed after *k* successful attempts, exhaustion gives `CPU_BUDGET` before that access (*k* units spent). A failed access instead gives `CPU_MEMORY` (*k* + 1 units spent). Both leave IP at the prefix, CX counting the remaining bytes and DI at the next byte. Only `MOVSB` also advances SI. Completed writes stand; a scan retains the last comparison flags or the original FLAGS if no read succeeded.
 

@@ -2373,6 +2373,114 @@ static void adc_edges(void)
     }
 }
 
+static void stc_flags(void)
+{
+    static const uint16_t flags[] = {0, 1, 0xfffe, 0xffff, 0x0202, 0x0440, 0x0801, 0xa5a4};
+    uint8_t code[] = {'[', 0xf9, ']'};
+    GuestMemory map = {code + 1, 2, 0x10100, 1}; /* Only CS:0100 is mapped. */
+    for (size_t i = 0; i < sizeof flags / sizeof flags[0]; ++i) {
+        Cpu cpu = split_cpu, expected;
+        cpu.flags = flags[i];
+        expected = cpu;
+        ++expected.ip;
+        expected.flags |= CPU_FLAG_CF;
+        assert(step(&cpu, map) == CPU_BUDGET);
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(code, "[\xf9]", 3));
+    }
+}
+
+static void stc_bounds(void)
+{
+    uint8_t code[] = {0xf9, 0xf4};
+    GuestMemory map = {code, sizeof code, 0x10101, 0};
+    Cpu cpu = split_cpu, expected;
+    size_t budget = 0;
+    uint8_t value;
+    cpu.flags = 0x0202;
+    expected = cpu;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_MEMORY && !budget);
+    check_cpu(&cpu, &expected);
+    map.length = 1; /* Valid, but CS:0100 is below the mapping. */
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_FETCH && budget == 1);
+    check_cpu(&cpu, &expected);
+
+    map.base = 0x10100;
+    Cpu initial = cpu;
+    expected.ip = 0x101;
+    expected.flags = 0x0203;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    cpu = initial;
+    budget = 2; /* HLT is in the backing, not the map. */
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_FETCH && budget == 1);
+    check_cpu(&cpu, &expected);
+
+    map.base = 0x1ffff;
+    cpu = initial;
+    cpu.ip = 0xffff;
+    expected.ip = 0;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    assert(code[0] == 0xf9 && code[1] == 0xf4);
+}
+
+static void stc_consumers(void)
+{
+    /* STC; JC over HLT; INT 21h */
+    uint8_t code[] = {0xf9, 0x72, 1, 0xf4, 0xcd, 0x21};
+    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    Cpu initial = split_cpu;
+    initial.flags = 0x0202;
+    Cpu cpu = initial, expected = initial;
+    size_t budget = 3;
+    uint8_t value;
+    expected.flags = 0x0203;
+    expected.ip = 0x106;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_INT);
+    assert(!budget && value == 0x21);
+    check_cpu(&cpu, &expected);
+
+    /* An unmapped taken target faults at JC, not STC. */
+    map.length = 3;
+    cpu = initial;
+    budget = 3;
+    expected.ip = 0x101;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_FETCH && budget == 1);
+    check_cpu(&cpu, &expected);
+
+    /* STC; STC; JNC to an unmapped target must fall through. */
+    memcpy(code, "\xf9\xf9\x73\x01", 4);
+    map.length = 4;
+    cpu = initial;
+    budget = 3;
+    expected.ip = 0x104;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+}
+
+static void unsupported_flags(void)
+{
+    /* CMC, CLC, CLI, STI and prefixed STC. F2, F3 and 26 have follower sweeps. */
+    static const uint8_t ops[] = {0xf5, 0xf8, 0xfa, 0xfb, 0x2e, 0x36, 0x3e, 0xf0};
+    GuestMemory map = limited(split_map(), 2);
+    for (size_t i = 0; i < sizeof ops; ++i) {
+        Cpu cpu = split_cpu;
+        size_t budget = 2;
+        uint8_t value = 0;
+        segment[0] = ops[i];
+        segment[1] = 0xf9;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_UNSUPPORTED);
+        assert(budget == 1 && value == ops[i]);
+        check_cpu(&cpu, &split_cpu);
+        assert(segment[0] == ops[i] && segment[1] == 0xf9);
+        check_windows("[Dd]", "[Ee]", "[Ss]");
+    }
+}
+
 static void adc_chain(void)
 {
     Cpu cpu = copy_cpu, expected;
@@ -2881,6 +2989,10 @@ int main(void)
     empty_repeat_unmapped(0xf2, 0xae);
     hardware_vectors();
     arithmetic_edges();
+    stc_flags();
+    stc_bounds();
+    stc_consumers();
+    unsupported_flags();
     adc_registers();
     adc_edges();
     adc_chain();

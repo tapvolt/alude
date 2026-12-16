@@ -91,6 +91,7 @@ check_output 'LODS OK\r\n' build/test-lods.com
 check_output 'ADC OK\r\n' build/test-adc.com
 check_output 'NOT OK\r\n' build/test-not.com
 check_output 'NEG OK\r\n' build/test-neg.com
+check_output 'STC OK\r\n' build/test-stc.com
 check_output 'ABABAB\r\n' build/test-unpack.com
 check_output 'CS OK\r\n' build/test-cs-store.com
 check_output 'DOS 3.30\r\n' build/test-version.com
@@ -319,6 +320,12 @@ printf '\367\036\377\377' > "$image" # NEG word [FFFFh]: reject before data acce
 reject 'unsupported opcode (IP=0100, value=F7)'
 printf '\366\330' > "$image" # NEG AL
 reject 'unsupported opcode (IP=0100, value=F6)'
+printf '\371\303' > "$image" # STC; RET via the PSP
+check_output '' "$image"
+printf '\363\371' > "$image" # REP STC
+reject 'unsupported opcode (IP=0100, value=F3)'
+printf '\371\364' > "$image" # STC; HLT
+reject 'unsupported opcode (IP=0101, value=F4)'
 printf '\207' > "$image" # zero-filled ModR/M selects unsupported XCHG [BX+SI],AX
 reject 'unsupported opcode (IP=0100, value=87)'
 printf '\364' > "$image"

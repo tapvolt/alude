@@ -118,6 +118,8 @@ At 72 and 640 KiB the host and vamos suites run four test-only string probes:
 - [REP STOSB](tests/fixtures/test-rep-stosb.asm) clears four bytes forward, fills two backward and prints `REP STOSB OK`.
 - [REPNE SCASB](tests/fixtures/test-repne-scasb.asm) searches the environment path in both directions, checks a bounded miss and prints `REPNE SCASB OK`.
 
+Both suites also verified that the [STC probe](tests/fixtures/test-stc.asm) sets carry without clearing the zero flag, takes a carry branch and adds the carry to DX. It printed `STC OK` plus CRLF and returned 0.
+
 The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and don’t run these probes. See [running the tests](docs/testing.md) for commands and coverage.
 
 ## Roadmap
@@ -128,7 +130,8 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and do
   [`ES:LODSB`](docs/architecture/runtime.md#directional-loads) reads one byte through ES without changing DS. Bare `LODSB` and `LODSW` still use DS. No other string segment override is supported.
   Bare `STOSB` writes AL to ES:DI and moves DI forward or backward by one. `REP STOSB` repeats that store until CX reaches zero. Like `REP MOVSB`, it costs [one budget unit per byte attempted](docs/architecture/runtime.md#execution-bounds), minimum one. Word stores in this family remain unsupported.
   `REPNE SCASB` (`F2 AE`) compares AL with bytes at ES:DI until a match or CX reaches zero. It charges only for bytes attempted (minimum one) and leaves the last comparison flags visible. Bare `SCASB` and word scans remain unsupported.
-- **Next:** consider `STC` (`F9`) for the argument parser in the [static DOS startup trace](docs/research/freedos-find.md#turbo-c-before-and-after-main). Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
+  Unprefixed [`STC`](docs/architecture/runtime.md#set-carry) (`F9`) sets the carry flag without changing any other flag. `CLC` and `CMC` remain unsupported.
+- **Next:** consider popping a word from the stack into memory (`POP r/m16`, `8F /0`) for the argument parser in the [static DOS startup trace](docs/research/freedos-find.md#turbo-c-before-and-after-main). Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
 - **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 
 The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.

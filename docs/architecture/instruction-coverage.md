@@ -13,7 +13,7 @@ DS and ES can change, but every offset remains 16 bits.
 | [Direct AX moves](runtime.md#direct-ax-moves) | Unprefixed `MOV moffs16,AX` (`A3`) and `MOV AX,moffs16` (`A1`), DS only. Direct AL forms `A0` and `A2` are unsupported. |
 | [Segment reads](runtime.md#reading-segment-registers) | `MOV r/m16,Sreg` (`8C /r`), source ES, CS, SS or DS only |
 | [Data segment loads](runtime.md#loading-data-segments) | Unprefixed `MOV Sreg,r/m16` (`8E /r`), destination ES or DS only |
-| [LES](runtime.md#loading-an-offset-and-es) | Unprefixed `LES r16,m16:16` (`C4 /r`), memory only. Load any word register and ES together from four mapped bytes starting at `0000h`–`FFFCh`. |
+| [LES and LDS](runtime.md#loading-an-offset-and-a-data-segment) | Unprefixed `LES r16,m16:16` (`C4 /r`) and `LDS r16,m16:16` (`C5 /r`), memory only. Load any word register and ES or DS together from four mapped bytes starting at `0000h`–`FFFCh` in the original DS or BP-based SS. |
 | [CS word stores](runtime.md#cs-word-stores) | `MOV [CS:mem],r16` (`2E 89 /r`), memory destinations only, including BP-based addresses |
 | Register exchange | `XCHG r8,r8` (`86 /r`) and `XCHG r16,r16` (`87 /r`) with `mod=11b`; `XCHG AX,r16` (`90`–`97`, including `90` NOP) |
 | [Directional byte copies](runtime.md#directional-byte-copies) | `STD` (`FD`), `CLD` (`FC`), `MOVSB` (`A4`), `REP MOVSB` (`F3 A4`) |
@@ -26,7 +26,7 @@ DS and ES can change, but every offset remains 16 bits.
 | DOS boundary | `INT imm8`; runtime handles `20h`, `21h/AH=02h`, `09h`, `25h`/`35h` ([set/get interrupt vector](runtime.md#guest-interrupt-vectors)), `30h` ([DOS version](runtime.md#dos-version)), `40h` ([stdout only](runtime.md#counted-stdout)) and `4Ch` |
 
 The model implements CF, PF, AF, ZF, SF and OF with reference-style eager
-updates. `MOV`, `LEA`, `LES`, `XCHG` and `NOT` preserve all flags; `INC` and `DEC` preserve CF.
+updates. `MOV`, `LEA`, `LES`, `LDS`, `XCHG` and `NOT` preserve all flags; `INC` and `DEC` preserve CF.
 `AND`, `OR`, `XOR` and `TEST` deterministically clear AF although Intel specifies it as
 undefined. Arithmetic preserves DF (`0400h`); `STD` sets and `CLD` clears only DF.
 All supported string instructions preserve flags. `MOVSB` wraps SI and DI
@@ -63,7 +63,7 @@ odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
 byte to `0000h`; this is an intentional safety difference from an 8086.
 
 Unsupported: segment overrides other than `2E 89 /r` to memory, prefix chains,
-CS and SS loads, `LDS` (`C5`), far control flow, guest allocation, 80186+ instructions,
+CS and SS loads, far control flow, guest allocation, 80186+ instructions,
 guest handler dispatch, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
 except `REP MOVSB` costs one per byte with a minimum of one. Exhaustion is a
@@ -108,5 +108,7 @@ The [vector probe](../../tests/fixtures/test-vectors.asm) saves DS and loads the
 The [set-vector probe](../../tests/fixtures/test-set-vectors.asm) saves vectors `00h` and `01h`, sets `00h` to CS:`0236h`, changes DS and DX, then checks both pairs. It restores `00h` from the saved words, queries again, pops DS and prints `SET VECTORS OK` plus CRLF before returning via the PSP. Separate CLI cases verify that setting `21h` does not redirect DOS, setting or querying `06h` does not enable `INT 06h`, and AH=26h is still rejected after set/get.
 
 The [LES probe](../../tests/fixtures/test-les.asm) fills the segment word of an odd pointer from PSP:002Ch. `C4 3E 3F 01` at `0108h` loads DI and ES from DS:013Fh. After checking both words, `MOVSB` writes `!` at `01FF:0154`, an alias of `0200:0144` in the image. The probe checks the marker and both guards before printing `LES OK` plus CRLF and returning via the PSP.
+
+The [LDS probe](../../tests/fixtures/test-lds.asm) saves vector `06h` at DS:0169h, replaces it and verifies the change. `C5 16 69 01` at `012Eh` loads the saved offset and segment into DX and DS. AH=25h restores the unmapped pair without reading through it. After `POP DS`, the probe checks SP, DS and both words returned by AH=35h before printing `LDS OK` plus CRLF and returning via the PSP.
 
 `tests/cpu.c` uses a one-unit budget to replay [selected 8088 captures](../research/engines.md#test-only-data-singlesteptests8088) at `0100h`. It checks general registers, instruction length, flags (except undefined AF on `TEST`) and the word stored by `PUSH SP`. These replays use a base-zero map, not the captured segment layout. Separate tests use distinct CS, DS, ES and SS values to check segment selection, truncated accesses and fault ordering. Neither suite validates prefetch, bus timing or every supported opcode.

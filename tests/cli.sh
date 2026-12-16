@@ -119,6 +119,7 @@ check_output 'DS STACK OK\r\n' build/test-ds-stack.com
 check_output 'VECTORS OK\r\n' build/test-vectors.com
 check_output 'SET VECTORS OK\r\n' build/test-set-vectors.com
 check_output 'LES OK\r\n' build/test-les.com
+check_output 'LDS OK\r\n' build/test-lds.com
 check_output "\000\r1$launch_end" build/test-psp.com
 check_output "\0013 alpha beta\r1$launch_end" build/test-psp.com alpha beta
 check_output "\0001 \r1$launch_end" build/test-psp.com ''
@@ -140,6 +141,7 @@ check_output 'DS STACK OK\r\n' build/test-ds-stack.com
 check_output 'VECTORS OK\r\n' build/test-vectors.com
 check_output 'SET VECTORS OK\r\n' build/test-set-vectors.com
 check_output 'LES OK\r\n' build/test-les.com
+check_output 'LDS OK\r\n' build/test-lds.com
 check_output '\000\r1\0000\0022' build/test-psp.com
 printf 'MinRAM=73\nMaxRAM=73\n' > "$config"
 check_output "$segments\0100\0022$environment" build/test-segments.com # 40 12: 73 KiB
@@ -275,6 +277,10 @@ reject 'unsupported opcode (IP=0100, value=8D)'
 printf '\304\300' > "$image" # LES requires memory, not AX
 reject 'unsupported opcode (IP=0100, value=C4)'
 printf '\304\076\376\377' > "$image" # LES DI,[FFFE]: second word cannot wrap
+reject 'invalid guest memory access (IP=0100, value=00)'
+printf '\305\300' > "$image" # LDS requires memory, not AX
+reject 'unsupported opcode (IP=0100, value=C5)'
+printf '\305\026\376\377' > "$image" # LDS DX,[FFFE]: second word cannot wrap
 reject 'invalid guest memory access (IP=0100, value=00)'
 printf '\207' > "$image" # zero-filled ModR/M selects unsupported XCHG [BX+SI],AX
 reject 'unsupported opcode (IP=0100, value=87)'

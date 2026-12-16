@@ -116,8 +116,8 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation. See [r
 ## Roadmap
 
 - **Now:** DOS startup compatibility (Phase 2J). Programs can read segment registers, store a word through a CS override, [move words between AX and DS-relative memory](docs/architecture/runtime.md#direct-ax-moves) and query the DOS version. They can now [save DS on the stack](docs/architecture/runtime.md#saving-and-restoring-ds), follow the PSP pointer to the [DOS environment](docs/architecture/runtime.md#dos-environment) and restore DS to access their own data. The environment contains no variables and gives every program the guest name `C:\APP.COM`.
-  Programs can also [load an offset and ES together with `LES`](docs/architecture/runtime.md#loading-an-offset-and-es) and save, replace and restore interrupt vectors for one run. ALUDE still intercepts interrupts rather than calling guest handlers.
-- **Next:** support `LDS` to load an offset and DS together, as used to restore saved vectors during [DOS cleanup](docs/research/freedos-find.md#turbo-c-before-and-after-main). Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
+  Programs can also [load an offset together with ES (`LES`) or DS (`LDS`)](docs/architecture/runtime.md#loading-an-offset-and-a-data-segment). This lets them restore a saved interrupt vector from memory. Vector changes last for one run; ALUDE still intercepts interrupts rather than calling guest handlers.
+- **Next:** support 16-bit register negation (`NEG`), as used in the [DOS startup trace](docs/research/freedos-find.md#turbo-c-before-and-after-main). Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
 - **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 
 The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.

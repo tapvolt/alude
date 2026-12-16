@@ -88,11 +88,13 @@ Unprefixed `MOV Sreg,r/m16` (`8E /r`) loads ES (reg field 0) or DS (3). Read a g
 
 Fetching `8E` costs one unit. Decode ModR/M and any displacement through CS first (`CPU_FETCH` if truncated). Reject CS, SS and fields 4–7 with `CPU_UNSUPPORTED` reporting `8E` before reading data. A bad source word gives `CPU_MEMORY`. All these faults leave IP at `8E` and preserve registers, FLAGS and memory. A fault using the new segment belongs to the later instruction and does not undo the load.
 
-## Loading an offset and ES
+## Loading an offset and a data segment
 
-Unprefixed `LES r16,m16:16` (`C4 /r`) reads two little-endian words from memory: offset first, segment second. Compute the 16-bit effective offset with the original registers, even when replacing a base or index. Use SS for BP-based addresses and DS otherwise, including direct disp16. Odd addresses work. All four bytes must be mapped in that same offset window: `FFFCh` is the last possible start. Only after both reads succeed, load the offset into the general register selected by the reg field and the segment into ES. SP is an ordinary destination. Apart from IP, nothing else changes, including FLAGS and memory.
+Unprefixed `LES r16,m16:16` (`C4 /r`) and `LDS r16,m16:16` (`C5 /r`) read two little-endian words from memory: offset first, segment second. Compute the 16-bit effective offset with the original registers, even when replacing a base or index. Read both words through SS for BP-based addresses and the **old DS** otherwise, including direct disp16. Odd addresses work. All four bytes must be mapped in that same offset window: `FFFCh` is the last possible start.
 
-Fetching `C4` costs one unit for the whole instruction, even on failure. Decode through CS first: missing ModR/M or displacement bytes give `CPU_FETCH`. A register source (`mod=11b`) gives `CPU_UNSUPPORTED` reporting `C4` without reading data. A missing source byte or offset straddle gives `CPU_MEMORY`. All three faults restore IP to `C4` and leave both destinations unchanged. As with [MOV ES](#loading-data-segments), the loaded values are neither normalised nor checked as an address. A later `MOVSB` checks ES:DI for itself and cannot undo `LES`.
+Only after both reads succeed, load the offset into the general register selected by the reg field and the segment into ES (`LES`) or DS (`LDS`). SP is ordinary data. Apart from IP, nothing else changes, including FLAGS and memory. As with [MOV ES/DS](#loading-data-segments), the loaded values are neither normalised nor checked as an address. A later `MOVSB` through ES:DI or `LODSB` through DS:SI can fault without undoing the load. After `LDS DX,[saved]`, [AH=25h](#guest-interrupt-vectors) can copy even an unmapped DS:DX and `POP DS` still reads through SS.
+
+Fetching either opcode costs one unit for the whole instruction, even on failure. Decode through CS first: missing ModR/M or displacement bytes give `CPU_FETCH`. A register source (`mod=11b`) gives `CPU_UNSUPPORTED` reporting the opcode without reading data. A missing source byte or offset straddle gives `CPU_MEMORY`. All three faults restore IP to the opcode and preserve registers, FLAGS and memory. Prefixed forms remain unsupported at the prefix.
 
 ## Direct AX moves
 

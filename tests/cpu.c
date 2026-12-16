@@ -4,9 +4,11 @@
 #include <string.h>
 
 static uint8_t segment[SEGMENT_SIZE];
+static uint8_t wide[SEGMENT_SIZE + 3];
 
 static GuestMemory full = {segment, sizeof segment, 0, sizeof segment};
 static GuestMemory com_map = {segment, sizeof segment, 0x10000, sizeof segment};
+static GuestMemory wide_map = {wide, sizeof wide, 0x10000, sizeof wide};
 
 /* Short mappings exercise real truncation and unmapped targets, not EOF. */
 static GuestMemory limited(GuestMemory memory, size_t length)
@@ -271,8 +273,6 @@ static void code_window(void)
 
     /* MOV AX,imm16: both immediate bytes are mapped, but the word would
      * cross the CS offset limit. Neither a wrap nor continuation is valid. */
-    static uint8_t wide[SEGMENT_SIZE + 3];
-    GuestMemory wide_map = {wide, sizeof wide, 0x10000, sizeof wide};
     memcpy(wide + 0xfffe, "\xb8\x12\x34", 3);
     cpu.ip = expected.ip = 0xfffe;
     budget = 2;
@@ -327,26 +327,43 @@ static void code_window(void)
         check_cpu(&cpu, &expected);
         assert(wide[0xffff] == 1 && wide[0x10000] == 3 && !wide[0]);
     }
+}
 
-    /* LES AX,[0301]: disp16 cannot start at FFFFh, but ModR/M can. */
-    cpu = expected = copy_cpu;
+static void expect_pointer(Cpu *expected, uint8_t op, unsigned reg, uint16_t offset, uint16_t seg)
+{
+    expected->reg[reg] = offset;
+    if (op == 0xc4)
+        expected->es = seg;
+    else
+        expected->ds = seg;
+}
+
+static void pointer_window(uint8_t op)
+{
+    /* LES/LDS AX,[0301]: disp16 cannot start at FFFFh, but ModR/M can. */
+    Cpu cpu = copy_cpu, expected = cpu;
+    uint8_t value;
+    size_t budget = 1;
     memcpy(wide + 0x301, "\x78\x56\x34\x12", 4);
-    memcpy(wide + 0xfffd, "\xc4\x06\x01\x03", 4);
+    wide[0xfffd] = op;
+    memcpy(wide + 0xfffe, "\x06\x01\x03", 3);
     cpu.ip = expected.ip = 0xfffd;
-    budget = 1;
     assert(cpu_run(&cpu, &wide_map, &budget, &value) == CPU_FETCH && !budget);
     check_cpu(&cpu, &expected);
-    memcpy(wide + 0xfffe, "\xc4\x06", 2);
+    assert(wide[0xfffd] == op && !memcmp(wide + 0xfffe, "\x06\x01\x03", 3));
+    wide[0xfffe] = op;
+    wide[0xffff] = 6;
     memcpy(wide, "\x01\x03", 2);
     cpu.ip = 0xfffe;
     assert(step(&cpu, wide_map) == CPU_BUDGET);
     expected.ip = 2;
-    expected.reg[AX] = 0x5678;
-    expected.es = 0x1234;
+    expect_pointer(&expected, op, AX, 0x5678, 0x1234);
     check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0x301, "\x78\x56\x34\x12", 4));
 
-    /* LES BX,[BX]: both the linear continuation and offset zero are mapped. */
-    memcpy(wide + COM_ENTRY, "\xc4\x1f", 2);
+    /* LES/LDS BX,[BX]: both the linear continuation and offset zero are mapped. */
+    wide[COM_ENTRY] = op;
+    wide[COM_ENTRY + 1] = 0x1f;
     memcpy(wide + 0xfffc, "\xff\xff\xff\xffxyz", 7);
     for (unsigned start = 0xfffc; start <= 0xffff; ++start) {
         cpu = copy_cpu;
@@ -358,7 +375,7 @@ static void code_window(void)
         if (start == 0xfffc) {
             assert(stop == CPU_BUDGET);
             expected.ip += 2;
-            expected.es = expected.reg[BX] = 0xffff;
+            expect_pointer(&expected, op, BX, 0xffff, 0xffff);
         } else {
             assert(stop == CPU_MEMORY);
         }
@@ -542,7 +559,7 @@ static void segment_loads(void)
     check_cpu(&cpu, &expected);
 }
 
-static void les_modrm(void)
+static void pointer_modrm(uint8_t op, uint16_t flags)
 {
     /* Four 64-byte windows. Offsets for no displacement (direct 21),
      * disp8 -2 and disp16 FFFDh (wrap), independent of the decoder. */
@@ -557,10 +574,10 @@ static void les_modrm(void)
     for (unsigned byte = 0; byte < 256; ++byte) {
         unsigned mod = byte >> 6, rm = byte & 7, dst = (byte >> 3) & 7;
         Cpu cpu = initial;
-        cpu.flags = byte & 1 ? 0xfed7 : 0x0202;
+        cpu.flags = flags;
         Cpu expected = cpu;
         memset(bytes, 0, sizeof bytes);
-        bytes[0] = 0xc4;
+        bytes[0] = op;
         bytes[1] = byte;
         if (mod != 3) {
             unsigned at = offsets[mod][rm];
@@ -572,8 +589,7 @@ static void les_modrm(void)
             memcpy(bytes + 64 + at, "\x76\x54\x32\x10", 4);
             memcpy(bytes + 128 + at, "Old!", 4);
             memcpy(bytes + 192 + at, "\x89\xab\xcd\xef", 4);
-            expected.reg[dst] = ss ? 0xab89 : 0x5476;
-            expected.es = ss ? 0xefcd : 0x1032;
+            expect_pointer(&expected, op, dst, ss ? 0xab89 : 0x5476, ss ? 0xefcd : 0x1032);
             expected.ip = direct ? 4 : 2 + mod;
         }
         memcpy(before, bytes, sizeof bytes);
@@ -582,7 +598,7 @@ static void les_modrm(void)
         CpuStop stop = cpu_run(&cpu, &map, &budget, &value);
         assert(!budget);
         if (mod == 3)
-            assert(stop == CPU_UNSUPPORTED && value == 0xc4);
+            assert(stop == CPU_UNSUPPORTED && value == op);
         else
             assert(stop == CPU_BUDGET);
         check_cpu(&cpu, &expected);
@@ -590,11 +606,12 @@ static void les_modrm(void)
     }
 }
 
-static void les_bounds(void)
+static void pointer_bounds(uint8_t op)
 {
-    /* LES SP,[0301] with spare capacity, but only 0..4 source bytes mapped. */
+    /* LES/LDS SP,[0301] with spare capacity, but only 0..4 source bytes mapped. */
     GuestMemory map = limited(com_map, COM_ENTRY);
-    memcpy(segment + COM_ENTRY, "\xc4\x26\x01\x03", 4);
+    const uint8_t code[] = {op, 0x26, 1, 3};
+    memcpy(segment + COM_ENTRY, code, sizeof code);
     memcpy(segment + 0x1300, "[\0\0\0\0]", 6);
     Cpu cpu = split_cpu, expected = cpu;
     size_t budget = 0;
@@ -612,24 +629,23 @@ static void les_bounds(void)
     }
     assert(step(&cpu, map) == CPU_BUDGET);
     expected.ip += 4;
-    expected.es = expected.reg[SP] = 0;
+    expect_pointer(&expected, op, SP, 0, 0);
     check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + COM_ENTRY, code, sizeof code));
     assert(!memcmp(segment + 0x1300, "[\0\0\0\0]", 6));
 
-    /* Prefixed LES AX,[BX] and bare LDS AX,[BX] report the first byte. */
-    static const uint8_t rejected[][3] = {
-        {0x26, 0xc4, 7}, {0x2e, 0xc4, 7}, {0x36, 0xc4, 7}, {0x3e, 0xc4, 7},
-        {0xf0, 0xc4, 7}, {0xf2, 0xc4, 7}, {0xf3, 0xc4, 7}, {0xc5, 7}
-    };
-    for (size_t i = 0; i < sizeof rejected / sizeof rejected[0]; ++i) {
+    /* Prefixed LES/LDS AX,[BX] report the first byte. */
+    static const uint8_t prefixes[] = {0x26, 0x2e, 0x36, 0x3e, 0xf0, 0xf2, 0xf3};
+    for (size_t i = 0; i < sizeof prefixes; ++i) {
+        const uint8_t rejected[] = {prefixes[i], op, 7};
         cpu = split_cpu;
-        memcpy(segment + COM_ENTRY, rejected[i], 3);
+        memcpy(segment + COM_ENTRY, rejected, sizeof rejected);
         budget = 1;
         value = 0;
         assert(cpu_run(&cpu, &map, &budget, &value) == CPU_UNSUPPORTED && !budget);
-        assert(value == rejected[i][0]);
+        assert(value == prefixes[i]);
         check_cpu(&cpu, &split_cpu);
-        assert(!memcmp(segment + COM_ENTRY, rejected[i], 3));
+        assert(!memcmp(segment + COM_ENTRY, rejected, sizeof rejected));
     }
 }
 
@@ -663,6 +679,39 @@ static void les_movsb(void)
             check_windows("[Dd]", "[De]", "[Ss]");
         }
         check_cpu(&cpu, &expected);
+    }
+}
+
+static void lds_lodsb(void)
+{
+    /* LDS SI,[SI]; LODSB. 1010:0301 aliases CS:0401, not any old window. */
+    static const uint16_t segments[] = {0x1010, 0xffff};
+    for (size_t i = 0; i < sizeof segments / sizeof segments[0]; ++i) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        cpu.reg[SI] = 0x201;
+        Cpu expected = cpu;
+        memcpy(segment, "\xc5\x34\xac", 3);
+        assert(guest_write16(&map, cpu.ds, 0x201, 0x301));
+        assert(guest_write16(&map, cpu.ds, 0x203, segments[i]));
+        assert(guest_write8(&map, cpu.cs, 0x401, '!'));
+        size_t budget = 2;
+        uint8_t value;
+        CpuStop stop = cpu_run(&cpu, &map, &budget, &value);
+        assert(!budget);
+        expected.ip += 2;
+        expected.ds = segments[i];
+        expected.reg[SI] = 0x301;
+        if (expected.ds == 0xffff) {
+            assert(stop == CPU_MEMORY);
+        } else {
+            assert(stop == CPU_BUDGET);
+            expected.ip++;
+            expected.reg[SI]++;
+            expected.reg[AX] = 0x1221;
+        }
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", "[Ee]", "[Ss]");
     }
 }
 
@@ -920,6 +969,9 @@ static void split_faults(void)
         {{0xc4, 0x06, 1, 3}, 4, 0x303, 0x1204, CPU_MEMORY}, /* LES AX,[0301]: three bytes */
         {{0xc4, 0x46, 0}, 3, 0x303, 0x3203, CPU_MEMORY}, /* LES AX,[BP]: first word only */
         {{0xc4, 0x82, 0xff, 0xff}, 4, 0x303, 4, CPU_MEMORY}, /* unmapped BP+SI-1 */
+        {{0xc5, 0x06, 1, 3}, 4, 0x303, 0x1204, CPU_MEMORY}, /* LDS AX,[0301]: three bytes */
+        {{0xc5, 0x46, 0}, 3, 0x303, 0x3203, CPU_MEMORY}, /* LDS AX,[BP]: first word only */
+        {{0xc5, 0x82, 0xff, 0xff}, 4, 0x303, 4, CPU_MEMORY}, /* unmapped BP+SI-1 */
         {{0x2e, 0x89, 0x16, 1, 3}, 5, 0x303, 0x202, CPU_MEMORY}, /* CS:0301 low byte only */
         {{0x2e, 0x89, 0x46, 0}, 4, 0x303, 0x202, CPU_MEMORY}, /* CS:[BP] low byte only */
         {{0x2e, 0x89, 0x06, 0xff, 0}, 5, 0x303, 0x3203, CPU_MEMORY}, /* CS:00ff unmapped, DS:00ff valid */
@@ -1955,9 +2007,14 @@ int main(void)
     direct_ax_moves();
     segment_reads();
     segment_loads();
-    les_modrm();
-    les_bounds();
+    for (unsigned op = 0xc4; op <= 0xc5; ++op) {
+        pointer_window(op);
+        pointer_modrm(op, 0x0202);
+        pointer_modrm(op, 0xfed7);
+        pointer_bounds(op);
+    }
     les_movsb();
+    lds_lodsb();
     loaded_windows();
     loaded_access_faults();
     cs_word_stores();

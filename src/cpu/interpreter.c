@@ -432,7 +432,7 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
                 cpu->es = (uint16_t)source;
             else
                 cpu->ds = (uint16_t)source;
-        } else if (op == 0xc4) { /* LES r16, m16:16 */
+        } else if (op == 0xc4 || op == 0xc5) { /* LES / LDS r16, m16:16 */
             CpuModRm modrm;
             uint16_t offset, segment;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
@@ -448,7 +448,10 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
                 goto fault;
             }
             cpu->reg[modrm.reg] = offset;
-            cpu->es = segment;
+            if (op == 0xc4)
+                cpu->es = segment;
+            else
+                cpu->ds = segment;
         } else if (op == 0x8d) { /* LEA r16, m: compute the offset, never read it. */
             CpuModRm modrm;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)

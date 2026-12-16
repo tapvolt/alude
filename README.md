@@ -26,7 +26,7 @@ DF1:ALUDE DF1:SUM.COM
 | Area | Current support |
 | --- | --- |
 | Programs | 16-bit `.COM` files up to 65,278 bytes. No DOS `.EXE` loader. |
-| CPU | A [subset of the 8086](docs/architecture/instruction-coverage.md), including arithmetic, branches, loops, calls, stack operations, string copies and [directional loads](docs/architecture/runtime.md#directional-loads). |
+| CPU | A [subset of the 8086](docs/architecture/instruction-coverage.md), including arithmetic, branches, loops, calls, stack operations, string copies, [directional loads](docs/architecture/runtime.md#directional-loads) and [single-byte stores](docs/architecture/runtime.md#directional-byte-stores). |
 | DOS services | Command-line arguments, a [fixed DOS 3.30 version reply](docs/architecture/runtime.md#dos-version), [reading and setting interrupt vectors](docs/architecture/runtime.md#guest-interrupt-vectors), standard output and exit codes. No standard input or file access from DOS programs. |
 | Memory | Configurable conventional RAM. Code and stack stay in the 64 KiB COM segment. Programs can load DS and ES to access data anywhere in mapped guest RAM. |
 | Display and devices | Text output through the host. No PC graphics, sound or direct hardware access. |
@@ -111,7 +111,7 @@ Sizes are in KiB. By default ALUDE tries Fast RAM first on the Amiga, falls back
 | FS-UAE A500, Kickstart 1.3 rev 34.5 | All ten terminating examples and a separate RAM configuration check passed on both 512 KiB Chip only and 1 MiB Chip + 8 MiB Fast. |
 | Physical Amiga 500 | An earlier build (Phase 1C) was reported working. The current build still needs hardware verification. |
 
-The host and vamos suites also run the [ES:LODSB probe](tests/fixtures/test-es-lodsb.asm) at 72 and 640 KiB. It reads a byte from the DOS environment and the next byte from the PSP, then prints `ES LODSB OK`. The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and don’t run this probe. See [running the tests](docs/testing.md) for commands and coverage.
+At 72 and 640 KiB the host and vamos suites run two test-only string probes. The [ES:LODSB probe](tests/fixtures/test-es-lodsb.asm) reads from the DOS environment and then the PSP. The [STOSB probe](tests/fixtures/test-stosb.asm) writes `OK` between two guards through ES, checks the bytes through DS and prints `STOSB OK`. The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and don’t run either probe. See [running the tests](docs/testing.md) for commands and coverage.
 
 ## Roadmap
 
@@ -119,7 +119,8 @@ The host and vamos suites also run the [ES:LODSB probe](tests/fixtures/test-es-l
   Programs can also [load an offset together with ES (`LES`) or DS (`LDS`)](docs/architecture/runtime.md#loading-an-offset-and-a-data-segment). This lets them restore a saved interrupt vector from memory. Vector changes last for one run; ALUDE still intercepts interrupts rather than calling guest handlers.
   The interpreter supports [16-bit register negation (`NEG`)](docs/architecture/runtime.md#register-negation), including `NEG CX`. Byte and memory forms remain unsupported.
   [`ES:LODSB`](docs/architecture/runtime.md#directional-loads) reads one byte through ES without changing DS. Bare `LODSB` and `LODSW` still use DS. No other string segment override is supported.
-- **Next:** support the single-byte store `STOSB` used by the parser in the [static DOS startup trace](docs/research/freedos-find.md#turbo-c-before-and-after-main). Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
+  Bare `STOSB` writes AL to ES:DI and moves DI forward or backward by one. Word and prefixed stores in this family remain unsupported.
+- **Next:** consider `REP STOSB` for clearing uninitialised data in the [static DOS startup trace](docs/research/freedos-find.md#turbo-c-before-and-after-main). Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
 - **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 
 The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.

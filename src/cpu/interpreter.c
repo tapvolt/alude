@@ -256,6 +256,16 @@ static CpuStop movsb(Cpu *cpu, GuestMemory *memory)
     return CPU_OK;
 }
 
+static CpuStop stosb(Cpu *cpu, GuestMemory *memory)
+{
+    uint16_t di = cpu->reg[DI];
+    int delta = (cpu->flags & CPU_FLAG_DF) ? -1 : 1;
+    if (!guest_write8(memory, cpu->es, di, reg8(cpu, AX)))
+        return CPU_MEMORY;
+    cpu->reg[DI] = (uint16_t)(di + delta);
+    return CPU_OK;
+}
+
 static CpuStop lods(Cpu *cpu, const GuestMemory *memory, uint16_t segment, int width)
 {
     uint16_t si = cpu->reg[SI];
@@ -333,6 +343,10 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
             cpu->flags &= ~CPU_FLAG_DF;
         } else if (op == 0xa4) { /* MOVSB */
             stop = movsb(cpu, memory);
+            if (stop != CPU_OK)
+                goto fault;
+        } else if (op == 0xaa) { /* STOSB */
+            stop = stosb(cpu, memory);
             if (stop != CPU_OK)
                 goto fault;
         } else if (op == 0xac || op == 0xad) { /* LODSB / LODSW */

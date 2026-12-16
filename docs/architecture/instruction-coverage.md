@@ -2,8 +2,9 @@
 
 ALUDE interprets a bounded real-mode subset. [Checked translation](guest-memory.md#access-and-commit-order) uses
 CS for fetch and near targets, SS for the stack and the 8086 DS/SS defaults
-for ModR/M operands unless a CS word store overrides them. String instructions
-read DS:SI except for `ES:LODSB`, which reads ES:SI once. Only `MOVSB` writes ES:DI.
+for ModR/M operands unless a CS word store overrides them. `MOVSB` and bare
+`LODSB`/`LODSW` read DS:SI; `ES:LODSB` reads ES:SI once. `MOVSB` writes the
+copied byte to ES:DI, while `STOSB` writes AL there without a source read.
 COM startup sets all four segment registers to `0200h`. CS and SS stay fixed.
 DS and ES can change, but every offset remains 16 bits.
 
@@ -17,6 +18,7 @@ DS and ES can change, but every offset remains 16 bits.
 | [CS word stores](runtime.md#cs-word-stores) | `MOV [CS:mem],r16` (`2E 89 /r`), memory destinations only, including BP-based addresses |
 | Register exchange | `XCHG r8,r8` (`86 /r`) and `XCHG r16,r16` (`87 /r`) with `mod=11b`; `XCHG AX,r16` (`90`–`97`, including `90` NOP) |
 | [Directional byte copies](runtime.md#directional-byte-copies) | `STD` (`FD`), `CLD` (`FC`), `MOVSB` (`A4`), `REP MOVSB` (`F3 A4`) |
+| [Directional byte stores](runtime.md#directional-byte-stores) | Bare `STOSB` (`AA`), AL to ES:DI only |
 | [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) through DS:SI; `ES:LODSB` (`26 AC`, AL) through ES:SI |
 | Stack and calls | `PUSH r16`, `POP r16`, unprefixed [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL`, near `RET`, `RET imm16` |
 | Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 and r/m8 |
@@ -32,8 +34,10 @@ updates. `MOV`, `LEA`, `LES`, `LDS`, `XCHG` and `NOT` preserve all flags; `INC` 
 `AND`, `OR`, `XOR` and `TEST` deterministically clear AF although Intel specifies it as
 undefined. Arithmetic preserves DF (`0400h`); `STD` sets and `CLD` clears only DF.
 All supported string instructions preserve flags. `MOVSB` wraps SI and DI
-independently. `LODSB` preserves AH; `LODSW` reads little-endian even with DF
-set. Both loads adjust only SI by the operand width after reading. Only
+independently. `STOSB` adjusts only DI after the write, wrapping by +1 with
+DF clear or −1 with DF set. `STOSW` (`AB`) and prefixed `STOSB` are unsupported,
+even `F3 AA` with CX=0. `LODSB` preserves AH; `LODSW` reads little-endian even
+with DF set. Both loads adjust only SI by the operand width after reading. Only
 `REP MOVSB` consumes CX (all 16 bits, independent of ZF). Other string forms and prefixes,
 including `F2`, `A5`, `F3 A5`, `F3 AC`, `F3 AD`, `26 AD` and `26 A4`, are
 unsupported. `26` requires a separate follower byte (`CPU_FETCH` if missing).
@@ -88,6 +92,8 @@ The [exchange probe](../../tests/fixtures/test-xchg.asm) checks SI/DI, AX/BX and
 The [test-only load probe](../../tests/fixtures/test-lods.asm) checks SI, AH preservation and odd little-endian words in both directions, then writes `LODS OK` plus CRLF. CPU tests also check flags, zero and nonzero CX, budget limits, independent SI and IP wrap, rejected prefixes and unchanged state on failed reads.
 
 The [ES:LODSB probe](../../tests/fixtures/test-es-lodsb.asm) loads ES from PSP:002Ch. With CX=0, `26 AC` at `010Eh` reads `C` from ES:0004, then `AC` at `011Ah` reads zero from DS:0005 rather than `:` from the environment. The probe checks AX and SI after each load, writes `ES LODSB OK` plus CRLF and returns via the PSP.
+
+The [test-only STOSB probe](../../tests/fixtures/test-stosb.asm) loads ES from PSP:002Ch. With CX=0, `AA` at `010Dh` stores `O` at `01FF:0158` and advances DI. With DF set, `AA` at `0117h` stores `K` at `01FF:0159` and restores DI. The probe checks `[OK]` through DS (the `O` is at `0200:0148`), prints `STOSB OK` plus CRLF and returns via the PSP.
 
 The [test-only ADC probe](../../tests/fixtures/test-adc.asm) carries through an odd `LODSW`, `ADC AX,AX` (`11 C0`), `ADC CX,CX` (`11 C9`) and `ADC CX,+1` (`83 D1 01`). It checks CF clear, AX=1 and CX=3 before writing `ADC OK` plus CRLF. CPU tests cover all 64 register pairs and eight immediate destinations with both carry inputs, flag edges, sign extension, fetch wrap, budgets and fault ordering.
 

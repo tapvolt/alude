@@ -65,6 +65,8 @@ For [NEG](architecture/runtime.md#register-negation), both CPU suites check ten 
 
 For [ES:LODSB](architecture/runtime.md#directional-loads), both CPU suites check both directions, SI and IP wrap, the last mapped byte, a live ES from `MOV ES,DX` and a following bare byte or word load through DS. They check single steps and uninterrupted execution, zero and exact budgets, missing instruction bytes, all 255 rejected followers and a data fault that leaves the earlier ES load intact. Both CLI suites require status 10 for `26 AD` and a lone `26` at EOF (unsupported `26` at `0100h`), and for `ES:LODSB` after loading ES=`FFFFh` (invalid memory access at `0105h`).
 
+For [bare STOSB](architecture/runtime.md#directional-byte-stores), both CPU suites check both directions, zero and nonzero CX, preserved FLAGS, independent DI and IP wrap, budget and fault ordering at mapping limits. A store through a newly loaded ES succeeds with DS unmapped; a bad destination faults without undoing the ES load. Another store replaces the next opcode through an ES alias. Tests reject bare `AB` and every `AA` preceded by `F3`, `F2`, a segment override or `LOCK`. Both CLI suites require status 10 for `F3 AA` (unsupported `F3` at `0100h`) and `STOSB` after loading ES=`FFFFh` (invalid memory access at `0105h`).
+
 The [CLI tests](../tests/cli.sh) isolate `HOME` and the vamos `S:` volume to avoid using personal settings. Both suites check settings discovery, errors and guest-visible memory sizes. The host-only recording adapter checks that the CLI handles workspace failure before settings discovery, releases the workspace last and clears and releases exactly the successful guest allocation, including after fallback. A set/get program requires no extra host calls.
 
 ## DOS probes
@@ -83,6 +85,7 @@ Both CLI suites run test-only programs in addition to the eleven deployed exampl
 | [test-xchg.com](../tests/fixtures/test-xchg.asm) | `XCHG OK` | SI/DI, AX/BX and BL/BH swaps. Memory `XCHG` and `LOCK` remain unsupported. |
 | [test-lods.com](../tests/fixtures/test-lods.asm) | `LODS OK` | Bare `LODSB` and `LODSW` in both directions without consuming CX. |
 | [test-es-lodsb.com](../tests/fixtures/test-es-lodsb.asm) | `ES LODSB OK` | At 72 and 640 KiB, reads `C` from the environment through ES, then zero from the PSP through DS. Checks AX and SI and returns 0 via the PSP. Not run by the ROM smoke tests. |
+| [test-stosb.com](../tests/fixtures/test-stosb.asm) | `STOSB OK` | At 72 and 640 KiB, stores `O` and `K` through ES with opposite DF settings, checks DI, zero CX and both guards through a DS alias, then returns 0 via the PSP. Not run by the ROM smoke tests. |
 | [test-adc.com](../tests/fixtures/test-adc.asm) | `ADC OK` | Carry propagation through an odd `LODSW` and three register additions. |
 | [test-not.com](../tests/fixtures/test-not.asm) | `NOT OK` | Two complements of AX and flag preservation. |
 | [test-neg.com](../tests/fixtures/test-neg.asm) | `NEG OK` | Checks `NEG CX` results and branches on flags for zero, one and `8000h`. Returns 0 via the PSP. Not run by the ROM smoke tests. |

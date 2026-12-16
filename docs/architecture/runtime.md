@@ -56,6 +56,12 @@ If the source read or destination write fails, `CPU_MEMORY` leaves IP at the ins
 
 Even with CX=0, the byte after `F3` must be mapped and equal to `A4`. An unmapped byte gives `CPU_FETCH`; any other opcode (including zero just past EOF) gives `CPU_UNSUPPORTED` reporting `F3`. Both leave IP at the prefix, with registers, flags and memory unchanged. A valid empty repeat makes no data access.
 
+## Directional byte stores
+
+Bare `STOSB` (`AA`) writes AL, the low byte of AX, to the current ES:DI. It reads no source memory and runs once even with CX=0. Only after the checked write succeeds does DI increase by one if DF is clear or decrease by one if set. IP advances by one independently of DI; both wrap to 16 bits. All other registers, including AX, SI, CX and the entire FLAGS word, are preserved. A later fetch sees the stored byte even through a CS alias.
+
+Fetching `AA` costs one unit. An unmapped destination gives `CPU_MEMORY` at `AA` without changing DI or memory; an earlier ES load stays committed. No follower or next opcode is required. If the store spends the last unit, `CPU_BUDGET` occurs after the store, before the next fetch. `STOSW` (`AB`) and all prefixed forms of `STOSB` are unsupported. In particular, `F3 AA` reports `CPU_UNSUPPORTED` at `F3` before any data access, even with CX=0.
+
 ## Directional loads
 
 Bare `LODSB` (`AC`) and `LODSW` (`AD`) read DS:SI. `ES:LODSB` (`26 AC`) reads the live ES:SI instead, for this instruction alone. Both byte forms replace AL and preserve AH. `LODSW` replaces AX with a little-endian word, even at an odd offset. The high byte is always at SI+1.
@@ -128,7 +134,7 @@ Fetching `2E` pays for the whole instruction, even on failure. A missing followe
 
 IP wraps after a byte at `FFFFh` or a word at `FFFEh`. Words starting at `FFFFh`, including immediates and displacements, never wrap: they fault before either byte is accessed. A bad instruction operand fetch reports `CPU_FETCH` at the instruction start; a bad stack or data access reports `CPU_MEMORY`.
 
-Fetching the first byte of an instruction costs one unit. That is the entire cost of `STD`, `CLD`, bare `MOVSB`, `LODSB`, `ES:LODSB` and `LODSW`. For `REP MOVSB` the prefix fetch covers the first copy or an empty repeat. The CPU charges before each additional copy, for a total of `max(1, initial CX)` on completion. If the budget expires mid-repeat, `CPU_BUDGET` leaves IP at `F3`, SI and DI at the next byte, CX at the remaining count and completed writes intact. If the last byte uses the last unit, IP is already past `A4`. A new CPU call decodes afresh; the COM runtime instead stops with `execution budget exhausted` (status 10). See [the repeat budget decision](../decisions/0006-repeat-budget.md).
+Fetching the first byte of an instruction costs one unit. That is the entire cost of `STD`, `CLD`, bare `MOVSB`, `STOSB`, `LODSB`, `ES:LODSB` and `LODSW`. For `REP MOVSB` the prefix fetch covers the first copy or an empty repeat. The CPU charges before each additional copy, for a total of `max(1, initial CX)` on completion. If the budget expires mid-repeat, `CPU_BUDGET` leaves IP at `F3`, SI and DI at the next byte, CX at the remaining count and completed writes intact. If the last byte uses the last unit, IP is already past `A4`. A new CPU call decodes afresh; the COM runtime instead stops with `execution budget exhausted` (status 10). See [the repeat budget decision](../decisions/0006-repeat-budget.md).
 
 Relative targets wrap to 16 bits before the mapping check. CPU tests use shorter mappings to exercise truncated operands and invalid targets. On an unmapped taken target, `cpu_run` reports `CPU_FETCH` at the offending instruction without changing stack memory, SP or CX. The instruction still costs one budget unit. See [control-transfer faults](../decisions/0003-control-transfer-faults.md).
 

@@ -116,6 +116,7 @@ segments="$psp_segment$psp_segment$psp_segment$psp_segment"
 environment='\0377\0001' # FF 01: environment pointer at PSP:002C
 check_output "$segments$launch_end$environment" build/test-segments.com
 check_output 'ES LODSB OK\r\n' build/test-es-lodsb.com
+check_output 'STOSB OK\r\n' build/test-stosb.com
 check_output 'C:\\APP.COM\r\n' build/test-environment.com
 check_output 'DS STACK OK\r\n' build/test-ds-stack.com
 check_output 'VECTORS OK\r\n' build/test-vectors.com
@@ -139,6 +140,7 @@ check_output "\000\r1$launch_end" build/test-psp.com
 printf 'MaxRAM=72' > "$config" # Omitted MinRAM defaults to 72.
 check_output "$segments\0000\0022$environment" build/test-segments.com
 check_output 'ES LODSB OK\r\n' build/test-es-lodsb.com
+check_output 'STOSB OK\r\n' build/test-stosb.com
 check_output 'C:\\APP.COM\r\n' build/test-environment.com
 check_output 'DS STACK OK\r\n' build/test-ds-stack.com
 check_output 'VECTORS OK\r\n' build/test-vectors.com
@@ -266,6 +268,10 @@ printf '\315' > "$image" # the zero-filled vector is decoded, not a fetch fault
 reject 'unsupported interrupt (IP=0100, value=00)'
 printf '\363' > "$image" # F3 00 is not REP MOVSB
 reject 'unsupported opcode (IP=0100, value=F3)'
+printf '\363\252' > "$image" # REP STOSB, even with CX=0
+reject 'unsupported opcode (IP=0100, value=F3)'
+printf '\270\377\377\216\300\252' > "$image" # MOV AX,FFFFh / MOV ES,AX / STOSB
+reject 'invalid guest memory access (IP=0105, value=00)'
 printf '\046' > "$image" # 26 00: zero-filled follower, not a fetch fault
 reject 'unsupported opcode (IP=0100, value=26)'
 printf '\046\255' > "$image" # ES:LODSW

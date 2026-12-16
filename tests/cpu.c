@@ -993,6 +993,7 @@ static void split_faults(void)
         {{0x81, 0x5e, 0, 1, 0}, 5, 0x303, 0x3202, CPU_MEMORY}, /* /3 reads before rejection */
         {{0x81, 0x5e, 0, 1, 0}, 5, 0x303, 0x3203, CPU_UNSUPPORTED},
         {{0xcd}, 1, 0x303, 1, CPU_FETCH}, /* missing vector */
+        {{0xaa}, 1, 0x303, 0x2201, CPU_MEMORY}, /* ES:0301 just outside despite spare backing */
         {{0x26, 0xac}, 2, 0x303, 0x2201, CPU_MEMORY}, /* DS:0301 mapped, ES:0301 just outside */
         {{0xf3, 0xa4}, 2, 0x303, 0x2201, CPU_MEMORY} /* first ES byte unmapped */
     };
@@ -1194,6 +1195,163 @@ static void direction_and_movsb(void)
     ++expected.ip;
     check_cpu(&cpu, &expected);
     assert(memcmp(segment + 0x3ff, "[AB]", 4) == 0);
+}
+
+static void directional_stosb(void)
+{
+    for (unsigned df = 0; df < 2; ++df) {
+        for (unsigned nonzero = 0; nonzero < 2; ++nonzero) {
+            GuestMemory map = split_map();
+            Cpu cpu = split_cpu;
+            cpu.reg[AX] = 0x5a21; /* AL = '!' */
+            cpu.reg[SI] = 0x302;
+            cpu.reg[CX] = nonzero ? 0x1234 : 0;
+            cpu.flags = nonzero ? 0xf202 : 0x0ad7;
+            if (df)
+                cpu.flags |= CPU_FLAG_DF;
+            Cpu expected = cpu;
+            size_t budget = 1;
+            uint8_t value;
+            segment[0] = 0xaa;
+            assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+            expected.ip++;
+            expected.reg[DI] = df ? 0x300 : 0x302;
+            check_cpu(&cpu, &expected);
+            assert(segment[0] == 0xaa);
+            check_windows("[Dd]", "[!e]", "[Ss]");
+        }
+    }
+}
+
+static void stosb_wrap(void)
+{
+    for (unsigned df = 0; df < 2; ++df) {
+        Cpu cpu = copy_cpu;
+        cpu.reg[DI] = df ? 0 : 0xffff;
+        if (df)
+            cpu.flags |= CPU_FLAG_DF;
+        Cpu expected = cpu;
+        segment[COM_ENTRY] = 0xaa;
+        segment[0] = segment[0xffff] = '_';
+        assert(step(&cpu, com_map) == CPU_BUDGET);
+        assert(segment[expected.reg[DI]] == 1);
+        expected.reg[DI] = df ? 0xffff : 0;
+        expected.ip++;
+        check_cpu(&cpu, &expected);
+        assert(segment[cpu.reg[DI]] == '_' && segment[COM_ENTRY] == 0xaa);
+    }
+
+    Cpu cpu = copy_cpu, expected = cpu;
+    cpu.ip = 0xffff;
+    segment[0xffff] = 0xaa;
+    segment[0x401] = '_';
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip = 0;
+    expected.reg[DI]++;
+    check_cpu(&cpu, &expected);
+    assert(segment[0x401] == 1 && segment[0xffff] == 0xaa);
+}
+
+static void stosb_budget(void)
+{
+    /* ES:0001 precedes the opcode at CS:0103, the last byte of the map. */
+    uint8_t bytes[] = {'[', '_', ']', 0xaa};
+    GuestMemory map = {bytes, sizeof bytes, 0x10100, 0};
+    Cpu cpu = split_cpu;
+    cpu.ip = 0x103;
+    cpu.es = 0x1010;
+    cpu.reg[DI] = 1;
+    Cpu expected = cpu;
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_MEMORY && !budget);
+    map.length = 3;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_FETCH && budget == 1);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(bytes, "[_]\xaa", 4));
+    map.length = sizeof bytes;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip++;
+    expected.reg[DI]++;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(bytes, "[4]\xaa", 4));
+}
+
+static void loaded_es_stosb(void)
+{
+    /* MOV ES,DX; STOSB. The old ES and DS:DI are valid on the fault path. */
+    for (unsigned invalid = 0; invalid < 2; ++invalid) {
+        GuestMemory map = limited(split_map(), 0x2202); /* 'E' is the last byte. */
+        Cpu cpu = split_cpu;
+        cpu.es = cpu.ds;
+        cpu.reg[DX] = invalid ? 0xffff : 0x1200;
+        if (!invalid)
+            cpu.ds = 0xffff;
+        Cpu expected = cpu;
+        size_t budget = 2;
+        uint8_t value;
+        memcpy(segment, "\x8e\xc2\xaa", 3);
+        CpuStop stop = cpu_run(&cpu, &map, &budget, &value);
+        assert(!budget && stop == (invalid ? CPU_MEMORY : CPU_BUDGET));
+        expected.es = expected.reg[DX];
+        expected.ip += 2;
+        if (!invalid) {
+            expected.ip++;
+            expected.reg[DI]++;
+        }
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment, "\x8e\xc2\xaa", 3));
+        check_windows("[Dd]", invalid ? "[Ee]" : "[4e]", "[Ss]");
+    }
+}
+
+static void stosb_alias_fetch(void)
+{
+    /* ES:0001 aliases CS:0101. Replace HLT with INT before falling through. */
+    Cpu cpu = split_cpu;
+    cpu.es = 0x1010;
+    cpu.reg[DI] = 1;
+    cpu.reg[AX] = 0x5acd;
+    Cpu expected = cpu;
+    GuestMemory map = limited(split_map(), 3);
+    size_t budget = 2;
+    uint8_t vector;
+    memcpy(segment, "\xaa\xf4\x21", 3);
+    assert(cpu_run(&cpu, &map, &budget, &vector) == CPU_INT);
+    assert(!budget && vector == 0x21);
+    expected.ip += 3;
+    expected.reg[DI]++;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment, "\xaa\xcd\x21", 3));
+}
+
+static void unsupported_stores(void)
+{
+    static const uint8_t forms[][2] = {
+        {0xab, 0}, {0xf3, 0xaa}, {0xf2, 0xaa}, {0x26, 0xaa},
+        {0x2e, 0xaa}, {0x36, 0xaa}, {0x3e, 0xaa}, {0xf0, 0xaa}
+    };
+    for (unsigned unmapped = 0; unmapped < 2; ++unmapped) {
+        GuestMemory map = split_map();
+        if (unmapped)
+            map.length = 2;
+        for (size_t i = 0; i < sizeof forms / sizeof forms[0]; ++i) {
+            Cpu cpu = split_cpu;
+            if (unmapped)
+                cpu.reg[CX] = 0; /* Even an empty REP STOSB is unsupported. */
+            Cpu expected = cpu;
+            size_t budget = 2;
+            uint8_t value = 0;
+            memcpy(segment, forms[i], 2);
+            assert(cpu_run(&cpu, &map, &budget, &value) == CPU_UNSUPPORTED);
+            assert(budget == 1 && value == forms[i][0]);
+            check_cpu(&cpu, &expected);
+            assert(!memcmp(segment, forms[i], 2));
+            check_windows("[Dd]", "[Ee]", "[Ss]");
+        }
+    }
 }
 
 static void directional_loads(void)
@@ -2271,6 +2429,12 @@ int main(void)
     loop_cases();
     operand_faults();
     direction_and_movsb();
+    directional_stosb();
+    stosb_wrap();
+    stosb_budget();
+    loaded_es_stosb();
+    stosb_alias_fetch();
+    unsupported_stores();
     directional_loads();
     load_wrap();
     load_faults();

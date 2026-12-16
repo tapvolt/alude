@@ -90,6 +90,7 @@ check_output 'XCHG OK\r\n' build/test-xchg.com
 check_output 'LODS OK\r\n' build/test-lods.com
 check_output 'ADC OK\r\n' build/test-adc.com
 check_output 'NOT OK\r\n' build/test-not.com
+check_output 'NEG OK\r\n' build/test-neg.com
 check_output 'ABABAB\r\n' build/test-unpack.com
 check_output 'CS OK\r\n' build/test-cs-store.com
 check_output 'DOS 3.30\r\n' build/test-version.com
@@ -282,6 +283,10 @@ printf '\305\300' > "$image" # LDS requires memory, not AX
 reject 'unsupported opcode (IP=0100, value=C5)'
 printf '\305\026\376\377' > "$image" # LDS DX,[FFFE]: second word cannot wrap
 reject 'invalid guest memory access (IP=0100, value=00)'
+printf '\367\036\377\377' > "$image" # NEG word [FFFFh]: reject before data access
+reject 'unsupported opcode (IP=0100, value=F7)'
+printf '\366\330' > "$image" # NEG AL
+reject 'unsupported opcode (IP=0100, value=F6)'
 printf '\207' > "$image" # zero-filled ModR/M selects unsupported XCHG [BX+SI],AX
 reject 'unsupported opcode (IP=0100, value=87)'
 printf '\364' > "$image"

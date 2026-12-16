@@ -286,6 +286,14 @@ static void code_window(void)
     check_cpu(&cpu, &expected);
     assert(!wide[0x301] && !wide[0x302]);
 
+    /* NEG word [0301]: reject the straddling disp16 before the memory form. */
+    memcpy(wide + 0xfffd, "\xf7\x1e\x01\x03", 4);
+    cpu.ip = expected.ip = 0xfffd;
+    budget = 2;
+    assert(cpu_run(&cpu, &wide_map, &budget, &value) == CPU_FETCH && budget == 1);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0xfffd, "\xf7\x1e\x01\x03", 4));
+
     /* Both linear bytes exist, but a store at CS:FFFF must not wrap or spill. */
     memcpy(wide + COM_ENTRY, "\x2e\x89\x06\xff\xff", 5);
     cpu.ip = expected.ip = COM_ENTRY;
@@ -1740,18 +1748,89 @@ static void not_wrap(void)
     check_cpu(&cpu, &expected);
 }
 
-static void not_faults(void)
+static void neg_registers(void)
+{
+    static const struct { uint16_t input, result, flags; } cases[] = {
+        {0x0000, 0x0000, 0x044},
+        {0x0001, 0xffff, 0x095},
+        {0x0002, 0xfffe, 0x091},
+        {0x000f, 0xfff1, 0x091},
+        {0x0010, 0xfff0, 0x085},
+        {0x7fff, 0x8001, 0x091},
+        {0x8000, 0x8000, 0x885}, /* signed overflow */
+        {0x8001, 0x7fff, 0x015},
+        {0xff00, 0x0100, 0x005}, /* even low byte parity, nonzero word */
+        {0xffff, 0x0001, 0x011}
+    };
+    /* Only CS:0100..0101 is mapped, even when negating SP. */
+    uint8_t code[2] = {0xf7, 0};
+    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    for (unsigned dest = 0; dest < 8; ++dest) {
+        code[1] = 0xd8 + dest;
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+            for (unsigned set = 0; set <= 1; ++set) {
+                Cpu cpu = split_cpu, expected;
+                size_t budget = 1;
+                uint8_t value;
+                cpu.reg[dest] = cases[i].input;
+                cpu.flags = set ? 0xffff : 0;
+                expected = cpu;
+                expected.reg[dest] = cases[i].result;
+                expected.flags = (cpu.flags & ~0x08d5u) | cases[i].flags;
+                expected.ip += 2;
+                assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+                check_cpu(&cpu, &expected);
+                assert(code[0] == 0xf7 && code[1] == 0xd8 + dest);
+            }
+        }
+    }
+}
+
+static void neg_wrap(void)
+{
+    Cpu cpu = split_cpu, expected;
+    GuestMemory short_map = limited(com_map, 0xffff);
+    size_t budget = 0;
+    uint8_t value;
+    cpu.ip = 0xffff;
+    cpu.reg[CX] = 0x8000;
+    cpu.flags = 0x0602;
+    expected = cpu;
+    segment[0xffff] = 0xf7;
+    memcpy(segment, "\xd9\x70\x01\x40", 4); /* NEG CX; JO over INC AX */
+    assert(cpu_run(&cpu, &short_map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    budget = 1;
+    assert(cpu_run(&cpu, &short_map, &budget, &value) == CPU_FETCH && budget == 1);
+    check_cpu(&cpu, &expected);
+    assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip = 1;
+    expected.flags = 0x0e87;
+    check_cpu(&cpu, &expected);
+    expected.ip = 4;
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    check_cpu(&cpu, &expected);
+    assert(segment[0xffff] == 0xf7 && !memcmp(segment, "\xd9\x70\x01\x40", 4));
+}
+
+static void f7_faults(void)
 {
     static const struct { uint8_t length, bytes[4]; } forms[] = {
         {2, {0xf7, 0x14}},             /* [SI] */
         {3, {0xf7, 0x54, 1}},          /* [SI+disp8] */
         {4, {0xf7, 0x94, 2, 0}},       /* [SI+disp16] */
         {4, {0xf7, 0x16, 0xff, 0xff}}, /* no word access at FFFFh */
-        {4, {0xf7, 0x9c, 2, 0}},       /* even /3 must decode the displacement */
-        {2, {0xf7, 0xc0}}, {2, {0xf7, 0xc8}}, {2, {0xf7, 0xd8}},
+        {2, {0xf7, 0x1c}},             /* NEG [SI] */
+        {3, {0xf7, 0x5a, 0xfa}},       /* NEG [BP+SI-6] */
+        {4, {0xf7, 0x9c, 2, 0}},       /* NEG [SI+disp16] */
+        {4, {0xf7, 0x1e, 0xff, 0xff}}, /* NEG [FFFFh] */
+        {4, {0xf7, 0x84, 2, 0}},       /* /0 requires disp16 but no immediate here */
+        {2, {0xf7, 0xc0}}, {2, {0xf7, 0xc8}},
         {2, {0xf7, 0xe0}}, {2, {0xf7, 0xe8}}, {2, {0xf7, 0xf0}}, {2, {0xf7, 0xf8}},
         {2, {0xf6, 0xd0}}, {3, {0xf0, 0xf7, 0xd0}}, {3, {0xf3, 0xf7, 0xd0}},
-        {3, {0xf2, 0xf7, 0xd0}}, {3, {0x26, 0xf7, 0xd0}}
+        {3, {0xf2, 0xf7, 0xd0}}, {3, {0x26, 0xf7, 0xd0}},
+        {2, {0xf6, 0xd8}}, {3, {0xf0, 0xf7, 0xd9}}, {3, {0xf3, 0xf7, 0xd9}},
+        {3, {0xf2, 0xf7, 0xd9}}, {3, {0x26, 0xf7, 0xd9}}, {3, {0x2e, 0xf7, 0xd9}}
     };
     Cpu cpu = copy_cpu;
     size_t i;
@@ -1764,21 +1843,26 @@ static void not_faults(void)
         uint8_t value = 0;
         memcpy(segment + COM_ENTRY, forms[i].bytes, forms[i].length);
         if (forms[i].bytes[0] == 0xf7) {
-            for (; memory.length < COM_ENTRY + forms[i].length; ++memory.length) {
+            /* Stop at the last encoding byte: no data or /0 immediate mapped. */
+            for (; memory.length <= COM_ENTRY + forms[i].length; ++memory.length) {
+                int complete = memory.length == COM_ENTRY + forms[i].length;
                 budget = 2;
-                assert(cpu_run(&cpu, &memory, &budget, &value) == CPU_FETCH);
+                CpuStop stop = cpu_run(&cpu, &memory, &budget, &value);
+                assert(stop == (complete ? CPU_UNSUPPORTED : CPU_FETCH));
                 assert(budget == (memory.length == COM_ENTRY ? 2u : 1u));
+                if (complete)
+                    assert(value == 0xf7);
                 check_cpu(&cpu, &copy_cpu);
+                assert(!memcmp(segment + COM_ENTRY, forms[i].bytes, forms[i].length));
             }
         }
-        /* End the mapping at register ModR/M so /0 cannot fetch a TEST immediate. */
-        memory = com_map;
-        if (forms[i].bytes[0] == 0xf7 && forms[i].bytes[1] >= 0xc0)
-            memory.length = COM_ENTRY + 2;
+        /* Reject even with the full data window available. */
+        value = 0;
         budget = 2;
-        assert(cpu_run(&cpu, &memory, &budget, &value) == CPU_UNSUPPORTED);
+        assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_UNSUPPORTED);
         assert(budget == 1 && value == forms[i].bytes[0]);
         check_cpu(&cpu, &copy_cpu);
+        assert(!memcmp(segment + COM_ENTRY, forms[i].bytes, forms[i].length));
         assert(memcmp(segment + 0x300, "[abcd]", 6) == 0);
         assert(memcmp(segment + 0xfffc, "[SP]", 4) == 0 && segment[0] == '?');
     }
@@ -2036,7 +2120,9 @@ int main(void)
     adc_faults();
     not_registers();
     not_wrap();
-    not_faults();
+    neg_registers();
+    neg_wrap();
+    f7_faults();
     modrm_cases();
     branch_cases();
     stack_edges();

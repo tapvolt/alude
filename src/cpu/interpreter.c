@@ -389,16 +389,22 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
                 adc_reg(cpu, modrm.rm, cpu->reg[modrm.reg]);
             else
                 exchange_regs(cpu, modrm.reg, modrm.rm, op == 0x86 ? 8u : 16u);
-        } else if (op == 0xf7) { /* /2: NOT r16, preserving all flags */
+        } else if (op == 0xf7) { /* Register-only NOT / NEG */
             CpuModRm modrm;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
                 goto fetch_fault;
-            if (modrm.reg != 2 || modrm.is_memory) {
-                *value = op;
-                stop = CPU_UNSUPPORTED;
-                goto fault;
+            if (modrm.is_memory)
+                goto unsupported;
+            if (modrm.reg == 2) { /* NOT preserves all flags. */
+                cpu->reg[modrm.rm] = (uint16_t)~cpu->reg[modrm.rm];
+            } else if (modrm.reg == 3) { /* NEG */
+                uint16_t x = cpu->reg[modrm.rm];
+                uint16_t result = (uint16_t)(0u - x);
+                flags_sub(cpu, 0, x, result, 16, 0);
+                cpu->reg[modrm.rm] = result;
+            } else {
+                goto unsupported;
             }
-            cpu->reg[modrm.rm] = (uint16_t)~cpu->reg[modrm.rm];
         } else if (op == 0x8c) { /* MOV r/m16, Sreg */
             CpuModRm modrm;
             uint16_t source;

@@ -21,12 +21,14 @@ DS and ES can change, but every offset remains 16 bits.
 | Stack and calls | `PUSH r16`, `POP r16`, unprefixed [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL`, near `RET`, `RET imm16` |
 | Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 and r/m8 |
 | [Add with carry](runtime.md#add-with-carry) | `ADC r16,r16` (`11 /r`) and `ADC r16,sign-extended imm8` (`83 /2 ib`), both with `mod=11b` only |
-| [Register complement](runtime.md#register-complement) | `NOT r16` (`F7 /2` with `mod=11b`, `F7 D0`–`F7 D7`) |
+| [Register complement](runtime.md#register-complement) | Unprefixed `NOT r16` (`F7 /2` with `mod=11b`, `F7 D0`–`F7 D7`) |
+| [Register negation](runtime.md#register-negation) | Unprefixed `NEG r16` (`F7 /3` with `mod=11b`, `F7 D8`–`F7 DF`) |
 | Control flow | short and near `JMP`, all short `Jcc`, `LOOP`, `LOOPE`, `LOOPNE`, `JCXZ` |
 | DOS boundary | `INT imm8`; runtime handles `20h`, `21h/AH=02h`, `09h`, `25h`/`35h` ([set/get interrupt vector](runtime.md#guest-interrupt-vectors)), `30h` ([DOS version](runtime.md#dos-version)), `40h` ([stdout only](runtime.md#counted-stdout)) and `4Ch` |
 
 The model implements CF, PF, AF, ZF, SF and OF with reference-style eager
 updates. `MOV`, `LEA`, `LES`, `LDS`, `XCHG` and `NOT` preserve all flags; `INC` and `DEC` preserve CF.
+`NEG` sets all six flags as for word subtraction from zero, independent of incoming CF.
 `AND`, `OR`, `XOR` and `TEST` deterministically clear AF although Intel specifies it as
 undefined. Arithmetic preserves DF (`0400h`); `STD` sets and `CLD` clears only DF.
 All supported string instructions preserve flags. `MOVSB` wraps SI and DI
@@ -40,12 +42,13 @@ segment overrides, are unsupported.
 word (`86 DF` swaps BL and BH). SP is an ordinary register, with no stack
 access. Self-exchanges cost one unit like any other register exchange.
 
-Memory forms of `86`/`87`, `11`, `83 /2` and `F7 /2` decode the displacement and any
+Memory forms of `86`/`87`, `11`, `83 /2`, `F7 /2` and `F7 /3` decode the displacement and any
 immediate but never access the operand: a truncated encoding gives `CPU_FETCH`,
 a complete one `CPU_UNSUPPORTED` at the original opcode. Other `ADC` encodings
 (`10`, `12`–`15`, `80 /2`, `81 /2`), `LOCK` and `SBB` remain unsupported.
-Byte `NOT` (`F6 /2`) is unsupported. Other `F7` extensions are rejected after
-ModR/M and displacement decode, without fetching an immediate. In contrast,
+Byte `NOT` and `NEG` (`F6 /2` and `/3`) are unsupported. `F7` extensions
+`/0`, `/1` and `/4`–`/7` are rejected after ModR/M and displacement decode,
+without fetching an immediate. In contrast,
 `81 /3` fetches its immediate and reads r/m before rejecting the extension:
 an invalid data word gives `CPU_MEMORY` rather than `CPU_UNSUPPORTED`.
 
@@ -87,7 +90,9 @@ The [test-only ADC probe](../../tests/fixtures/test-adc.asm) carries through an 
 
 The [test-only NOT probe](../../tests/fixtures/test-not.asm) checks CF, OF, ZF and SF before comparing the complemented AX with `EDCBh`. A second `F7 D0` restores `1234h` and preserves clear carry. The CLI checks `NOT OK` plus CRLF and status 0. CPU tests cover all eight registers, full FLAGS preservation, a carry branch after wrapping fetch, budgets, truncation and rejected forms.
 
-The [synthetic unpacking probe](../../tests/fixtures/test-unpack.asm) connects these operations in one COM run. A backward `REP MOVSB` relocates the unpacker and its input to `3579h`. After checking its IP, the copy reads a literal count with `LODSB` and overwrites `0100h` with the payload. `XCHG BL,BH` decodes the high-byte-first target `0104h`; subtracting the return IP `0103h` changes `E8 01 04` to `E8 01 00`.
+The [test-only NEG probe](../../tests/fixtures/test-neg.asm) executes `NEG CX` (`F7 D9`) at `0106h`, `0113h` and `0123h`. It checks carry and zero for `0000h`, carry and sign without overflow for `0001h`, and overflow and carry for `8000h` before comparing the results. It prints `NEG OK` plus CRLF and returns via the PSP.
+
+The [synthetic unpacking probe](../../tests/fixtures/test-unpack.asm) combines relocation, string operations, exchange, `ADC` and `NOT` in one COM run. A backward `REP MOVSB` relocates the unpacker and its input to `3579h`. After checking its IP, the copy reads a literal count with `LODSB` and overwrites `0100h` with the payload. `XCHG BL,BH` decodes the high-byte-first target `0104h`; subtracting the return IP `0103h` changes `E8 01 04` to `E8 01 00`.
 
 An odd `LODSW` reads `8000h` with carry set. `ADC AX,AX` yields 1 and sets carry. `NOT AX` yields −2 without clearing carry, so `ADC CX,CX` then `ADC CX,+1` take CX from 1 to 3 to 4. With two literal bytes `AB` at `0600h`, the four-byte forward match reads its own first two writes. The guest appends CRLF, checks the indices, CX and a trailing guard, then returns to `0100h`. The fixed-up call checks the stack and return IP, writes the eight generated bytes via AH=40h and checks CF and AX. The CLI requires `ABABAB` plus CRLF and status 0 via the PSP. This single invented match says nothing about a real unpacker's budget or format.
 

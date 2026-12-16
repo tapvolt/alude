@@ -61,6 +61,8 @@ Replace `test-ram-config` with a name from the table. The `-68k` suffix selects 
 
 The host and vamos CPU suites exercise all 256 ModR/M bytes for each of [LES and LDS](architecture/runtime.md#loading-an-offset-and-a-data-segment), including 64 rejected register forms per opcode, with CF and DF set and clear. They check original DS versus BP-based SS, destinations used in the address, odd and wrapped offsets, zero to four available bytes, starts at `FFFCh`–`FFFFh`, truncated encodings, IP wrap, prefixes, budget and unchanged state on failure. After `LES`, `MOVSB` writes through two aliases. After `LDS SI,[SI]`, `LODSB` reads through the new DS:SI alias. Unmapped pairs fault only at the string instruction, leaving the load intact. Both CLI suites check diagnostics for `C4 C0`, `C5 C0`, `LES DI,[FFFEh]` and `LDS DX,[FFFEh]`.
 
+For [NEG](architecture/runtime.md#register-negation), both CPU suites check ten inputs on each word register with incoming FLAGS all clear and all set. Only the two instruction bytes are mapped. Separate tests cover `NEG CX` across IP wrap followed by `JO`, zero and exact budgets, truncated ModR/M and displacements, a displacement starting at `FFFFh` and unsupported forms. Both CLI suites require status 10 and an unsupported opcode at `0100h` for `NEG word [FFFFh]` (`F7`) and `NEG AL` (`F6`).
+
 The [CLI tests](../tests/cli.sh) isolate `HOME` and the vamos `S:` volume to avoid using personal settings. Both suites check settings discovery, errors and guest-visible memory sizes. The host-only recording adapter checks that the CLI handles workspace failure before settings discovery, releases the workspace last and clears and releases exactly the successful guest allocation, including after fallback. A set/get program requires no extra host calls.
 
 ## DOS probes
@@ -80,6 +82,7 @@ Both CLI suites run test-only programs in addition to the eleven deployed exampl
 | [test-lods.com](../tests/fixtures/test-lods.asm) | `LODS OK` | Bare `LODSB` and `LODSW` in both directions without consuming CX. |
 | [test-adc.com](../tests/fixtures/test-adc.asm) | `ADC OK` | Carry propagation through an odd `LODSW` and three register additions. |
 | [test-not.com](../tests/fixtures/test-not.asm) | `NOT OK` | Two complements of AX and flag preservation. |
+| [test-neg.com](../tests/fixtures/test-neg.asm) | `NEG OK` | Checks `NEG CX` results and branches on flags for zero, one and `8000h`. Returns 0 via the PSP. Not run by the ROM smoke tests. |
 | [test-unpack.com](../tests/fixtures/test-unpack.asm) | `ABABAB` | Relocates code and input, rewrites the entry point, fixes a near `CALL` and expands `AB` from the growing buffer. This is an invented stream, not a real packer or FreeDOS `FIND`. |
 | [test-cs-store.com](../tests/fixtures/test-cs-store.asm) | `CS OK` | A CS word store patches an odd immediate before execution. A second store uses BP to write `CS` into the output. |
 | [test-version.com](../tests/fixtures/test-version.asm) | `DOS 3.30` | Checks the version bytes, saved CS in DX, zero OEM and serial fields, and carry across a second query. |

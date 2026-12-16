@@ -74,7 +74,11 @@ Both forms cost one unit once the opcode is fetched. Decode the full instruction
 
 `NOT r16` (`F7 /2`, `mod=11b`) inverts all 16 bits of the register selected by r/m. The reg field is the `/2` opcode extension. SP is ordinary data; there is no stack access. Only the destination and IP change. The entire FLAGS word is preserved, including carry, even when the result is zero or negative.
 
-Fetching `F7` costs one unit. Decode ModR/M and any displacement first: missing bytes give `CPU_FETCH`. Reject memory forms and other extensions with `CPU_UNSUPPORTED` at `F7` before accessing data (even at `FFFFh`) or fetching any other operand. Both faults leave IP at the opcode. Success advances IP by two, wrapping between bytes if needed.
+## Register negation
+
+`NEG r16` (`F7 /3`, `mod=11b`) replaces the word `x` selected by r/m with `0 − x` modulo 65,536. Unlike [NOT](#register-complement), it recomputes all six arithmetic flags, ignoring incoming carry. CF indicates a nonzero input, AF a nonzero low nibble of the input and OF the single input `8000h` (which remains `8000h`). SF is result bit 15, ZF tests the whole result for zero and PF indicates even parity of its low byte. All other FLAGS bits are preserved.
+
+Both `F7` operations are unprefixed and use only the selected register, even for SP. Fetching `F7` costs one unit. Decode ModR/M and any displacement first: missing bytes give `CPU_FETCH`. Reject memory forms and extensions other than `/2` and `/3` with `CPU_UNSUPPORTED` at `F7` before accessing data (even at `FFFFh`) or fetching an immediate. Both faults leave IP at the opcode and preserve registers, FLAGS and memory. Success advances IP by two, wrapping between bytes if needed.
 
 ## Reading segment registers
 

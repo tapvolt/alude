@@ -299,6 +299,16 @@ static void code_window(void)
     assert(step(&cpu, wide_map) == CPU_MEMORY);
     check_cpu(&cpu, &expected);
 
+    /* SS:FFFF cannot start a stack word even with both linear bytes mapped. */
+    cpu.ss = expected.ss = cpu.cs;
+    for (unsigned op = 0x1e; op <= 0x1f; ++op) {
+        wide[COM_ENTRY] = op;
+        cpu.reg[SP] = expected.reg[SP] = op == 0x1e ? 1 : 0xffff;
+        assert(step(&cpu, wide_map) == CPU_MEMORY);
+        check_cpu(&cpu, &expected);
+        assert(wide[0xffff] == 1 && wide[0x10000] == 3 && !wide[0]);
+    }
+
     /* Direct AX moves: neither the encoded offset nor the data word may
      * straddle FFFFh, even when the next linear byte is mapped. */
     for (unsigned op = 0xa1; op <= 0xa3; op += 2) {
@@ -629,6 +639,72 @@ static void split_stack(void)
     check_cpu(&cpu, &expected);
 }
 
+static void ds_stack(void)
+{
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu, expected = cpu;
+    uint8_t value;
+    size_t budget = 1;
+    /* PUSH DS; MOV DS,AX; POP DS. Stop after the odd SS store. */
+    memcpy(segment, "\x1e\x8e\xd8\x1f", 4);
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip++;
+    expected.reg[SP] = 0x301;
+    check_cpu(&cpu, &expected);
+    check_windows("[Dd]", "[Ee]", "[\x00\x11]");
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 2;
+    expected.ds = expected.reg[AX];
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip++;
+    expected.ds = split_cpu.ds;
+    expected.reg[SP] = 0x303;
+    check_cpu(&cpu, &expected);
+    check_windows("[Dd]", "[Ee]", "[\x00\x11]");
+
+    /* POP DS from an independent stack word. Only MOV AX,[0301] faults:
+     * SS:0301 contains 'S','s', but 7353:0301 is unmapped. */
+    map = split_map();
+    cpu = split_cpu;
+    cpu.reg[SP] = 0x301;
+    expected = cpu;
+    memcpy(segment, "\x1f\xa1\x01\x03", 4);
+    budget = 3;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_MEMORY && budget == 1);
+    expected.ip++;
+    expected.reg[SP] = 0x303;
+    expected.ds = 0x7353;
+    check_cpu(&cpu, &expected);
+    check_windows("[Dd]", "[Ee]", "[Ss]");
+}
+
+static void ds_stack_wrap(void)
+{
+    Cpu cpu = split_cpu;
+    /* Put CS one paragraph below SS so CS:FFFF misses the stack word. */
+    cpu.cs = 0x0fff;
+    cpu.ss = 0x1000;
+    cpu.ds = 0xffff;
+    cpu.ip = 0xffff;
+    cpu.reg[SP] = 0;
+    cpu.flags |= CPU_FLAG_DF;
+    Cpu expected = cpu;
+    assert(guest_write8(&com_map, cpu.cs, cpu.ip, 0x1e));
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip = 0;
+    expected.reg[SP] = 0xfffe;
+    check_cpu(&cpu, &expected);
+    assert(segment[0xfffe] == 0xff && segment[0xffff] == 0xff);
+
+    cpu.ip = 0xffff;
+    cpu.ds = 0;
+    assert(guest_write8(&com_map, cpu.cs, cpu.ip, 0x1f));
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.reg[SP] = 0;
+    check_cpu(&cpu, &expected);
+}
+
 static void split_faults(void)
 {
     /* CS:00ff is below the map, but DS/ES/SS:00ff are mapped. Shorten
@@ -645,6 +721,18 @@ static void split_faults(void)
         {{0xc2, 6, 0}, 3, 0x301, 0x3203, CPU_FETCH},       /* RET: target 7353 */
         {{0x50}, 1, 0x303, 0x3202, CPU_MEMORY},
         {{0x5c}, 1, 0x301, 0x3202, CPU_MEMORY},
+        {{0x1e}, 1, 0x303, 0x3202, CPU_MEMORY}, /* SS:0301 low byte only */
+        {{0x1f}, 1, 0x301, 0x3202, CPU_MEMORY},
+        {{0x1e}, 1, 0x303, 0x3201, CPU_MEMORY}, /* SS:0301 unmapped */
+        {{0x1f}, 1, 0x301, 0x3201, CPU_MEMORY},
+        {{0x06}, 1, 0x303, 1, CPU_UNSUPPORTED}, /* no ES, CS or SS stack forms */
+        {{0x07}, 1, 0x301, 1, CPU_UNSUPPORTED},
+        {{0x0e}, 1, 0x303, 1, CPU_UNSUPPORTED},
+        {{0x0f}, 1, 0x301, 1, CPU_UNSUPPORTED},
+        {{0x16}, 1, 0x303, 1, CPU_UNSUPPORTED},
+        {{0x17}, 1, 0x301, 1, CPU_UNSUPPORTED},
+        {{0x2e, 0x1e}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x2e, 0x1f}, 2, 0x301, 2, CPU_UNSUPPORTED},
         {{0xe2, 0xfd}, 2, 0x303, 0x3203, CPU_FETCH},       /* LOOP to 00ff */
         {{0xa1, 1, 3}, 3, 0x303, 0x1202, CPU_MEMORY}, /* DS:0301 low byte only */
         {{0xa3, 1, 3}, 3, 0x303, 0x1202, CPU_MEMORY},
@@ -1706,6 +1794,8 @@ int main(void)
     cs_word_stores();
     split_strings();
     split_stack();
+    ds_stack();
+    ds_stack_wrap();
     split_faults();
     alias_overlap();
     alias_fetch();

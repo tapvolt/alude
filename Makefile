@@ -91,7 +91,7 @@ build/test-ownership: tests/ownership.c build/test-main.o $(CLI_CORE) $(CLI_HEAD
 PROBES = build/test-psp.com build/test-write.com build/test-copy.com \
 	build/test-relocate.com build/test-xchg.com build/test-lods.com build/test-adc.com \
 	build/test-not.com build/test-unpack.com build/test-segments.com build/test-cs-store.com \
-	build/test-version.com build/test-environment.com build/test-moffs.com
+	build/test-version.com build/test-environment.com build/test-moffs.com build/test-ds-stack.com
 build/test-psp.com: tests/fixtures/psp.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-write.com: tests/fixtures/test-write.asm | build
@@ -119,6 +119,8 @@ build/test-version.com: tests/fixtures/test-version.asm | build
 build/test-environment.com: tests/fixtures/test-environment.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-moffs.com: tests/fixtures/test-moffs.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-ds-stack.com: tests/fixtures/test-ds-stack.asm | build
 	$(NASM) -f bin -o $@ $<
 
 test: all build/test-memory build/test-blocks build/test-com build/test-cpu \

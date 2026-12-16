@@ -115,6 +115,7 @@ segments="$psp_segment$psp_segment$psp_segment$psp_segment"
 environment='\0377\0001' # FF 01: environment pointer at PSP:002C
 check_output "$segments$launch_end$environment" build/test-segments.com
 check_output 'C:\\APP.COM\r\n' build/test-environment.com
+check_output 'DS STACK OK\r\n' build/test-ds-stack.com
 check_output "\000\r1$launch_end" build/test-psp.com
 check_output "\0013 alpha beta\r1$launch_end" build/test-psp.com alpha beta
 check_output "\0001 \r1$launch_end" build/test-psp.com ''
@@ -132,6 +133,7 @@ check_output "\000\r1$launch_end" build/test-psp.com
 printf 'MaxRAM=72' > "$config" # Omitted MinRAM defaults to 72.
 check_output "$segments\0000\0022$environment" build/test-segments.com
 check_output 'C:\\APP.COM\r\n' build/test-environment.com
+check_output 'DS STACK OK\r\n' build/test-ds-stack.com
 check_output '\000\r1\0000\0022' build/test-psp.com
 printf 'MinRAM=73\nMaxRAM=73\n' > "$config"
 check_output "$segments\0100\0022$environment" build/test-segments.com # 40 12: 73 KiB

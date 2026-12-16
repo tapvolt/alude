@@ -83,6 +83,12 @@ Fetching `8E` costs one unit. Decode ModR/M and any displacement through CS firs
 
 The opcode costs one unit. An incomplete offset gives `CPU_FETCH` before any data access. An incomplete data word gives `CPU_MEMORY` without changing AX or writing either byte. Both faults restore IP to the opcode. A word starting at `FFFFh` fails in either role. Direct AL moves (`A0`, `A2`) and prefixed forms remain unsupported.
 
+## Saving and restoring DS
+
+`PUSH DS` (`1E`) writes the current DS as a little-endian word at SS:(SP−2), then commits the decremented SP. `POP DS` (`1F`) reads the word at SS:SP into DS and advances SP by two. Neither instruction uses DS to address the stack. As with [MOV DS](#loading-data-segments), any 16-bit value is valid; only a later access through it can fault. FLAGS and unrelated registers are preserved.
+
+SP wraps between accesses: a push from zero writes at `FFFEh` and a pop there returns SP to zero. A word starting at `FFFFh` or missing either mapped byte gives `CPU_MEMORY` at the original opcode without changing SP, DS or memory. Each fetched opcode costs one unit even on a stack fault. Only the unprefixed DS forms are supported among segment pushes and pops.
+
 ## CS word stores
 
 `MOV [CS:mem],r16` (`2E 89 /r`) uses the normal 8086 effective offset but selects CS instead of DS or BP-based SS for this store alone. The ModR/M reg field selects the source word register. A successful store writes both bytes little-endian, even at an odd offset. Subsequent fetches see the new bytes. Only memory and IP change; there is no pending prefix or segment register update.

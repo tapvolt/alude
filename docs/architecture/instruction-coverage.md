@@ -17,7 +17,7 @@ DS and ES can change, but every offset remains 16 bits.
 | Register exchange | `XCHG r8,r8` (`86 /r`) and `XCHG r16,r16` (`87 /r`) with `mod=11b`; `XCHG AX,r16` (`90`–`97`, including `90` NOP) |
 | [Directional byte copies](runtime.md#directional-byte-copies) | `STD` (`FD`), `CLD` (`FC`), `MOVSB` (`A4`), `REP MOVSB` (`F3 A4`) |
 | [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) |
-| Stack and calls | `PUSH r16`, `POP r16`, near relative `CALL`, near `RET`, `RET imm16` |
+| Stack and calls | `PUSH r16`, `POP r16`, unprefixed [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL`, near `RET`, `RET imm16` |
 | Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 and r/m8 |
 | [Add with carry](runtime.md#add-with-carry) | `ADC r16,r16` (`11 /r`) and `ADC r16,sign-extended imm8` (`83 /2 ib`), both with `mod=11b` only |
 | [Register complement](runtime.md#register-complement) | `NOT r16` (`F7 /2` with `mod=11b`, `F7 D0`–`F7 D7`) |
@@ -50,8 +50,9 @@ an invalid data word gives `CPU_MEMORY` rather than `CPU_UNSUPPORTED`.
 
 `LEA` (`8D`) returns the 16-bit effective offset without accessing the operand.
 It can therefore produce `FFFFh`; the register-only encoding is unsupported.
-`PUSH SP` stores SP **after** decrement, as on the 8086/8088. Immediate `PUSH`
-is a later CPU feature and remains unsupported.
+`PUSH SP` stores SP **after** decrement, as on the 8086/8088. `PUSH DS` and
+`POP DS` preserve FLAGS and use SS even when DS is unmapped. Stack forms for
+ES, CS and SS remain unsupported, as does the later immediate `PUSH`.
 
 Instruction fetch, fall-through and near transfers can reach any byte of the
 [COM segment](runtime.md#execution-bounds), including the PSP, stack, copied
@@ -98,5 +99,7 @@ The [version probe](../../tests/fixtures/test-version.asm) saves CS in DX and at
 The [environment probe](../../tests/fixtures/test-environment.asm) reads PSP:002Ch into DX, executes `MOV DS,DX` (`8E DA`), checks the empty list and terminator, and writes ten bytes from DS:0004 via AH=40h. It checks the string count after the call, restores DS and prints a local CRLF via AH=09h. CPU tests cover all 64 register encodings of `8E` (16 supported), odd memory sources, rejected destinations and a `MOVSB` through newly loaded segments that patches the next opcode via an alias.
 
 The [direct AX probe](../../tests/fixtures/test-moffs.asm) places `A3` at `0115h` as in the [static startup trace](../research/freedos-find.md#turbo-c-before-and-after-main). It saves the DOS version at `01FF:0311`, reads the environment string count with `A1`, restores DS and reloads the version from `0200:0301`. CPU tests also check a store that patches the next offset across IP wrap, truncated encodings and data faults without partial writes.
+
+The [DS stack probe](../../tests/fixtures/test-ds-stack.asm) saves DS, loads DS directly from PSP:002Ch and checks the environment string count and `C:` prefix. After `POP DS` it checks DS and SP against their entry values, prints `DS STACK OK` plus CRLF and returns via the PSP. CPU tests also exercise an independent pop from an odd SS word, a subsequent fault through the new DS, SP and IP wrap, and incomplete stack words.
 
 `tests/cpu.c` uses a one-unit budget to replay [selected 8088 captures](../research/engines.md#test-only-data-singlesteptests8088) at `0100h`. It checks general registers, instruction length, flags (except undefined AF on `TEST`) and the word stored by `PUSH SP`. These replays use a base-zero map, not the captured segment layout. Separate tests use distinct CS, DS, ES and SS values to check segment selection, truncated accesses and fault ordering. Neither suite validates prefetch, bus timing or every supported opcode.

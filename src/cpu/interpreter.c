@@ -442,6 +442,11 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
                 goto fault;
             }
             cpu->reg[modrm.reg] = modrm.offset;
+        } else if (op == 0x1e || op == 0x1f) { /* PUSH DS / POP DS */
+            stop = op == 0x1e ? push_word(cpu, memory, cpu->ds)
+                              : pop_word(cpu, memory, &cpu->ds);
+            if (stop != CPU_OK)
+                goto fault;
         } else if (op >= 0x50u && op <= 0x57u) {
             /* 8086/8088 PUSH SP stores the already decremented SP. */
             uint16_t word = op == 0x54 ? (uint16_t)(cpu->reg[SP] - 2u) : cpu->reg[op & 7u];

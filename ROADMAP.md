@@ -123,7 +123,10 @@
 - [x] **Step 5:** [Load DS and ES](docs/decisions/0012-data-segment-loads.md) with unprefixed `8E /r` from a register or checked word. CPU tests cover all 64 register encodings, old DS and BP-based SS sources, aliases, budget and fault ordering. CS and SS loads remain unsupported.
 - [x] Host suites passed normally and under ASan+UBSan; 68000 vamos suites (replacement OS calls) and Hunk header check passed. Both CLI suites verified the [environment probe](tests/fixtures/test-environment.asm) followed PSP:002Ch and printed `C:\APP.COM` plus CRLF at 72 and 640 KiB. COM tests checked access above the COM window at 72 and 73 KiB. FIND was not run.
 - [x] FS-UAE A500, Kickstart 1.3 rev 34.5: ten finite fixtures and the configured 73 KiB PSP:0002 check passed on both 1 MiB Chip + 8 MiB Fast and 512 KiB Chip only. Neither profile runs the environment probe or CPU suite. No new physical hardware results.
-- [ ] **Next:** Address direct accumulator word moves (`A3` and `A1`) in the [static DOS startup trace](docs/research/freedos-find.md#turbo-c-before-and-after-main), starting with the store at `0115h`.
+- [x] **Step 6:** [Direct AX moves](docs/architecture/runtime.md#direct-ax-moves) through DS (`A3` store and `A1` load). CPU tests cover odd offsets, distinct segments, IP wrap, modified code, budget, truncation and atomic word faults. Byte and prefixed forms remain unsupported.
+- [x] Host suites passed normally and under ASan+UBSan; 68000 vamos suites (replacement OS calls) and Hunk header check passed. Both CLI suites verified the [direct AX probe](tests/fixtures/test-moffs.asm) printed `AX OK` plus CRLF and returned 0. `ndisasm` confirmed `A3` at `0115h` and `A1` at `0118h` and `0122h`. FIND was not run.
+- [x] FS-UAE A500, Kickstart 1.3 rev 34.5: ten finite fixtures and the configured 73 KiB PSP:0002 check passed on both 1 MiB Chip + 8 MiB Fast and 512 KiB Chip only. Neither profile runs the direct AX probe or CPU suite. No new physical hardware results.
+- [ ] **Next:** Save and restore DS with `PUSH DS` (`1E`) and `POP DS` (`1F`) at `0240h` and `0281h` in the [static DOS startup trace](docs/research/freedos-find.md#turbo-c-before-and-after-main).
 
 ## Planned DOS compatibility work
 

@@ -93,6 +93,7 @@ check_output 'NOT OK\r\n' build/test-not.com
 check_output 'ABABAB\r\n' build/test-unpack.com
 check_output 'CS OK\r\n' build/test-cs-store.com
 check_output 'DOS 3.30\r\n' build/test-version.com
+check_output 'AX OK\r\n' build/test-moffs.com
 
 # Last byte, then FEFFh..FFFFh, then four counted bytes (no sentinel).
 check 0 build/test-write.com

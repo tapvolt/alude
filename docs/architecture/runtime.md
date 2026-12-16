@@ -77,6 +77,12 @@ Unprefixed `MOV Sreg,r/m16` (`8E /r`) loads ES (reg field 0) or DS (3). Read a g
 
 Fetching `8E` costs one unit. Decode ModR/M and any displacement through CS first (`CPU_FETCH` if truncated). Reject CS, SS and fields 4–7 with `CPU_UNSUPPORTED` reporting `8E` before reading data. A bad source word gives `CPU_MEMORY`. All these faults leave IP at `8E` and preserve registers, FLAGS and memory. A fault using the new segment belongs to the later instruction and does not undo the load.
 
+## Direct AX moves
+
+`A3` stores AX at DS:offset and `A1` loads AX from DS:offset. Fetch the 16-bit offset through CS immediately after the opcode, with no ModR/M byte. Use the current DS for the data word. Both words are little-endian and may be odd. Only IP and the destination change; FLAGS are preserved. A store can change the next instruction, including through a segment alias.
+
+The opcode costs one unit. An incomplete offset gives `CPU_FETCH` before any data access. An incomplete data word gives `CPU_MEMORY` without changing AX or writing either byte. Both faults restore IP to the opcode. A word starting at `FFFFh` fails in either role. Direct AL moves (`A0`, `A2`) and prefixed forms remain unsupported.
+
 ## CS word stores
 
 `MOV [CS:mem],r16` (`2E 89 /r`) uses the normal 8086 effective offset but selects CS instead of DS or BP-based SS for this store alone. The ModR/M reg field selects the source word register. A successful store writes both bytes little-endian, even at an odd offset. Subsequent fetches see the new bytes. Only memory and IP change; there is no pending prefix or segment register update.

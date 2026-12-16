@@ -317,6 +317,16 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
             if (!fetch_byte(memory, cpu->cs, &cpu->ip, &byte))
                 goto fetch_fault;
             set_reg8(cpu, op & 7u, byte);
+        } else if (op == 0xa1 || op == 0xa3) { /* MOV AX, moffs16 / MOV moffs16, AX */
+            uint16_t offset;
+            if (!fetch_word(memory, cpu->cs, &cpu->ip, &offset))
+                goto fetch_fault;
+            int ok = op == 0xa1 ? guest_read16(memory, cpu->ds, offset, &cpu->reg[AX])
+                                : guest_write16(memory, cpu->ds, offset, cpu->reg[AX]);
+            if (!ok) {
+                stop = CPU_MEMORY;
+                goto fault;
+            }
         } else if (op == 0xfd) { /* STD */
             cpu->flags |= CPU_FLAG_DF;
         } else if (op == 0xfc) { /* CLD */

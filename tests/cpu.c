@@ -298,6 +298,25 @@ static void code_window(void)
     memcpy(wide + COM_ENTRY, "\x8e\x1e\xff\xff", 4);
     assert(step(&cpu, wide_map) == CPU_MEMORY);
     check_cpu(&cpu, &expected);
+
+    /* Direct AX moves: neither the encoded offset nor the data word may
+     * straddle FFFFh, even when the next linear byte is mapped. */
+    for (unsigned op = 0xa1; op <= 0xa3; op += 2) {
+        cpu.ip = expected.ip = 0xfffe;
+        wide[0xfffe] = op;
+        wide[0xffff] = 1;
+        wide[0x10000] = 3;
+        assert(step(&cpu, wide_map) == CPU_FETCH);
+        check_cpu(&cpu, &expected);
+        assert(!wide[0x301] && !wide[0x302]);
+
+        cpu.ip = expected.ip = COM_ENTRY;
+        wide[COM_ENTRY] = op;
+        wide[COM_ENTRY + 1] = wide[COM_ENTRY + 2] = 0xff;
+        assert(step(&cpu, wide_map) == CPU_MEMORY);
+        check_cpu(&cpu, &expected);
+        assert(wide[0xffff] == 1 && wide[0x10000] == 3 && !wide[0]);
+    }
 }
 
 /* Backing starts at CS:0100, so offset 0301 is at index 0201 in CS,
@@ -354,6 +373,39 @@ static void split_operands(void)
     expected.ip += 3;
     expected.reg[AX] = 0x302;
     check_cpu(&cpu, &expected);
+}
+
+static void direct_ax_moves(void)
+{
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu, expected = cpu;
+    /* MOV [0301],AX; MOV AX,[0301]. Encoding in CS, odd word in DS. */
+    memcpy(segment, "\xa3\x01\x03\xa1\x01\x03", 6);
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 3;
+    check_cpu(&cpu, &expected);
+    check_windows("[\x34\x12]", "[Ee]", "[Ss]");
+    cpu.reg[AX] = 0xffff;
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 3;
+    check_cpu(&cpu, &expected);
+    check_windows("[\x34\x12]", "[Ee]", "[Ss]");
+
+    /* The last complete offset word advances IP to zero. The store
+     * patches the next instruction's offset before it is fetched. */
+    cpu.ip = 0xfffd;
+    cpu.ds = cpu.cs;
+    cpu.reg[AX] = 0xfffe;
+    expected = cpu;
+    memcpy(segment + 0xfffd, "\xa3\x01\x00", 3);
+    memcpy(segment, "\xa1\xff\xff", 3);
+    size_t budget = 2;
+    uint8_t value;
+    assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip = 3;
+    expected.reg[AX] = 1; /* DS:FFFE still holds the store's offset. */
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment, "\xa1\xfe\xff", 3));
 }
 
 static void segment_reads(void)
@@ -594,6 +646,12 @@ static void split_faults(void)
         {{0x50}, 1, 0x303, 0x3202, CPU_MEMORY},
         {{0x5c}, 1, 0x301, 0x3202, CPU_MEMORY},
         {{0xe2, 0xfd}, 2, 0x303, 0x3203, CPU_FETCH},       /* LOOP to 00ff */
+        {{0xa1, 1, 3}, 3, 0x303, 0x1202, CPU_MEMORY}, /* DS:0301 low byte only */
+        {{0xa3, 1, 3}, 3, 0x303, 0x1202, CPU_MEMORY},
+        {{0xa0}, 1, 0x303, 1, CPU_UNSUPPORTED}, /* no direct AL moves */
+        {{0xa2}, 1, 0x303, 1, CPU_UNSUPPORTED},
+        {{0x2e, 0xa1}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x2e, 0xa3}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x8b, 0x46, 0}, 3, 0x303, 0x3202, CPU_MEMORY},
         {{0x89, 0x46, 0}, 3, 0x303, 0x3202, CPU_MEMORY},
         {{0x8c, 0x46, 0}, 3, 0x303, 0x3202, CPU_MEMORY}, /* MOV [BP],ES: low byte only */
@@ -1640,6 +1698,7 @@ int main(void)
 
     code_window();
     split_operands();
+    direct_ax_moves();
     segment_reads();
     segment_loads();
     loaded_windows();

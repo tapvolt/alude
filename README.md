@@ -115,7 +115,7 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation. See [r
 
 ## Roadmap
 
-- **Now:** DOS startup compatibility (Phase 2J). Programs can read segment registers, store a word through a CS override, query the DOS version and follow the PSP pointer to the [DOS environment](docs/architecture/runtime.md#dos-environment). It contains no variables and gives every program the guest name `C:\APP.COM`.
+- **Now:** DOS startup compatibility (Phase 2J). Programs can read segment registers, store a word through a CS override, [move words between AX and DS-relative memory](docs/architecture/runtime.md#direct-ax-moves), query the DOS version and follow the PSP pointer to the [DOS environment](docs/architecture/runtime.md#dos-environment). It contains no variables and gives every program the guest name `C:\APP.COM`.
 - **Next:** add redirected input and remaining instructions, then compare FreeDOS `FIND` with a reference run under DOS.
 - **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 

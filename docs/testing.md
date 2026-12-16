@@ -82,6 +82,7 @@ Both CLI suites run test-only programs in addition to the eleven deployed exampl
 | [test-cs-store.com](../tests/fixtures/test-cs-store.asm) | `CS OK` | A CS word store patches an odd immediate before execution. A second store uses BP to write `CS` into the output. |
 | [test-version.com](../tests/fixtures/test-version.asm) | `DOS 3.30` | Checks the version bytes, saved CS in DX, zero OEM and serial fields, and carry across a second query. |
 | [test-environment.com](../tests/fixtures/test-environment.asm) | `C:\APP.COM` | At 72 and 640 KiB, loads DS from the PSP environment pointer, checks the layout, prints the path directly and restores DS for CRLF. |
+| [test-moffs.com](../tests/fixtures/test-moffs.asm) | `AX OK` | Stores the DOS version with `A3`, reads the environment string count and reloads the version through a different DS with `A1`. |
 
 See [instruction coverage](architecture/instruction-coverage.md) for the exact supported forms and [runtime notes](architecture/runtime.md) for flags and memory effects.
 

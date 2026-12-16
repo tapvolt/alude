@@ -994,6 +994,7 @@ static void split_faults(void)
         {{0x81, 0x5e, 0, 1, 0}, 5, 0x303, 0x3203, CPU_UNSUPPORTED},
         {{0xcd}, 1, 0x303, 1, CPU_FETCH}, /* missing vector */
         {{0xaa}, 1, 0x303, 0x2201, CPU_MEMORY}, /* ES:0301 just outside despite spare backing */
+        {{0xf3, 0xaa}, 2, 0x303, 0x2201, CPU_MEMORY},
         {{0x26, 0xac}, 2, 0x303, 0x2201, CPU_MEMORY}, /* DS:0301 mapped, ES:0301 just outside */
         {{0xf3, 0xa4}, 2, 0x303, 0x2201, CPU_MEMORY} /* first ES byte unmapped */
     };
@@ -1145,16 +1146,17 @@ static void alias_repeat_budget(void)
     assert(!memcmp(segment + 0x2ff, "[AAAAAA]", 8));
 }
 
-static void empty_repeat_unmapped(void)
+static void empty_repeat_unmapped(uint8_t follower)
 {
-    /* CX=0 still requires A4, but neither DS:SI nor ES:DI needs to exist. */
+    /* CX=0 still requires the follower, but neither data address needs to exist. */
     GuestMemory map = limited(com_map, COM_ENTRY + 1);
     Cpu cpu = split_cpu, expected;
     size_t budget = 1;
     uint8_t value;
     cpu.reg[CX] = 0;
     expected = cpu;
-    memcpy(segment + COM_ENTRY, "\xf3\xa4", 2);
+    segment[COM_ENTRY] = 0xf3;
+    segment[COM_ENTRY + 1] = follower;
     segment[0x1301] = 'S';
     segment[0x2301] = 'D';
     assert(cpu_run(&cpu, &map, &budget, &value) == CPU_FETCH && !budget);
@@ -1330,7 +1332,7 @@ static void stosb_alias_fetch(void)
 static void unsupported_stores(void)
 {
     static const uint8_t forms[][2] = {
-        {0xab, 0}, {0xf3, 0xaa}, {0xf2, 0xaa}, {0x26, 0xaa},
+        {0xab, 0}, {0xf3, 0xab}, {0xf2, 0xaa}, {0x26, 0xaa},
         {0x2e, 0xaa}, {0x36, 0xaa}, {0x3e, 0xaa}, {0xf0, 0xaa}
     };
     for (unsigned unmapped = 0; unmapped < 2; ++unmapped) {
@@ -1340,7 +1342,7 @@ static void unsupported_stores(void)
         for (size_t i = 0; i < sizeof forms / sizeof forms[0]; ++i) {
             Cpu cpu = split_cpu;
             if (unmapped)
-                cpu.reg[CX] = 0; /* Even an empty REP STOSB is unsupported. */
+                cpu.reg[CX] = 0; /* An empty repeat still rejects STOSW. */
             Cpu expected = cpu;
             size_t budget = 2;
             uint8_t value = 0;
@@ -1351,6 +1353,227 @@ static void unsupported_stores(void)
             assert(!memcmp(segment, forms[i], 2));
             check_windows("[Dd]", "[Ee]", "[Ss]");
         }
+    }
+}
+
+static void unsupported_repeat_followers(void)
+{
+    GuestMemory map = limited(split_map(), 2); /* No data or third byte mapped. */
+    for (unsigned count = 0; count <= 1; ++count) {
+        Cpu cpu = split_cpu;
+        cpu.reg[CX] = count;
+        Cpu expected = cpu;
+        for (unsigned next = 0; next < 256; ++next) {
+            if (next == 0xa4 || next == 0xaa)
+                continue;
+            size_t budget = 2;
+            uint8_t value = 0;
+            segment[0] = 0xf3;
+            segment[1] = next;
+            assert(cpu_run(&cpu, &map, &budget, &value) == CPU_UNSUPPORTED);
+            assert(budget == 1 && value == 0xf3);
+            check_cpu(&cpu, &expected);
+            assert(segment[0] == 0xf3 && segment[1] == next);
+            check_windows("[Dd]", "[Ee]", "[Ss]");
+        }
+    }
+}
+
+static void directional_rep_stosb(void)
+{
+    for (unsigned df = 0; df < 2; ++df) {
+        for (unsigned zf = 0; zf < 2; ++zf) {
+            GuestMemory map = split_map();
+            Cpu cpu = split_cpu;
+            cpu.reg[AX] = 0x5a21; /* AL = '!', CX = 2 */
+            cpu.reg[DI] = df ? 0x302 : 0x301;
+            cpu.flags = zf ? 0x0ad7 : 0xf202;
+            if (df)
+                cpu.flags |= CPU_FLAG_DF;
+            Cpu expected = cpu;
+            size_t budget = 2;
+            uint8_t value;
+            memcpy(segment, "\xf3\xaa", 2);
+            assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+            expected.ip += 2;
+            expected.reg[CX] = 0;
+            expected.reg[DI] = df ? 0x300 : 0x303;
+            check_cpu(&cpu, &expected);
+            assert(!memcmp(segment, "\xf3\xaa", 2));
+            check_windows("[Dd]", "[!!]", "[Ss]");
+        }
+    }
+}
+
+static void rep_stosb_clear(void)
+{
+    /* Synthetic BSS extent from the static trace. MOV ES,DX; REP STOSB. */
+    Cpu cpu = split_cpu;
+    cpu.ds = 0xffff;
+    cpu.reg[DX] = cpu.cs;
+    cpu.reg[AX] = 0x5a00;
+    cpu.reg[DI] = 0x3568;
+    cpu.reg[CX] = 0x8236 - 0x3568;
+    Cpu expected = cpu;
+    size_t budget = 1 + cpu.reg[CX];
+    uint8_t value;
+    memcpy(segment + COM_ENTRY, "\x8e\xc2\xf3\xaa", 4);
+    memset(segment + 0x3567, '!', cpu.reg[CX] + 2u);
+    assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.es = expected.reg[DX];
+    expected.ip += 4;
+    expected.reg[CX] = 0;
+    expected.reg[DI] = 0x8236;
+    check_cpu(&cpu, &expected);
+    for (unsigned i = 0x3568; i < 0x8236; ++i)
+        assert(segment[i] == 0);
+    assert(segment[0x3567] == '!' && segment[0x8236] == '!');
+}
+
+static void rep_stosb_wrap(void)
+{
+    for (unsigned df = 0; df < 2; ++df) {
+        Cpu cpu = split_cpu;
+        cpu.es = cpu.cs;
+        cpu.reg[DI] = df ? 0 : 0xffff;
+        if (df)
+            cpu.flags |= CPU_FLAG_DF;
+        Cpu expected = cpu;
+        size_t budget = 2;
+        uint8_t value;
+        memcpy(segment + COM_ENTRY, "\xf3\xaa", 2);
+        memcpy(segment + 0xfffe, "[_", 2);
+        memcpy(segment, "_]", 2);
+        assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip += 2;
+        expected.reg[CX] = 0;
+        expected.reg[DI] = df ? 0xfffe : 1;
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment + 0xfffe, "[4", 2) && !memcmp(segment, "4]", 2));
+    }
+
+    /* The follower wraps through CS:0000. Bare AA then ignores the zero CX. */
+    Cpu cpu = split_cpu;
+    cpu.ip = 0xffff;
+    cpu.reg[CX] = 1;
+    Cpu expected = cpu;
+    segment[0xffff] = 0xf3;
+    segment[0] = segment[1] = 0xaa;
+    memcpy(segment + 0x2300, "[__]", 4);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip = 1;
+    expected.reg[CX] = 0;
+    expected.reg[DI]++;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0x2300, "[4_]", 4));
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip++;
+    expected.reg[DI]++;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0x2300, "[44]", 4));
+}
+
+static void rep_stosb_faults(void)
+{
+    /* The third destination is outside the map but inside the backing. */
+    for (unsigned fault = 0; fault < 2; ++fault) {
+        GuestMemory map = limited(split_map(), 0x2203);
+        Cpu cpu = split_cpu;
+        cpu.reg[CX] = 4;
+        Cpu expected = cpu;
+        size_t budget = fault ? 4 : 2;
+        uint8_t value;
+        memcpy(segment, "\xf3\xaa", 2);
+        CpuStop stop = cpu_run(&cpu, &map, &budget, &value);
+        assert(stop == (fault ? CPU_MEMORY : CPU_BUDGET));
+        assert(budget == (fault ? 1u : 0u));
+        expected.reg[DI] += 2;
+        expected.reg[CX] = 2;
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment, "\xf3\xaa", 2));
+        check_windows("[Dd]", "[44]", "[Ss]");
+    }
+}
+
+static void rep_stosb_budget(void)
+{
+    /* Data below code; AA is the last mapped byte on exact completion. */
+    uint8_t bytes[] = {'[', '_', '_', '_', ']', 0xcd, 0x21, 0xf3, 0xaa};
+    GuestMemory map = {bytes, sizeof bytes, 0x10100, sizeof bytes};
+    Cpu cpu = split_cpu;
+    cpu.ip = 0x105;
+    cpu.es = 0x1010;
+    cpu.reg[DI] = 1;
+    cpu.reg[CX] = 3;
+    Cpu expected = cpu;
+    size_t budget = 3;
+    uint8_t vector;
+    assert(cpu_run(&cpu, &map, &budget, &vector) == CPU_INT);
+    assert(vector == 0x21 && budget == 2);
+    expected.ip += 2;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(bytes, "[___]", 5));
+    assert(cpu_run(&cpu, &map, &budget, &vector) == CPU_BUDGET && !budget);
+    expected.reg[DI] = 3;
+    expected.reg[CX] = 1;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(bytes, "[44_]", 5));
+    assert(cpu_run(&cpu, &map, &budget, &vector) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(bytes, "[44_]\xcd\x21\xf3\xaa", sizeof bytes));
+
+    map.length = 0;
+    assert(cpu_run(&cpu, &map, &budget, &vector) == CPU_MEMORY && !budget);
+    check_cpu(&cpu, &expected);
+    map.length = 7; /* Even the prefix is unmapped. */
+    assert(cpu_run(&cpu, &map, &budget, &vector) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &vector) == CPU_FETCH && budget == 1);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(bytes, "[44_]\xcd\x21\xf3\xaa", sizeof bytes));
+    map.length = sizeof bytes;
+    assert(cpu_run(&cpu, &map, &budget, &vector) == CPU_BUDGET && !budget);
+    expected.ip += 2;
+    expected.reg[DI]++;
+    expected.reg[CX] = 0;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(bytes, "[444]\xcd\x21\xf3\xaa", sizeof bytes));
+}
+
+static void rep_stosb_alias_fetch(void)
+{
+    /* ES:0000 aliases CS:0100. A fresh call decodes the overwritten prefix. */
+    for (unsigned retry = 0; retry < 2; ++retry) {
+        GuestMemory map = limited(split_map(), 4);
+        Cpu cpu = split_cpu;
+        cpu.es = 0x1010;
+        cpu.reg[DI] = 0;
+        cpu.reg[CX] = 3;
+        cpu.reg[AX] = 0x5acd;
+        Cpu expected = cpu;
+        size_t budget = retry ? 1 : 4;
+        uint8_t vector;
+        memcpy(segment, "\xf3\xaa\xf4\x21", 4);
+        if (retry) {
+            assert(cpu_run(&cpu, &map, &budget, &vector) == CPU_BUDGET && !budget);
+            expected.reg[DI] = 1;
+            expected.reg[CX] = 2;
+            check_cpu(&cpu, &expected);
+            assert(!memcmp(segment, "\xcd\xaa\xf4\x21", 4));
+            budget = 1;
+        }
+        assert(cpu_run(&cpu, &map, &budget, &vector) == CPU_INT && !budget);
+        if (retry) {
+            assert(vector == 0xaa && !memcmp(segment, "\xcd\xaa\xf4\x21", 4));
+            expected.ip += 2;
+        } else {
+            assert(vector == 0x21 && !memcmp(segment, "\xcd\xcd\xcd\x21", 4));
+            expected.ip += 4;
+            expected.reg[DI] = 3;
+            expected.reg[CX] = 0;
+        }
+        check_cpu(&cpu, &expected);
     }
 }
 
@@ -2411,7 +2634,8 @@ int main(void)
     alias_fetch();
     split_repeat_faults();
     alias_repeat_budget();
-    empty_repeat_unmapped();
+    empty_repeat_unmapped(0xa4);
+    empty_repeat_unmapped(0xaa);
     hardware_vectors();
     arithmetic_edges();
     adc_registers();
@@ -2435,6 +2659,13 @@ int main(void)
     loaded_es_stosb();
     stosb_alias_fetch();
     unsupported_stores();
+    unsupported_repeat_followers();
+    directional_rep_stosb();
+    rep_stosb_clear();
+    rep_stosb_wrap();
+    rep_stosb_faults();
+    rep_stosb_budget();
+    rep_stosb_alias_fetch();
     directional_loads();
     load_wrap();
     load_faults();

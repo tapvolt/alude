@@ -45,7 +45,7 @@ To try the startup probes separately, run the following on the host. None are de
 make build/test-segments.com build/test-cs-store.com build/test-version.com \
      build/test-environment.com build/test-moffs.com build/test-ds-stack.com \
      build/test-vectors.com build/test-set-vectors.com build/test-les.com build/test-lds.com \
-     build/test-neg.com build/test-es-lodsb.com build/test-stosb.com
+     build/test-neg.com build/test-es-lodsb.com build/test-stosb.com build/test-rep-stosb.com
 ./build/alude build/test-segments.com | od -An -tx1  # CS, DS, ES, SS, PSP:0002 and PSP:002C
 ./build/alude build/test-cs-store.com               # CS OK
 ./build/alude build/test-version.com                # DOS 3.30
@@ -59,6 +59,7 @@ make build/test-segments.com build/test-cs-store.com build/test-version.com \
 ./build/alude build/test-neg.com                    # NEG OK
 ./build/alude build/test-es-lodsb.com               # ES LODSB OK
 ./build/alude build/test-stosb.com                  # STOSB OK
+./build/alude build/test-rep-stosb.com              # REP STOSB OK
 ```
 
 ## Arguments and output
@@ -79,4 +80,4 @@ After validating arguments, ALUDE allocates a [1,026-byte workspace](decisions/0
 
 Successful sizing is silent. Unreadable or invalid settings, insufficient memory, loading errors and runtime failures report a diagnostic and return 10. Normal termination via INT 20h returns 0; INT 21h/AH=4Ch returns the guest’s AL value.
 
-Use trusted programs only. The [one-million-unit execution budget](architecture/runtime.md#execution-bounds) spans returning interrupts. Instructions cost one unit except `REP MOVSB`, which costs one per byte (minimum one). This limits loops, not output bytes or terminal control sequences. Execution can continue beyond the file’s end into zero-filled memory or copied code anywhere in the [COM segment](decisions/0007-whole-segment-execution.md).
+Use trusted programs only. The [one-million-unit execution budget](architecture/runtime.md#execution-bounds) spans returning interrupts. Instructions cost one unit except `REP MOVSB` and `REP STOSB`, which cost one per byte attempted (minimum one). This limits loops, not output bytes or terminal control sequences. Execution can continue beyond the file’s end into zero-filled memory or copied code anywhere in the [COM segment](decisions/0007-whole-segment-execution.md).

@@ -377,15 +377,15 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
                 stop = CPU_MEMORY;
                 goto fault;
             }
-        } else if (op == 0xf3) { /* REP MOVSB only */
+        } else if (op == 0xf3) { /* REP MOVSB / REP STOSB */
             uint8_t next;
             if (!fetch_byte(memory, cpu->cs, &cpu->ip, &next))
                 goto fetch_fault;
-            if (next != 0xa4)
+            if (next != 0xa4 && next != 0xaa)
                 goto unsupported;
-            /* The prefix fetch paid for the first byte or an empty repeat. */
+            /* The prefix fetch paid for the first attempt or an empty repeat. */
             while (cpu->reg[CX]) {
-                stop = movsb(cpu, memory);
+                stop = next == 0xa4 ? movsb(cpu, memory) : stosb(cpu, memory);
                 if (stop != CPU_OK)
                     goto fault;
                 --cpu->reg[CX];

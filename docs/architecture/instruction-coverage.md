@@ -18,7 +18,7 @@ DS and ES can change, but every offset remains 16 bits.
 | [CS word stores](runtime.md#cs-word-stores) | `MOV [CS:mem],r16` (`2E 89 /r`), memory destinations only, including BP-based addresses |
 | Register exchange | `XCHG r8,r8` (`86 /r`) and `XCHG r16,r16` (`87 /r`) with `mod=11b`; `XCHG AX,r16` (`90`–`97`, including `90` NOP) |
 | [Directional byte copies](runtime.md#directional-byte-copies) | `STD` (`FD`), `CLD` (`FC`), `MOVSB` (`A4`), `REP MOVSB` (`F3 A4`) |
-| [Directional byte stores](runtime.md#directional-byte-stores) | Bare `STOSB` (`AA`), AL to ES:DI only |
+| [Directional byte stores](runtime.md#directional-byte-stores) | `STOSB` (`AA`), `REP STOSB` (`F3 AA`), AL to ES:DI only |
 | [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) through DS:SI; `ES:LODSB` (`26 AC`, AL) through ES:SI |
 | Stack and calls | `PUSH r16`, `POP r16`, unprefixed [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL`, near `RET`, `RET imm16` |
 | Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 and r/m8 |
@@ -35,13 +35,15 @@ updates. `MOV`, `LEA`, `LES`, `LDS`, `XCHG` and `NOT` preserve all flags; `INC` 
 undefined. Arithmetic preserves DF (`0400h`); `STD` sets and `CLD` clears only DF.
 All supported string instructions preserve flags. `MOVSB` wraps SI and DI
 independently. `STOSB` adjusts only DI after the write, wrapping by +1 with
-DF clear or −1 with DF set. `STOSW` (`AB`) and prefixed `STOSB` are unsupported,
-even `F3 AA` with CX=0. `LODSB` preserves AH; `LODSW` reads little-endian even
-with DF set. Both loads adjust only SI by the operand width after reading. Only
-`REP MOVSB` consumes CX (all 16 bits, independent of ZF). Other string forms and prefixes,
-including `F2`, `A5`, `F3 A5`, `F3 AC`, `F3 AD`, `26 AD` and `26 A4`, are
-unsupported. `26` requires a separate follower byte (`CPU_FETCH` if missing).
-Anything but `AC` gives `CPU_UNSUPPORTED` at `26` before any data access.
+DF clear or −1 with DF set. `LODSB` preserves AH; `LODSW` reads little-endian even
+with DF set. Both loads adjust only SI by the operand width after reading.
+
+Only `REP MOVSB` and `REP STOSB` consume CX (all 16 bits, independent of ZF).
+Each successful write decrements CX. Zero initial CX skips data access, not decode.
+`F3` accepts only `A4` or `AA`; `26` accepts only `AC`. A missing follower gives
+`CPU_FETCH`; any other follower gives `CPU_UNSUPPORTED` at the prefix before
+accessing data. Other string forms, including `STOSW` (`AB`, `F3 AB`), `F2 AA`,
+`A5`, `F3 A5`, repeated loads, scans and segment overrides on stores, are unsupported.
 
 `XCHG` reads both registers before writing either, including when they share a
 word (`86 DF` swaps BL and BH). SP is an ordinary register, with no stack
@@ -74,8 +76,9 @@ Unsupported: segment overrides other than `2E 89 /r` to memory and `26 AC`, pref
 CS and SS loads, far control flow, guest allocation, 80186+ instructions,
 guest handler dispatch, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
-except `REP MOVSB` costs one per byte with a minimum of one. Exhaustion is a
-runtime failure.
+except `REP MOVSB` and `REP STOSB` cost one per byte attempted (minimum one).
+Exhaustion is a runtime failure. A mid-repeat stop keeps completed writes and
+index updates, with IP at `F3` and CX counting the bytes left.
 
 ## Validation scope
 
@@ -94,6 +97,8 @@ The [test-only load probe](../../tests/fixtures/test-lods.asm) checks SI, AH pre
 The [ES:LODSB probe](../../tests/fixtures/test-es-lodsb.asm) loads ES from PSP:002Ch. With CX=0, `26 AC` at `010Eh` reads `C` from ES:0004, then `AC` at `011Ah` reads zero from DS:0005 rather than `:` from the environment. The probe checks AX and SI after each load, writes `ES LODSB OK` plus CRLF and returns via the PSP.
 
 The [test-only STOSB probe](../../tests/fixtures/test-stosb.asm) loads ES from PSP:002Ch. With CX=0, `AA` at `010Dh` stores `O` at `01FF:0158` and advances DI. With DF set, `AA` at `0117h` stores `K` at `01FF:0159` and restores DI. The probe checks `[OK]` through DS (the `O` is at `0200:0148`), prints `STOSB OK` plus CRLF and returns via the PSP.
+
+The [REP STOSB probe](../../tests/fixtures/test-rep-stosb.asm) clears four nonzero bytes starting at `01FF:0186` with `F3 AA` at `010Dh`. With DF set, `F3 AA` at `013Dh` writes `!` twice starting at the last byte. After each repeat it checks CX, DI, both words and the guards through DS (`0200:0176` aliases the first byte). It prints `REP STOSB OK` plus CRLF and returns via the PSP.
 
 The [test-only ADC probe](../../tests/fixtures/test-adc.asm) carries through an odd `LODSW`, `ADC AX,AX` (`11 C0`), `ADC CX,CX` (`11 C9`) and `ADC CX,+1` (`83 D1 01`). It checks CF clear, AX=1 and CX=3 before writing `ADC OK` plus CRLF. CPU tests cover all 64 register pairs and eight immediate destinations with both carry inputs, flag edges, sign extension, fetch wrap, budgets and fault ordering.
 

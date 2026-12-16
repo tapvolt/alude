@@ -42,11 +42,12 @@ CpuStop cpu_decode_modrm(const Cpu *cpu, const GuestMemory *memory,
 
 /* Run until an interrupt, fault or budget exhaustion. The caller retains the
  * budget across INT resumptions. Fetching the first byte, even a prefix,
- * costs one unit. REP MOVSB and REP STOSB charge before each additional
- * byte attempt (total max(1, initial CX) on completion).
- * Mid-repeat CPU_BUDGET or CPU_MEMORY leaves IP at F3, CX remaining and
- * completed writes and index updates committed. Exact completion leaves
- * IP after A4 or AA. A new call decodes the current bytes afresh.
+ * costs one unit. REP MOVSB, REP STOSB and REPNE SCASB charge before each
+ * additional byte attempt. Only the scan stops early on a match, after
+ * updating FLAGS, DI and CX. Empty repeats leave these unchanged.
+ * Mid-repeat CPU_BUDGET or CPU_MEMORY leaves IP at the prefix, CX remaining
+ * and all completed writes, comparisons and index updates committed. Exact
+ * completion leaves IP past the follower. A new call decodes afresh.
  * Invalid taken targets return CPU_FETCH at the transferring instruction
  * without committing stack or loop-counter changes. */
 CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value);

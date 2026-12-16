@@ -118,6 +118,7 @@ check_output "$segments$launch_end$environment" build/test-segments.com
 check_output 'ES LODSB OK\r\n' build/test-es-lodsb.com
 check_output 'STOSB OK\r\n' build/test-stosb.com
 check_output 'REP STOSB OK\r\n' build/test-rep-stosb.com
+check_output 'REPNE SCASB OK\r\n' build/test-repne-scasb.com
 check_output 'C:\\APP.COM\r\n' build/test-environment.com
 check_output 'DS STACK OK\r\n' build/test-ds-stack.com
 check_output 'VECTORS OK\r\n' build/test-vectors.com
@@ -143,6 +144,7 @@ check_output "$segments\0000\0022$environment" build/test-segments.com
 check_output 'ES LODSB OK\r\n' build/test-es-lodsb.com
 check_output 'STOSB OK\r\n' build/test-stosb.com
 check_output 'REP STOSB OK\r\n' build/test-rep-stosb.com
+check_output 'REPNE SCASB OK\r\n' build/test-repne-scasb.com
 check_output 'C:\\APP.COM\r\n' build/test-environment.com
 check_output 'DS STACK OK\r\n' build/test-ds-stack.com
 check_output 'VECTORS OK\r\n' build/test-vectors.com
@@ -268,6 +270,16 @@ check 0 "$image"
 test ! -s "$tmp/out"
 printf '\315' > "$image" # the zero-filled vector is decoded, not a fetch fault
 reject 'unsupported interrupt (IP=0100, value=00)'
+printf '\362\256\303' > "$image" # REPNE SCASB with CX=0; RET via the PSP
+check_output '' "$image"
+printf '\362' > "$image" # F2 00: zero-filled follower, not a fetch fault
+reject 'unsupported opcode (IP=0100, value=F2)'
+printf '\362\257' > "$image" # REPNE SCASW
+reject 'unsupported opcode (IP=0100, value=F2)'
+printf '\363\256' > "$image" # REPE SCASB
+reject 'unsupported opcode (IP=0100, value=F3)'
+printf '\270\377\377\216\300\271\001\000\362\256' > "$image" # ES=FFFFh, CX=1; REPNE SCASB
+reject 'invalid guest memory access (IP=0108, value=00)'
 printf '\363' > "$image" # F3 00: zero-filled follower, not a fetch fault
 reject 'unsupported opcode (IP=0100, value=F3)'
 printf '\363\252\303' > "$image" # REP STOSB with CX=0; RET via the PSP

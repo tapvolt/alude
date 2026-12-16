@@ -73,6 +73,12 @@ With CX=4 and two mapped destinations, two units stop before the third access; f
 
 Both CLI suites require silent success for `F3 AA C3` at CX=0 and status 10 for `F3 AB` and a lone `F3` at EOF (unsupported `F3` at `0100h`). With ES=`FFFFh`, bare `STOSB` and `REP STOSB` with CX=1 report invalid memory access at `0105h` and `0108h` respectively.
 
+For [REPNE SCASB](architecture/runtime.md#directional-byte-scans), both CPU suites check DF, incoming ZF and carry, byte subtraction flags, first and last matches, misses, DI and IP wrap and unchanged guest bytes. A scan through a freshly loaded ES with DS unmapped finds zero on comparison 257 and takes a following `JZ`. Short mappings distinguish an unmapped `F2`, a missing follower and a failed data read. Tests reject all 255 invalid followers with zero and nonzero CX.
+
+With CX=4 and two mapped nonmatches, two units stop before the third read; four units fault there with one left. Both keep IP at `F2`, DI at the third byte, CX=2 and the second comparison’s flags. A match on byte two instead completes the scan in two units. Tests also cover budget reuse after INT, a zero-budget retry, exact completion at the last mapped code byte and decoding a changed follower after a partial stop.
+
+Both CLI suites require silent success for `F2 AE C3` with CX=0. A lone `F2` at EOF (zero-filled follower), `F2 AF` and `F3 AE` must return 10 and report the first prefix at `0100h`. With ES=`FFFFh` and CX=1, `F2 AE` must return 10 for invalid guest memory at `0108h`.
+
 The [CLI tests](../tests/cli.sh) isolate `HOME` and the vamos `S:` volume to avoid using personal settings. Both suites check settings discovery, errors and guest-visible memory sizes. The host-only recording adapter checks that the CLI handles workspace failure before settings discovery, releases the workspace last and clears and releases exactly the successful guest allocation, including after fallback. A set/get program requires no extra host calls.
 
 ## DOS probes
@@ -93,6 +99,7 @@ Both CLI suites run test-only programs in addition to the eleven deployed exampl
 | [test-es-lodsb.com](../tests/fixtures/test-es-lodsb.asm) | `ES LODSB OK` | At 72 and 640 KiB, reads `C` from the environment through ES, then zero from the PSP through DS. Checks AX and SI and returns 0 via the PSP. Not run by the ROM smoke tests. |
 | [test-stosb.com](../tests/fixtures/test-stosb.asm) | `STOSB OK` | At 72 and 640 KiB, stores `O` and `K` through ES with opposite DF settings, checks DI, zero CX and both guards through a DS alias, then returns 0 via the PSP. Not run by the ROM smoke tests. |
 | [test-rep-stosb.com](../tests/fixtures/test-rep-stosb.asm) | `REP STOSB OK` | At 72 and 640 KiB, clears four bytes forward and fills the last two backward through ES. Checks CX, DI, both words and guards through DS after each repeat and returns 0 via the PSP. Not run by the ROM smoke tests. |
+| [test-repne-scasb.com](../tests/fixtures/test-repne-scasb.asm) | `REPNE SCASB OK` | At 72 and 640 KiB, searches the environment path for NUL forward and `C` backward, then stops one byte short of `C` on a bounded miss. Checks ZF, DI and CX and returns 0 via the PSP. Not run by the ROM smoke tests. |
 | [test-adc.com](../tests/fixtures/test-adc.asm) | `ADC OK` | Carry propagation through an odd `LODSW` and three register additions. |
 | [test-not.com](../tests/fixtures/test-not.asm) | `NOT OK` | Two complements of AX and flag preservation. |
 | [test-neg.com](../tests/fixtures/test-neg.asm) | `NEG OK` | Checks `NEG CX` results and branches on flags for zero, one and `8000h`. Returns 0 via the PSP. Not run by the ROM smoke tests. |

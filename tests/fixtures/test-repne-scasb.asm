@@ -1,0 +1,47 @@
+cpu 8086
+bits 16
+org 0x100
+
+    mov es, [0x2c]          ; environment segment, DS still points to the PSP
+    cld
+    mov di, 4               ; start of C:\APP.COM
+    mov cx, 13
+    xor al, al              ; incoming ZF set: still scan for the NUL
+    repne scasb
+    jne failed
+    cmp di, 0x0f
+    jne failed
+    cmp cx, 2
+    jne failed
+
+    mov di, 0x0d            ; backward through M, O, C
+    mov cx, 10
+    mov al, 'C'
+    std
+    repne scasb
+    cld
+    jne failed
+    cmp di, 0x0a
+    jne failed
+    cmp cx, 7
+    jne failed
+
+    mov di, 5               ; stop just before the C in .COM
+    mov cx, 6
+    repne scasb
+    je failed
+    cmp di, 0x0b
+    jne failed
+    cmp cx, 0
+    jne failed
+
+    mov dx, message
+    mov ah, 0x09
+    int 0x21
+    ret                     ; through the PSP
+
+failed:
+    mov ax, 0x4c01
+    int 0x21
+
+message db 'REPNE SCASB OK', 13, 10, '$'

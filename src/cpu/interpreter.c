@@ -266,6 +266,18 @@ static CpuStop stosb(Cpu *cpu, GuestMemory *memory)
     return CPU_OK;
 }
 
+static CpuStop scasb(Cpu *cpu, const GuestMemory *memory)
+{
+    uint16_t di = cpu->reg[DI];
+    unsigned al = reg8(cpu, AX);
+    uint8_t byte;
+    if (!guest_read8(memory, cpu->es, di, &byte))
+        return CPU_MEMORY;
+    flags_sub(cpu, al, byte, al - byte, 8, 0);
+    cpu->reg[DI] = (uint16_t)(di + ((cpu->flags & CPU_FLAG_DF) ? -1 : 1));
+    return CPU_OK;
+}
+
 static CpuStop lods(Cpu *cpu, const GuestMemory *memory, uint16_t segment, int width)
 {
     uint16_t si = cpu->reg[SI];
@@ -377,19 +389,23 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
                 stop = CPU_MEMORY;
                 goto fault;
             }
-        } else if (op == 0xf3) { /* REP MOVSB / REP STOSB */
+        } else if (op == 0xf2 || op == 0xf3) { /* REPNE SCASB / REP MOVSB / REP STOSB */
             uint8_t next;
+            int scan = op == 0xf2;
             if (!fetch_byte(memory, cpu->cs, &cpu->ip, &next))
                 goto fetch_fault;
-            if (next != 0xa4 && next != 0xaa)
+            if (scan ? next != 0xae : (next != 0xa4 && next != 0xaa))
                 goto unsupported;
             /* The prefix fetch paid for the first attempt or an empty repeat. */
             while (cpu->reg[CX]) {
-                stop = next == 0xa4 ? movsb(cpu, memory) : stosb(cpu, memory);
+                if (scan)
+                    stop = scasb(cpu, memory);
+                else
+                    stop = next == 0xa4 ? movsb(cpu, memory) : stosb(cpu, memory);
                 if (stop != CPU_OK)
                     goto fault;
                 --cpu->reg[CX];
-                if (!cpu->reg[CX])
+                if (!cpu->reg[CX] || (scan && (cpu->flags & CPU_FLAG_ZF)))
                     break;
                 if (!*budget) {
                     stop = CPU_BUDGET;

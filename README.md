@@ -28,7 +28,7 @@ DF1:ALUDE DF1:SUM.COM
 | Programs | 16-bit `.COM` files up to 65,278 bytes. No DOS `.EXE` loader. |
 | CPU | A [subset of the 8086](docs/architecture/instruction-coverage.md), including arithmetic, branches, loops, calls, stack operations and string copies. |
 | DOS services | Command-line arguments, a [fixed DOS 3.30 version reply](docs/architecture/runtime.md#dos-version), standard output and exit codes. No standard input or file access from DOS programs. |
-| Memory | Configurable conventional RAM. Code, data and stack still share one 64 KiB segment. Programs can copy, modify and run code within it. |
+| Memory | Configurable conventional RAM. Code and stack stay in the 64 KiB COM segment. Programs can load DS and ES to access data anywhere in mapped guest RAM. |
 | Display and devices | Text output through the host. No PC graphics, sound or direct hardware access. |
 
 ALUDE stops on unsupported instructions and limits execution to catch runaway loops, but programs can still send control sequences to your terminal.
@@ -58,7 +58,7 @@ ALUDE is a native Amiga executable. It loads the DOS program into a separate blo
 
 ### Amiga 68000
 
-The target is a 68000 with Kickstart 1.3. No accelerator, FPU, MMU or Fast RAM is required. The minimum guest allocation needs 64 KiB of contiguous free RAM in addition to ALUDE, the operating system and the configured system reserve.
+The target is a 68000 with Kickstart 1.3. No accelerator, FPU, MMU or Fast RAM is required. The minimum guest allocation needs 65,552 contiguous bytes (64 KiB plus a 16-byte [DOS environment](docs/architecture/runtime.md#dos-environment)) in addition to ALUDE, the operating system and the configured system reserve.
 
 Build on macOS or Linux with GNU Make, NASM and an Amiga cross-compiler. On Apple Silicon macOS or x86-64 Linux, the first command downloads a verified compiler into `build/tools/`. Skip it if you already have `m68k-amigaos-gcc` with `nix13` support.
 
@@ -115,7 +115,7 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation. See [r
 
 ## Roadmap
 
-- **Now:** DOS startup compatibility (Phase 2J). Programs can read the initial segment registers, store a word through a CS override and query the DOS version. The DOS environment and segment loads are still to come.
+- **Now:** DOS startup compatibility (Phase 2J). Programs can read segment registers, store a word through a CS override, query the DOS version and follow the PSP pointer to the [DOS environment](docs/architecture/runtime.md#dos-environment). It contains no variables and gives every program the guest name `C:\APP.COM`.
 - **Next:** add redirected input and remaining instructions, then compare FreeDOS `FIND` with a reference run under DOS.
 - **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 

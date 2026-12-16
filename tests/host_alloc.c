@@ -83,15 +83,15 @@ static void smaller_backing(void)
 {
     RamSettings settings = {72, 104, true, 128};
 #ifdef __KICK13__
-    snapshots = (uint32_t[]){229376, 196608, 131072};
+    snapshots = (uint32_t[]){229392, 196624, 131072};
     start(2, "QFQFQR"); /* Retry smaller Fast, not same-size Any. */
 #else
     start(2, "AAR");
 #endif
-    sizes[0] = 98304;
-    sizes[1] = 65536;
+    sizes[0] = 98320;
+    sizes[1] = 65552;
     HostAllocation block = ram_acquire(settings, &host_ram);
-    assert(block.bytes == &tokens[1] && block.size == 65536 && !releases);
+    assert(block.bytes == &tokens[1] && block.size == 65552 && !releases);
     host_ram.release(block);
     assert(!*expected);
 }
@@ -100,12 +100,12 @@ static void smaller_backing(void)
 static void reserve_shortfall(void)
 {
     RamSettings settings = {72, 104, false, 128};
-    snapshots = (uint32_t[]){229376, 131071, 196608, 131072};
+    snapshots = (uint32_t[]){229392, 131071, 196624, 131072};
     start(1, "QAQRQAQR"); /* First postcheck is one byte short. */
-    sizes[0] = 98304;
-    sizes[1] = 65536;
+    sizes[0] = 98320;
+    sizes[1] = 65552;
     HostAllocation block = ram_acquire(settings, &host_ram);
-    assert(block.bytes == &tokens[1] && block.size == 65536 && releases == 1);
+    assert(block.bytes == &tokens[1] && block.size == 65552 && releases == 1);
     host_ram.release(block);
     assert(!*expected);
 }

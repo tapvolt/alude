@@ -6,6 +6,8 @@ Use one contiguous host allocation per run. On expanded Amigas this lets us use 
 
 ## What the sizes mean
 
+**Amended by [0011](0011-dos-environment.md) in Phase 2J:** the last paragraph below the PSP is now mapped and owned as the environment. Every attempt includes 16 extra bytes. The program extent, conventional totals and host policy below are unchanged.
+
 `MinRAM` and `MaxRAM` bound the guest's conventional address space in KiB, measured from address zero. Keep the conventional ceiling at `A0000h` (640 KiB). Move the PSP from `1000h` to `0200h` so that only the first 8 KiB are set aside for future system structures, rather than losing 64 KiB below the PSP. Leave those low addresses **unmapped and unallocated**. They are not a reserved DOS block.
 
 Back the remaining 64–632 KiB and assign the entire DOS arena to the program at launch. This lets a program see its actual allocation through PSP:0002 without first needing a DOS allocation call. The program record supplies that word, not the configured maximum or a guest-written header. The COM segment, image limit and initial stack remain fixed even when the program block grows.

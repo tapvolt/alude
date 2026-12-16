@@ -8,17 +8,18 @@ VAMOS ?= $(or $(wildcard build/vamos/bin/vamos),vamos)
 CPU = src/cpu/interpreter.c src/guest_memory.c
 CORE = $(CPU) src/dos/com.c src/dos/output.c src/dos/blocks.c
 ALLOC_TEST_SRC = tests/host_alloc.c src/ram.c
-ALLOC_TEST_DEPS = $(ALLOC_TEST_SRC) include/ram.h include/host.h Makefile
+RAM_HEADERS = include/ram.h include/host.h include/dos_layout.h
+ALLOC_TEST_DEPS = $(ALLOC_TEST_SRC) $(RAM_HEADERS) Makefile
 RAM_TEST_SRC = tests/ram.c src/ram.c
-RAM_TEST_DEPS = $(RAM_TEST_SRC) include/ram.h include/host.h Makefile
+RAM_TEST_DEPS = $(RAM_TEST_SRC) $(RAM_HEADERS) Makefile
 CONFIG_TEST_SRC = tests/ram_config.c src/ram_config.c src/ram.c
-CONFIG_TEST_DEPS = $(CONFIG_TEST_SRC) include/ram_config.h include/ram.h include/host.h Makefile
+CONFIG_TEST_DEPS = $(CONFIG_TEST_SRC) include/ram_config.h $(RAM_HEADERS) Makefile
 BLOCK_TEST_SRC = tests/dos_blocks.c src/dos/blocks.c src/guest_memory.c
 BLOCK_TEST_DEPS = $(BLOCK_TEST_SRC) include/dos_blocks.h include/guest_memory.h Makefile
 MEMORY_TEST_DEPS = tests/guest_memory.c src/guest_memory.c include/guest_memory.h Makefile
-CPU_TEST_DEPS = tests/cpu.c tests/8088.inc $(CPU) include/cpu.h include/com.h include/guest_memory.h Makefile
+CPU_TEST_DEPS = tests/cpu.c tests/8088.inc $(CPU) include/cpu.h include/com.h include/dos_layout.h include/guest_memory.h Makefile
 COM_TEST_DEPS = tests/com.c $(CORE) $(HEADERS) Makefile
-HEADERS = include/cpu.h include/com.h include/host.h include/guest_memory.h include/dos_blocks.h
+HEADERS = include/cpu.h include/com.h include/dos_layout.h include/host.h include/guest_memory.h include/dos_blocks.h
 CLI_CORE = $(CORE) src/ram.c src/ram_config.c
 CLI_HEADERS = $(HEADERS) include/ram.h include/ram_config.h
 CLI = src/main.c $(CLI_CORE)
@@ -90,7 +91,7 @@ build/test-ownership: tests/ownership.c build/test-main.o $(CLI_CORE) $(CLI_HEAD
 PROBES = build/test-psp.com build/test-write.com build/test-copy.com \
 	build/test-relocate.com build/test-xchg.com build/test-lods.com build/test-adc.com \
 	build/test-not.com build/test-unpack.com build/test-segments.com build/test-cs-store.com \
-	build/test-version.com
+	build/test-version.com build/test-environment.com
 build/test-psp.com: tests/fixtures/psp.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-write.com: tests/fixtures/test-write.asm | build
@@ -114,6 +115,8 @@ build/test-segments.com: tests/fixtures/test-segments.asm | build
 build/test-cs-store.com: tests/fixtures/test-cs-store.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-version.com: tests/fixtures/test-version.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-environment.com: tests/fixtures/test-environment.asm | build
 	$(NASM) -f bin -o $@ $<
 
 test: all build/test-memory build/test-blocks build/test-com build/test-cpu \

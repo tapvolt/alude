@@ -67,12 +67,12 @@ int main(int argc, char **argv)
     memset(allocation.bytes, 0, allocation.size);
     GuestMemory memory = {
         .bytes = allocation.bytes, .capacity = allocation.size,
-        .base = PSP_SEGMENT * 16ul, .length = allocation.size
+        .base = ENV_SEGMENT * 16ul, .length = allocation.size
     };
-    long size = read_image(argv[1], &memory);
+    long size = allocation.size >= ENV_BYTES ? read_image(argv[1], &memory) : -1;
     ComResult result = {0};
     if (size >= 0)
-        result = com_run(&memory, allocation.size, (size_t)size, tail, length);
+        result = com_run(&memory, allocation.size - ENV_BYTES, (size_t)size, tail, length);
     host_ram.release(allocation);
     if (size < 0) {
         fputs("ALUDE: cannot read program\n", stderr);

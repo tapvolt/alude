@@ -10,10 +10,12 @@ org 0x100
     mov [bx+6], ss
     mov dx, [2]             ; exclusive end of the program block from the PSP
     mov [bx+8], dx
+    mov dx, [0x2c]          ; environment segment, not a dereference
+    mov [bx+10], dx
 
     mov dx, bx
     mov bx, 1
-    mov cx, 10
+    mov cx, 12
     mov ah, 0x40
     int 0x21
     jc failed

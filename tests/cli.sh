@@ -111,7 +111,9 @@ printf 'ALUDE: DOS write exceeds COM segment (IP=010B, value=40)\n' | cmp - "$tm
 launch_end='\0000\0240' # 00 A0: no settings, enough memory for 640 KiB
 psp_segment='\0000\0002' # 00 02: CS, DS, ES and SS all start at 0200h
 segments="$psp_segment$psp_segment$psp_segment$psp_segment"
-check_output "$segments$launch_end" build/test-segments.com
+environment='\0377\0001' # FF 01: environment pointer at PSP:002C
+check_output "$segments$launch_end$environment" build/test-segments.com
+check_output 'C:\\APP.COM\r\n' build/test-environment.com
 check_output "\000\r1$launch_end" build/test-psp.com
 check_output "\0013 alpha beta\r1$launch_end" build/test-psp.com alpha beta
 check_output "\0001 \r1$launch_end" build/test-psp.com ''
@@ -127,9 +129,13 @@ rmdir "$config"
 : > "$config"
 check_output "\000\r1$launch_end" build/test-psp.com
 printf 'MaxRAM=72' > "$config" # Omitted MinRAM defaults to 72.
-check_output "$segments\0000\0022" build/test-segments.com
+check_output "$segments\0000\0022$environment" build/test-segments.com
+check_output 'C:\\APP.COM\r\n' build/test-environment.com
 check_output '\000\r1\0000\0022' build/test-psp.com
+printf 'MinRAM=73\nMaxRAM=73\n' > "$config"
+check_output "$segments\0100\0022$environment" build/test-segments.com # 40 12: 73 KiB
 printf 'MinRAM=256\nMaxRAM=256\nPreferFastRAM=No\nSystemReserve=0\n' > "$config"
+check_output "$segments\0000\0100$environment" build/test-segments.com
 check_output '\000\r1\0000\0100' build/test-psp.com # 00 40: 256 KiB
 check_output '--ram=72 DF0:missing\r\n' "$args" --ram=72 DF0:missing
 

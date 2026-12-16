@@ -8,4 +8,6 @@ Reject ranges that cross the offset limit, the 20-bit address limit or the mappi
 
 Use one live PSP and at most eight records per run. This internal bound fits a fragmented test arena while keeping the whole table small (128 bytes with the pinned 68000 compiler). Validate edits on a temporary copy before publishing them. This costs one more table during an edit but avoids heap allocation and rollback. A required split can fail even with enough free paragraphs; revisit the bound before offering allocation to guests.
 
+[Decision 0011](0011-dos-environment.md) now backs one paragraph before the PSP for the DOS environment. The map and arena start at that auxiliary block, not at the program. Translation and ownership remain separate.
+
 See the [contract, examples and migration tests](../architecture/guest-memory.md). Phase 2H adds no guest RAM or guest operations.

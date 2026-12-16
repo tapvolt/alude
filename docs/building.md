@@ -42,10 +42,11 @@ make
 To try the startup probes separately, run the following on the host. None are deployed to the Amiga.
 
 ```sh
-make build/test-segments.com build/test-cs-store.com build/test-version.com
-./build/alude build/test-segments.com | od -An -tx1  # initial segment words and PSP:0002
+make build/test-segments.com build/test-cs-store.com build/test-version.com build/test-environment.com
+./build/alude build/test-segments.com | od -An -tx1  # CS, DS, ES, SS, PSP:0002 and PSP:002C
 ./build/alude build/test-cs-store.com               # CS OK
 ./build/alude build/test-version.com                # DOS 3.30
+./build/alude build/test-environment.com            # C:\APP.COM
 ```
 
 ## Arguments and output
@@ -62,7 +63,7 @@ The limit is **126 bytes including separators**: a single 125-byte argument fits
 
 ## Configuration and exit codes
 
-ALUDE checks [optional RAM settings](architecture/conventional-ram.md#discovery) after validating arguments and before opening the program. It never creates the file or looks next to the program. Missing files, empty files and omitted keys use the [defaults](../README.md#optional-ram-settings). To require exactly 256 KiB of conventional memory, set both `MinRAM` and `MaxRAM` to `256`. This needs 248 KiB of contiguous backing because the first 8 KiB are unmapped. The COM window remains 64 KiB.
+ALUDE checks [optional RAM settings](architecture/conventional-ram.md#discovery) after validating arguments and before opening the program. It never creates the file or looks next to the program. Missing files, empty files and omitted keys use the [defaults](../README.md#optional-ram-settings). To require exactly 256 KiB of conventional memory, set both `MinRAM` and `MaxRAM` to `256`. This needs 253,968 contiguous bytes: 248 KiB for the program and 16 bytes for its [DOS environment](architecture/runtime.md#dos-environment). The COM window remains 64 KiB. Every image gets the same guest alias `C:\APP.COM`, not its host path. This does not map a drive.
 
 Successful sizing is silent. Unreadable or invalid settings, insufficient memory, loading errors and runtime failures report a diagnostic and return 10. Normal termination via INT 20h returns 0; INT 21h/AH=4Ch returns the guest’s AL value.
 

@@ -407,6 +407,21 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
             stop = write_rm(cpu, memory, &modrm, 16, source);
             if (stop != CPU_OK)
                 goto fault;
+        } else if (op == 0x8e) { /* MOV ES/DS, r/m16 */
+            CpuModRm modrm;
+            unsigned source;
+            if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
+                goto fetch_fault;
+            if (modrm.reg != 0 && modrm.reg != 3)
+                goto unsupported;
+            /* Read through the old registers. The new value isn't an access. */
+            stop = read_rm(cpu, memory, &modrm, 16, &source);
+            if (stop != CPU_OK)
+                goto fault;
+            if (modrm.reg == 0)
+                cpu->es = (uint16_t)source;
+            else
+                cpu->ds = (uint16_t)source;
         } else if (op == 0x8d) { /* LEA r16, m: compute the offset, never read it. */
             CpuModRm modrm;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)

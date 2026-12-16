@@ -5,7 +5,7 @@
 /* Link the real CLI entry point and COM runtime with a recording host. */
 int alude_main(int argc, char **argv);
 
-static uint8_t storage[1 + 647168 + 1];
+static uint8_t storage[1 + 647184 + 1];
 static uint8_t *const backing = storage + 1;
 static size_t available, acquired;
 static bool short_block;
@@ -40,7 +40,7 @@ static HostAllocation try_alloc(RamClass memory, size_t size)
     if (size > available)
         return (HostAllocation){0};
     /* Deliberately short adapter result only for the failed-borrow check. */
-    acquired = short_block ? 65534 : size;
+    acquired = short_block ? 65550 : size;
     memset(storage, 0xa5, sizeof storage);
     return (HostAllocation){backing, acquired};
 }
@@ -59,7 +59,7 @@ long host_read(const char *path, uint8_t *buffer, size_t capacity)
 {
     expect('R');
     assert(!strcmp(path, "test.com"));
-    assert(buffer == backing + 0x100 && capacity == 65279);
+    assert(buffer == backing + 0x110 && capacity == 65279);
     for (size_t i = 0; i < acquired; ++i)
         assert(backing[i] == 0);
     if (!image)
@@ -109,14 +109,14 @@ int main(void)
     document_size = sizeof oversized;
     check(args, 10, "C");
 
-    /* The full request (280 KiB backing) fails. Even one byte below the
-     * 248 KiB minimum must not lead to a smaller attempt or a program read. */
+    /* The 286,736-byte request fails. One byte below the minimum including
+     * the environment must not lead to a smaller attempt or a program read. */
     static const char bounds[] = "MinRAM=256\nMaxRAM=288\n";
     document = bounds;
     document_size = sizeof bounds - 1;
-    available = 253951;
+    available = 253967;
     check(args, 10, "CAA");
-    available = 253952;
+    available = 253968;
     short_block = true; /* Even the image probe byte is unmapped. */
     check(args, 10, "CAAF");
     short_block = false;
@@ -139,11 +139,11 @@ int main(void)
     static const char minimum[] = "MaxRAM=72";
     document = minimum;
     document_size = sizeof minimum - 1;
-    available = 65536;
+    available = 65552;
     check(args, 0x12, "CARF");
     document = NULL;
     document_size = 0;
-    available = 647168;
+    available = 647184;
     check(args, 0xa0, "CARF");
     return 0;
 }

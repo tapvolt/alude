@@ -3,7 +3,7 @@
 #include <string.h>
 
 /* Unaligned guards are mapped but not part of the arena. */
-static uint8_t bytes[1 + 65536 + 1];
+static uint8_t bytes[1 + 16 + 65536 + 1];
 static GuestMemory memory = {bytes, sizeof bytes, 0xffff, sizeof bytes};
 
 static void launch_end(void)
@@ -97,6 +97,29 @@ static void reject_resize(DosBlocks *blocks, uint16_t psp, uint16_t start, uint3
     snapshot(blocks);
     assert(dos_resize(blocks, psp, start, count) == result);
     unchanged(blocks);
+}
+
+static void auxiliary_before_program(void)
+{
+    /* Synthetic minimum layout: one owned paragraph, then a full COM window. */
+    GuestMemory map = {bytes + 1, sizeof bytes - 2, 0x1ff0, 65552};
+    DosBlocks blocks = {&map, 0x01ff, 0x1200, 2, {
+        {0x01ff, 1, DOS_AUXILIARY, 0x0200}, {0x0200, 0x1000, DOS_PROGRAM, 0x0200}
+    }};
+    uint16_t end = 0;
+    assert(dos_program_end(&blocks, 0x0200, &end) && end == 0x1200);
+    reject_allocate(&blocks, 0x0200, 1, DOS_BLOCK_NO_MEMORY);
+    reject_resize(&blocks, 0x0200, 0x0200, 0x1001, DOS_BLOCK_NO_MEMORY);
+
+    end = 0xdead;
+    blocks.records[0].owner = 0x01ff; /* The auxiliary start is not the PSP. */
+    assert(!dos_program_end(&blocks, 0x0200, &end) && end == 0xdead);
+    blocks.records[0].owner = 0x0200;
+    --map.length; /* Missing the high byte of the return word. */
+    assert(!dos_program_end(&blocks, 0x0200, &end) && end == 0xdead);
+    ++map.base; /* Full program mapped, missing only the first auxiliary byte. */
+    assert(guest_mapped(&map, 0x0200, 0xffff));
+    assert(!dos_program_end(&blocks, 0x0200, &end) && end == 0xdead);
 }
 
 static void program_resize(void)
@@ -296,6 +319,7 @@ int main(void)
     memset(bytes, 0xa5, sizeof bytes);
     launch_end();
     first_fit();
+    auxiliary_before_program();
     program_resize();
     auxiliary_resize();
     free_and_merge();

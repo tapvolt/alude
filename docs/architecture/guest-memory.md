@@ -25,14 +25,15 @@ access: if n == 0: succeed with an empty span, no pointer or address lookup
 
 An empty span on a valid map touches no bytes, so it needs no valid starting address. No A20 emulation or masking to 20 bits: a high address must not alias low RAM. A word or buffer never wraps its offset, even with contiguous RAM beyond it. Thus `0200:FFFF` and `11FF:000F` name the same byte but only the latter can start a word when byte `12000h` is also mapped. A failed check changes neither memory nor a read result.
 
-For the [minimum 72 KiB layout](conventional-ram.md#from-a-successful-allocation-to-a-dos-program) with `base=02000h`, `length=capacity=10000h` (addresses below in hex):
+For the [minimum 72 KiB layout](conventional-ram.md#from-a-successful-allocation-to-a-dos-program) with `base=01FF0h`, `length=capacity=10010h` (addresses below in hex):
 
 | Logical | Linear | Result |
 |---|---|---|
-| `01FF:000F` | `01FFF` | last byte below the mapping, unmapped |
-| `0200:0000` | `02000` | index `0000`, PSP stub |
-| `0200:0100` and `0210:0000` | `02100` | index `0100`; a write through either is immediately visible through both, including fetch |
-| `0200:FFFF` | `11FFF` | index `FFFF` for one byte; a word fails the offset check |
+| `01FE:000F` | `01FEF` | last byte below the mapping, unmapped |
+| `01FF:0000` | `01FF0` | index `0000`, first environment byte |
+| `0200:0000` and `01FF:0010` | `02000` | index `0010`, PSP stub |
+| `0200:0100` and `0210:0000` | `02100` | index `0110`; a write through either is immediately visible through both, including fetch |
+| `0200:FFFF` | `11FFF` | index `1000F` for one byte; a word fails the offset check |
 | `1200:0000` | `12000` | first byte above the mapping, not index zero |
 | `FFFF:FFFF` | `10FFEF` | outside 20 bits; never redirected to `0FFEF` |
 
@@ -46,7 +47,7 @@ The loader/PSP builder borrows exact mutable spans for initialisation; DOS outpu
 
 ### Interpreter (`src/cpu/interpreter.c`)
 
-A malformed map gives `CPU_MEMORY` before execution. Otherwise check budget before fetch. Charge one unit only after fetching the first byte, even if the instruction later fails. Report faults at the original IP; preserve registers, flags and bytes except for completed repeat iterations. Fetch current bytes anywhere mapped, including modified code, PSP, stack and zeros beyond EOF. No execution bitmap or second mode.
+A malformed map gives `CPU_MEMORY` before execution. Otherwise check budget before fetch. Charge one unit only after fetching the first byte, even if the instruction later fails. Report faults at the original IP; preserve registers, flags and bytes except for completed repeat iterations. Fetch current bytes anywhere mapped within CS, including modified code, PSP, stack and zeros beyond EOF. No execution bitmap or second mode.
 
 | Path | Check in order | Commit or failure |
 |---|---|---|
@@ -55,6 +56,7 @@ A malformed map gives `CPU_MEMORY` before execution. Otherwise check budget befo
 | PUSH / POP | Whole word at SS:(SP−2) for push, SS:SP for pop | `CPU_MEMORY` before write, SP or destination change. `PUSH SP` stores decremented SP; `POP SP` ends with the popped value. |
 | Near CALL / RET | CALL: CS target byte **before** SS push of return IP. RET: decode optional adjustment, peek SS:SP word **before** CS target check | Bad target: `CPU_FETCH`; bad stack: `CPU_MEMORY`. Commit transfer and stack only after both succeed; RET adds 2 plus adjustment to SP. |
 | ModR/M data | Translated byte/word at effective offset. BP, BP+SI, BP+DI default to SS; others to DS, including direct `mod=00,r/m=110` disp16. Only [2E 89 /r](runtime.md#cs-word-stores) substitutes CS for either default, for one checked word write | `CPU_MEMORY` before changing destination or flags. For read/modify/write the checked read covers the identical write on the fixed read/write map. Register forms and `LEA` never translate data. |
+| [MOV ES/DS,r/m16](runtime.md#loading-data-segments) | Decode through CS, reject unsupported destinations, then read a register or a whole word through the original DS or BP-based SS | Commit the new segment only after the read succeeds. No mapping check on the value itself; a later failed access keeps the load. |
 | `LODSB/W` | DS:SI byte/word, low byte first even with DF set | On success set AL/AX then move SI by ±width. `CPU_MEMORY` changes neither. |
 | `MOVSB`, `REP MOVSB` | Per iteration read DS:SI byte then write ES:DI byte | Only after write advance both indices by ±1 and, for REP only, decrement CX. `CPU_MEMORY` keeps earlier iterations, not progress on the failed byte. Never snapshot the range: aliases must see earlier writes. |
 
@@ -67,7 +69,7 @@ Decode `F3 A4` once even if it overwrites itself. A missing follower faults on f
 | Path | Checked range and effects |
 |---|---|
 | Load | After validating arguments and host settings, acquiring RAM and clearing the actual backing, borrow PSP:`0100h` for `COM_MAX + 1` bytes (through `FFFEh` inclusive). Only the CLI supplies the path. The extra byte probes oversize and is never image data. Reject read failure and lengths outside 1–65,278. For size ≥2 reject MZ/ZM using checked byte reads at PSP:`0100h` and `0101h`. |
-| Startup | Validate the separate tail (≤126 bytes, non-null if nonempty), preflight the full PSP:0000 window and check the [explicit arena extent](conventional-ram.md#from-a-successful-allocation-to-a-dos-program), program record and end before modifying the PSP. Clear `[0000,0100)`, set `CD 20`, the little-endian end paragraph at `0002`, count at `0080`, payload at `0081` and CR at `0081+count` (at most `00FF`). Preserve the image; clear `[0100+size,10000)` including the return word. Publish the block table and initial CPU state only on success. Any setup failure stops before execution, status 10; release any allocation. |
+| Startup | Validate the separate tail (≤126 bytes, non-null if nonempty), preflight the full PSP:0000 window and the 16-byte environment, then check the [explicit program extent](conventional-ram.md#from-a-successful-allocation-to-a-dos-program), both records and end before modifying either span. Fill the [environment](runtime.md#dos-environment), clear PSP `[0000,0100)`, set `CD 20`, the little-endian end paragraph at `0002`, environment segment at `002C`, count at `0080`, payload at `0081` and CR at `0081+count` (at most `00FF`). Preserve the image; clear `[0100+size,10000)` including the return word. Publish the block table and initial CPU state only on success. Any setup failure stops before execution, status 10; release any allocation. |
 | INT 21h/AH=09h | Scan DS:DX with checked byte reads and a widened cursor, stopping at the first `$`, mapping end or offset end, never rolling to zero. Require the delimiter **before** borrowing the preceding bytes for output. Empty text skips I/O. Missing delimiter or unmapped start: `unterminated DOS string`, no output. Success sets AL=`24h`. |
 | INT 21h/AH=40h | Check full BX **first**. Unless `0001h`, return AX=6, CF set, without any lookup. For stdout, CX=0 succeeds even with unmapped DS:DX, without I/O. Otherwise borrow exactly CX bytes at DS:DX or stop with `DOS write exceeds COM segment` before emitting anything. Write once, including NUL and `$`. Success sets AX=CX and clears CF. Preserve all other registers and flags on return. |
 
@@ -81,14 +83,17 @@ Invalid DOS ranges and host write failures stop with status 10 at the INT's IP a
 
 ```text
 Minimum CLI layout, paragraph numbers in hex, ends exclusive
-  [0000,0200)  unmapped and unallocated, not a reserved DOS block
+  [0000,01FF)  unmapped and unallocated, not a reserved DOS block
+  [01FF,0200)  environment, auxiliary allocation owned by 0200
   [0200,1200)  program, owner 0200; all 1000h paragraphs, no free space
     [0200,0210)  PSP inside the program block
     0210:0000    image begins; initial stack word at 0200:FFFE
   [1200,10000) unmapped
 ```
 
-At launch `dos_program_end` supplies the program block's exclusive end for PSP:0002 (`1200h`, bytes `00 12` here), not the end of the file or a promise of free memory there. [Expanded startup](conventional-ram.md#from-a-successful-allocation-to-a-dos-program) assigns the entire declared arena to the program, up to paragraph `A000h` exclusive. Generic partitions can end at `10000h` paragraphs, but a program ending there cannot supply a launch word and is rejected rather than truncated. Start CS=DS=ES=SS=`0200h`, IP=`0100h`, SP=`FFFEh`, FLAGS=`0202h`. The zero word lets `RET` wrap SP to zero and reach PSP:0000 `INT 20h`. More backing alone changes neither the 16-bit window nor `COM_MAX = 65536 − 256 − 2`. Guest edits to PSP:0002 cannot resize anything.
+At launch `dos_program_end` supplies the program block's exclusive end for PSP:0002 (`1200h`, bytes `00 12` here), not the end of the file or a promise of free memory there. [Expanded startup](conventional-ram.md#from-a-successful-allocation-to-a-dos-program) assigns every paragraph after the environment to the program, up to paragraph `A000h` exclusive. Generic partitions can end at `10000h` paragraphs, but a program ending there cannot supply a launch word and is rejected rather than truncated. Start CS=DS=ES=SS=`0200h`, IP=`0100h`, SP=`FFFEh`, FLAGS=`0202h`. The zero word lets `RET` wrap SP to zero and reach PSP:0000 `INT 20h`. More backing alone changes neither the 16-bit window nor `COM_MAX = 65536 − 256 − 2`. Guest edits to PSP:0002 cannot resize anything.
+
+[Decision 0011](../decisions/0011-dos-environment.md) places the auxiliary block immediately before the PSP. A segment value is not a length: borrow just 16 bytes for the environment, not the rest of that segment. Guest edits to PSP:002Ch cannot transfer ownership. Future visible headers would require moving the environment.
 
 No guest memory control blocks (MCBs) in 2H. A host table suffices for ownership and resize checks. If a compatibility case needs to walk an MCB chain, explicitly budget one **mapped** header paragraph immediately before each payload, including free blocks. For example, not a RAM recommendation:
 
@@ -121,10 +126,10 @@ Phase 2H kept one execution path and a 65,536-byte allocation at PSP `1000h`. Ph
    - With CX=4, an unmapped third source or destination byte costs the third unit but leaves just two writes, CX=2, SI and DI at the failed byte and IP at `F3`.
    - After `INT 21h` spends one of three units, two forward copies leave `AAADE_` and CX=3. Resuming with zero changes nothing. Three more units finish at the first unmapped IP after `A4` without a fetch fault.
    - With CX=0 and both data addresses unmapped, one unit buys the empty repeat. A missing `A4` still faults on fetch.
-5. **Block accounting — complete.** [Block tests](../../tests/dos_blocks.c) distinguish the program end from the arena limit, check exact fit, splits, same-size `1000h` resize, shrink/regrow, blocked growth despite enough total free space, two-sided merge, reservations, foreign owner, corrupted guest PSP, overflow and exhausted slots. They compare expected partitions on success and snapshots on failure. COM tests check the single launch record, failure atomicity and `RET` via the PSP even after an internal shrink leaves the image and stack in free space. CLI tests confirm INT 21h/AH=48h, 49h and 4Ah remain unsupported.
+5. **Block accounting — complete.** [Block tests](../../tests/dos_blocks.c) distinguish the program end from the arena limit, check exact fit, splits, same-size `1000h` resize, shrink/regrow, blocked growth despite enough total free space, two-sided merge, reservations, foreign owner, corrupted guest PSP, overflow and exhausted slots. They compare expected partitions on success and snapshots on failure. COM tests now check both launch records, failure atomicity and `RET` via the PSP even after an internal shrink leaves the image and stack in free space. CLI tests confirm INT 21h/AH=48h, 49h and 4Ah remain unsupported.
 
 CPU tests supply maps explicitly, never deriving the base from live CS. Short maps retain the actual backing capacity. `SEGMENT_SIZE + 1` fails against a 64 KiB array but is valid with sufficient backing. Even on the larger map a word immediate starting at `FFFFh` fails.
 
 For subsequent code changes run `make test` at every step, including all [CLI probes](../../tests/cli.sh): relocation, both overlap directions and [synthetic unpacking](../../tests/fixtures/test-unpack.asm) (`ABABAB` plus CRLF, status 0) must stay connected. Run `make test-amiga` for shared code (68000 vamos, replacement OS calls). For startup, OS or build changes run both Kickstart 1.3 FS-UAE profiles where available (ten finite fixtures without settings, then the configured PSP probe; not CPU tests or hardware). Preserve `-m68000 -msoft-float -mcrt=nix13` at compile and link, the plain 68000 Hunk without FPU/MMU, and matching Fast-first/any `AllocMem` and `FreeMem` sizes.
 
-**Still open:** What record capacity is justified when allocations become observable? Should a future successful resize refresh PSP:0002 or leave the launch value? What software, if any, requires visible MCBs? [Phase 2I](conventional-ram.md) supplies RAM sizing, configuration, reserves and fallback. No segment-changing instructions, new DOS/BIOS calls, environment, streams, files or devices here.
+**Still open:** What record capacity is justified when allocations become observable? Should a future successful resize refresh PSP:0002 or leave the launch value? What software, if any, requires visible MCBs? [Phase 2I](conventional-ram.md) supplies RAM sizing, configuration, reserves and fallback. [Phase 2J](../decisions/0012-data-segment-loads.md) allows DS and ES loads. CS and SS changes, guest allocation calls, streams, files and devices remain out of scope.

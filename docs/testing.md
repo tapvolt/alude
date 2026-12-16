@@ -51,19 +51,19 @@ Replace `test-ram-config` with a name from the table. The `-68k` suffix selects 
 
 | Test | What it checks |
 | --- | --- |
-| [test-alloc](../tests/host_alloc.c) | Platform requests and releases of exactly 70,001 bytes. On POSIX a failed 98,304-byte `malloc` leads to a 65,536-byte attempt without Fast or reserve queries. On Amiga the policy tries smaller Fast before larger Any and releases a block before retrying if the reserve falls short. |
+| [test-alloc](../tests/host_alloc.c) | Platform requests and releases of exactly 70,001 bytes. On POSIX a failed 98,320-byte `malloc` leads to a 65,552-byte attempt without Fast or reserve queries. On Amiga the policy tries smaller Fast before larger Any and releases a block before retrying if the reserve falls short. |
 | [test-ram](../tests/ram.c) | [RAM sizing](architecture/conventional-ram.md#allocation-under-pressure) under simulated fragmentation and changing free memory without allocating the requested blocks. |
 | [test-ram-config](../tests/ram_config.c) | Settings grammar, defaults, error locations and limits using in-memory input. |
 | [test-memory](../tests/guest_memory.c) | Checked guest addresses and ranges. |
-| [test-blocks](../tests/dos_blocks.c) | Internal allocation, resize and free operations on synthetic partitions. These are not available as guest DOS calls. |
-| [test-com](../tests/com.c) | Startup with [72, 256 and 640 KiB layouts](architecture/conventional-ram.md#from-a-successful-allocation-to-a-dos-program). The version tests check all 256 incoming AL values, preserved registers and FLAGS, and budget exhaustion immediately after the 16th query. A recording writer checks exact output, skipped writes and failures without opening an output device. |
-| [test-cpu](../tests/cpu.c) | [Segment and offset translation](architecture/guest-memory.md#access-and-commit-order) with distinct code, data, destination and stack segments, all 256 ModR/M encodings and 27 selected AMD D8088 hardware cases. COM programs still start with all four segments equal and cannot change them. |
+| [test-blocks](../tests/dos_blocks.c) | Internal allocation, resize and free operations on synthetic partitions. One test places an owned auxiliary paragraph before a full COM window and rejects a wrong owner or either missing endpoint. It does not build a DOS environment or expose guest memory calls. |
+| [test-com](../tests/com.c) | Startup at [72, 73, 256 and 640 KiB](architecture/conventional-ram.md#from-a-successful-allocation-to-a-dos-program), including the maximum image and tail together at 72 KiB, then a fresh one-byte run on the same backing. Checked guest reads follow PSP:002Ch and verify all 16 environment bytes. Missing environment or program bytes leave memory, CPU and blocks unchanged. A guest store at `1200:0000` faults at 72 KiB; at 73 KiB the same program writes `OK` there and prints it via AH=40h. The version tests check all 256 incoming AL values, preserved registers and FLAGS, and budget exhaustion immediately after the 16th query. A recording writer checks exact output, skipped writes and failures without opening an output device. |
+| [test-cpu](../tests/cpu.c) | [Segment and offset translation](architecture/guest-memory.md#access-and-commit-order) with distinct code, data, destination and stack segments, all 256 ModR/M encodings and 27 selected AMD D8088 hardware cases. [DS and ES loads](architecture/runtime.md#loading-data-segments) cover register and memory sources, fault ordering, budget, IP wrap and a code alias. |
 
 The [CLI tests](../tests/cli.sh) isolate `HOME` and the vamos `S:` volume to avoid using personal settings. Both suites check settings discovery, errors and guest-visible memory sizes. The host-only recording adapter checks that the real CLI clears and releases exactly the successful allocation, including after fallback, and handles failures before and after acquisition.
 
 ## DOS probes
 
-Both CLI suites run test-only programs in addition to the eleven deployed examples. `make deploy` never copies these probes. The [PSP](../tests/fixtures/psp.asm), [segment](../tests/fixtures/test-segments.asm) and [counted write](../tests/fixtures/test-write.asm) probes produce binary data; use the CLI suite to check them. The segment probe writes five little-endian words: CS, DS, ES, SS and the end paragraph from PSP:0002. Only the last word changes between the minimum and maximum RAM settings. After `make test`, run a text probe directly, for example:
+Both CLI suites run test-only programs in addition to the eleven deployed examples. `make deploy` never copies these probes. The [PSP](../tests/fixtures/psp.asm), [segment](../tests/fixtures/test-segments.asm) and [counted write](../tests/fixtures/test-write.asm) probes produce binary data; use the CLI suite to check them. The segment probe writes six little-endian words: CS, DS, ES, SS, the end paragraph from PSP:0002 and the environment segment from PSP:002Ch. Only the fifth word changes at 72, 73, 256 and 640 KiB (`1200h`, `1240h`, `4000h` and `A000h`). The final bytes are always `FF 01`. The probe reads the pointer, not the environment contents. After `make test`, run a text probe directly, for example:
 
 ```sh
 ./build/alude build/test-unpack.com
@@ -81,6 +81,7 @@ Both CLI suites run test-only programs in addition to the eleven deployed exampl
 | [test-unpack.com](../tests/fixtures/test-unpack.asm) | `ABABAB` | Relocates code and input, rewrites the entry point, fixes a near `CALL` and expands `AB` from the growing buffer. This is an invented stream, not a real packer or FreeDOS `FIND`. |
 | [test-cs-store.com](../tests/fixtures/test-cs-store.asm) | `CS OK` | A CS word store patches an odd immediate before execution. A second store uses BP to write `CS` into the output. |
 | [test-version.com](../tests/fixtures/test-version.asm) | `DOS 3.30` | Checks the version bytes, saved CS in DX, zero OEM and serial fields, and carry across a second query. |
+| [test-environment.com](../tests/fixtures/test-environment.asm) | `C:\APP.COM` | At 72 and 640 KiB, loads DS from the PSP environment pointer, checks the layout, prints the path directly and restores DS for CRLF. |
 
 See [instruction coverage](architecture/instruction-coverage.md) for the exact supported forms and [runtime notes](architecture/runtime.md) for flags and memory effects.
 

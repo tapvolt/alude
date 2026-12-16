@@ -4,10 +4,14 @@
 
 #define CONVENTIONAL_LIMIT 0xa0000ul /* exclusive linear address */
 
+/* Empty variable list, one following string, guest-only DOS path. The explicit
+ * NUL must fit even if the array has no room for the implicit terminator. */
+static const uint8_t environment[ENV_BYTES] = "\0\0\x01\0" "C:\\APP.COM\0";
+
 const char *com_start(Cpu *cpu, DosBlocks *blocks, GuestMemory *memory,
-                      size_t arena_bytes, size_t size, const uint8_t *tail, size_t length)
+                      size_t program_bytes, size_t size, const uint8_t *tail, size_t length)
 {
-    uint8_t *mem;
+    uint8_t *mem, *env;
     if (!cpu)
         return "invalid CPU state";
     if (!size || size > COM_MAX)
@@ -22,28 +26,35 @@ const char *com_start(Cpu *cpu, DosBlocks *blocks, GuestMemory *memory,
     }
     if (length > COM_TAIL_MAX || (length && !tail))
         return "invalid command tail";
-    if (!guest_borrow_mut(memory, PSP_SEGMENT, 0, SEGMENT_SIZE, &mem))
+    if (!guest_borrow_mut(memory, PSP_SEGMENT, 0, SEGMENT_SIZE, &mem) ||
+        !guest_borrow_mut(memory, ENV_SEGMENT, 0, sizeof environment, &env))
         return "invalid guest memory access";
 
-    if (arena_bytes < SEGMENT_SIZE || arena_bytes % 16ul ||
-        arena_bytes > CONVENTIONAL_LIMIT - PSP_SEGMENT * 16ul)
+    if (program_bytes < SEGMENT_SIZE || program_bytes % 16ul ||
+        program_bytes > CONVENTIONAL_LIMIT - PSP_SEGMENT * 16ul)
         return "invalid DOS program block";
-    const uint32_t paragraphs = arena_bytes / 16ul;
+    const uint32_t paragraphs = program_bytes / 16ul;
     const DosBlocks initial = {
-        .memory = memory, .first = PSP_SEGMENT, .limit = PSP_SEGMENT + paragraphs,
-        .used = 1, .records = {{PSP_SEGMENT, paragraphs, DOS_PROGRAM, PSP_SEGMENT}}
+        .memory = memory, .first = ENV_SEGMENT, .limit = PSP_SEGMENT + paragraphs,
+        .used = 2, .records = {
+            {ENV_SEGMENT, ENV_BYTES / 16ul, DOS_AUXILIARY, PSP_SEGMENT},
+            {PSP_SEGMENT, paragraphs, DOS_PROGRAM, PSP_SEGMENT}
+        }
     };
     uint16_t end_paragraph;
     if (!blocks || !dos_program_end(&initial, PSP_SEGMENT, &end_paragraph))
         return "invalid DOS program block";
 
-    /* Both the window and the launch partition are valid before the first write. */
+    /* Both borrows and the entire partition are valid before the first write. */
     size_t end = COM_ENTRY + size;
+    memcpy(env, environment, sizeof environment);
     memset(mem, 0, COM_ENTRY);
     mem[0] = 0xcd;
     mem[1] = 0x20;
     mem[2] = (uint8_t)end_paragraph;
     mem[3] = (uint8_t)(end_paragraph >> 8);
+    mem[0x2c] = (uint8_t)ENV_SEGMENT;
+    mem[0x2d] = (uint8_t)(ENV_SEGMENT >> 8);
     mem[0x80] = (uint8_t)length;
     if (length)
         memcpy(mem + 0x81, tail, length);
@@ -66,14 +77,14 @@ void dos_version(Cpu *cpu)
     cpu->reg[CX] = 0;
 }
 
-ComResult com_run(GuestMemory *memory, size_t arena_bytes, size_t size,
+ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
                   const uint8_t *tail, size_t length)
 {
     Cpu cpu;
     DosBlocks blocks;
     ComResult result = {0};
     size_t budget = COM_EXECUTION_BUDGET;
-    result.error = com_start(&cpu, &blocks, memory, arena_bytes, size, tail, length);
+    result.error = com_start(&cpu, &blocks, memory, program_bytes, size, tail, length);
     if (result.error)
         return result;
     for (;;) {

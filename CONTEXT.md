@@ -16,6 +16,8 @@
 
 **Auxiliary allocation**: A block owned by a program in addition to its program block. Its first paragraph identifies the block, not its owner.
 
-**COM segment**: The 64 KiB address window starting at a COM program’s PSP, shared by its code, data and initial stack. It is not a measure of how much memory DOS assigned to the program.
+**COM segment**: The 64 KiB address window starting at a COM program’s PSP, initially shared by its code, data and stack. It is not a measure of how much memory DOS assigned to the program.
+
+**DOS environment**: The guest variable list and accompanying program path supplied at launch. The guest path names the program to DOS code, not a host file or an accessible drive.
 
 **Command tail**: The single line of argument bytes passed to a DOS program in its PSP, excluding the program name. It is not a list of separate arguments.

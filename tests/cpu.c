@@ -292,6 +292,12 @@ static void code_window(void)
     assert(step(&cpu, wide_map) == CPU_MEMORY);
     check_cpu(&cpu, &expected);
     assert(wide[0xffff] == 1 && wide[0x10000] == 3 && !wide[0]);
+
+    /* MOV DS,[FFFF]: a mapped linear continuation cannot complete the word. */
+    cpu.ds = expected.ds = cpu.cs;
+    memcpy(wide + COM_ENTRY, "\x8e\x1e\xff\xff", 4);
+    assert(step(&cpu, wide_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
 }
 
 /* Backing starts at CS:0100, so offset 0301 is at index 0201 in CS,
@@ -388,6 +394,102 @@ static void segment_reads(void)
     expected.reg[DX] = expected.cs;
     expected.ip = 1;
     check_cpu(&cpu, &expected);
+}
+
+static void segment_loads(void)
+{
+    GuestMemory map = limited(split_map(), 2); /* Only the instruction is mapped. */
+    Cpu initial = split_cpu;
+    for (unsigned i = 0; i < 8; ++i)
+        initial.reg[i] = 0xfff8 + i; /* Distinct, unmapped values, including SP. */
+    segment[0] = 0x8e;
+    for (unsigned dst = 0; dst < 8; ++dst) {
+        for (unsigned src = 0; src < 8; ++src) {
+            Cpu cpu = initial, expected = initial;
+            segment[1] = 0xc0 | (dst << 3) | src;
+            size_t budget = 1;
+            uint8_t value = 0;
+            CpuStop stop = cpu_run(&cpu, &map, &budget, &value);
+            assert(!budget);
+            if (dst == 0 || dst == 3) {
+                assert(stop == CPU_BUDGET);
+                if (dst == 0)
+                    expected.es = initial.reg[src];
+                else
+                    expected.ds = initial.reg[src];
+                expected.ip += 2;
+            } else {
+                assert(stop == CPU_UNSUPPORTED && value == 0x8e);
+            }
+            check_cpu(&cpu, &expected);
+        }
+    }
+
+    /* MOV DS,DX across IP wrap. No charge or change before the first fetch. */
+    Cpu cpu = split_cpu;
+    cpu.ip = 0xffff;
+    Cpu expected = cpu;
+    segment[0xffff] = 0x8e;
+    segment[0] = 0xda;
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET);
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ds = expected.reg[DX];
+    expected.ip = 1;
+    check_cpu(&cpu, &expected);
+}
+
+static void loaded_windows(void)
+{
+    /* MOV DS,[0301] via old DS; MOV ES,[BP] via SS; PUSH AX; MOVSB.
+     * ES:0000 is unmapped, but ES:0119 aliases the next opcode at CS:0109. */
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu;
+    cpu.reg[DI] = 0x119;
+    Cpu expected = cpu;
+    memcpy(segment, "\x8e\x1e\x01\x03\x8e\x46\x00\x50\xa4\xf4\x21", 11);
+    memcpy(segment + 0x1201, "\x00\x12", 2);
+    memcpy(segment + 0x3201, "\xff\x0f", 2);
+    memcpy(segment + 0x2201, "\xcd\x21", 2);
+    size_t budget = 5;
+    uint8_t vector;
+    assert(cpu_run(&cpu, &map, &budget, &vector) == CPU_INT && !budget && vector == 0x21);
+    expected.ds = 0x1200;
+    expected.es = 0x0fff;
+    expected.reg[SP] -= 2;
+    expected.reg[SI]++;
+    expected.reg[DI]++;
+    expected.ip += 11;
+    check_cpu(&cpu, &expected);
+    check_windows("[\x00\x12]", "[\xcd\x21]", "[\x34\x12]");
+    assert(segment[9] == 0xcd);
+}
+
+static void loaded_access_faults(void)
+{
+    /* MOV DS,DX or MOV ES,DX succeeds. Only MOVSB faults: masking
+     * FFFF:0301 to 20 bits would incorrectly access mapped 0000:02F1. */
+    for (unsigned load_es = 0; load_es < 2; ++load_es) {
+        Cpu cpu = {.ip = COM_ENTRY, .flags = 0x0ad7};
+        cpu.reg[DX] = 0xffff;
+        cpu.reg[SI] = cpu.reg[DI] = 0x301;
+        Cpu expected = cpu;
+        segment[0x2f1] = '!';
+        segment[0x301] = '?';
+        memcpy(segment + COM_ENTRY, load_es ? "\x8e\xc2\xa4" : "\x8e\xda\xa4", 3);
+        size_t budget = 3;
+        uint8_t value;
+        assert(cpu_run(&cpu, &full, &budget, &value) == CPU_MEMORY && budget == 1);
+        if (load_es)
+            expected.es = 0xffff;
+        else
+            expected.ds = 0xffff;
+        expected.ip += 2;
+        check_cpu(&cpu, &expected);
+        assert(segment[0x2f1] == '!' && segment[0x301] == '?');
+    }
 }
 
 static void cs_word_stores(void)
@@ -500,7 +602,12 @@ static void split_faults(void)
         {{0x8c, 0xe8}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x8c, 0xf0}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x8c, 0x3e, 0xff, 0xff}, 4, 0x303, 4, CPU_UNSUPPORTED},
-        {{0x8e}, 1, 0x303, 1, CPU_UNSUPPORTED}, /* no segment loads */
+        {{0x8e, 0x1e, 1, 3}, 4, 0x303, 0x1202, CPU_MEMORY}, /* DS:0301 low byte only */
+        {{0x8e, 0x46, 0}, 3, 0x303, 0x3202, CPU_MEMORY}, /* ES from truncated SS:[BP] */
+        {{0x8e, 0x0e, 0xff, 0xff}, 4, 0x303, 4, CPU_UNSUPPORTED}, /* CS, not a data fault */
+        {{0x8e, 0x56, 0}, 3, 0x303, 3, CPU_UNSUPPORTED}, /* SS */
+        {{0x8e, 0x3e, 0xff, 0xff}, 4, 0x303, 4, CPU_UNSUPPORTED}, /* reserved */
+        {{0x2e, 0x8e}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x2e, 0x89, 0x16, 1, 3}, 5, 0x303, 0x202, CPU_MEMORY}, /* CS:0301 low byte only */
         {{0x2e, 0x89, 0x46, 0}, 4, 0x303, 0x202, CPU_MEMORY}, /* CS:[BP] low byte only */
         {{0x2e, 0x89, 0x06, 0xff, 0}, 5, 0x303, 0x3203, CPU_MEMORY}, /* CS:00ff unmapped, DS:00ff valid */
@@ -1534,6 +1641,9 @@ int main(void)
     code_window();
     split_operands();
     segment_reads();
+    segment_loads();
+    loaded_windows();
+    loaded_access_faults();
     cs_word_stores();
     split_strings();
     split_stack();

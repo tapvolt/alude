@@ -54,7 +54,7 @@
 
 ## Phase 2G — unpacking
 
-- [x] Bare [directional loads](docs/architecture/runtime.md#directional-loads): `LODSB` (`AC`) into AL and `LODSW` (`AD`) into AX. CPU tests cover odd words, both directions, register and flag preservation, SI and IP wrap, budgets and failed reads. Repeated loads and segment overrides remain unsupported.
+- [x] Bare [directional loads](docs/architecture/runtime.md#directional-loads): `LODSB` (`AC`) into AL and `LODSW` (`AD`) into AX. CPU tests cover odd words, both directions, register and flag preservation, SI and IP wrap, budgets and failed reads. Repeated loads remain unsupported. Phase 2J Step 13 adds the ES override for `LODSB` only.
 - [x] The [load probe](tests/fixtures/test-lods.asm) printed `LODS OK` plus CRLF and returned 0. Host CPU/CLI suites passed normally and under ASan+UBSan; 68000 CPU/CLI suites passed in vamos with replacement OS calls.
 - [x] FS-UAE A500 with Kickstart 1.3 rev 34.5 passed the ten finite deployed fixtures on both 1 MiB Chip + 8 MiB Fast and 512 KiB Chip only. Neither profile runs the load probe or CPU suite. No new physical hardware results.
 - [x] [16-bit register `ADC`](docs/architecture/runtime.md#add-with-carry): `11 /r` and `83 /2 ib` with `mod=11b` only. CPU tests cover all register pairs and immediate destinations, incoming and outgoing carry, arithmetic flags and rejection of memory forms after full decode.
@@ -144,7 +144,10 @@
 - [x] **Step 12:** [Register-only `NEG r16`](docs/architecture/runtime.md#register-negation) (`F7 /3`, `mod=11b`), including `NEG CX` (`F7 D9`) from the [static startup trace](docs/research/freedos-find.md#turbo-c-before-and-after-main). CPU tests cover all eight registers, subtraction flags, IP wrap, budgets and fault ordering. Byte, memory and prefixed forms remain unsupported.
 - [x] Host suites passed normally and under ASan+UBSan; 68000 vamos suites (replacement OS calls) and Hunk header check passed. Both CLI suites verified the [NEG probe](tests/fixtures/test-neg.asm) printed `NEG OK` plus CRLF and returned 0 via the PSP. `ndisasm` confirmed `F7 D9` at `0106h`, `0113h` and `0123h`. FIND was not run.
 - [x] FS-UAE A500, Kickstart 1.3 rev 34.5: ten finite fixtures and the configured 73 KiB PSP check passed on both 1 MiB Chip + 8 MiB Fast and 512 KiB Chip only. Neither profile runs the NEG probe or unit suites. No new physical hardware results.
-- [ ] **Step 13 (next):** Support only the ES override on `LODSB` (`26 AC` at `19B4h` in the [static startup trace](docs/research/freedos-find.md#turbo-c-before-and-after-main)), reading through ES:SI for that instruction alone.
+- [x] **Step 13:** [ES:LODSB](docs/architecture/runtime.md#directional-loads) (`26 AC` at `19B4h` in the [static startup trace](docs/research/freedos-find.md#turbo-c-before-and-after-main)) reads one byte through ES:SI. CPU tests check the next bare load uses DS, both directions, SI and IP wrap, budgets, fault ordering and all 255 unsupported followers.
+- [x] Host suites passed normally and under ASan+UBSan; 68000 vamos suites (replacement OS calls) and Hunk header check passed. At 72 and 640 KiB both CLI suites verified the [ES:LODSB probe](tests/fixtures/test-es-lodsb.asm) printed `ES LODSB OK` plus CRLF and returned 0 via the PSP. `ndisasm` confirmed `26 AC` at `010Eh` and bare `AC` at `011Ah`. FIND was not run.
+- [x] FS-UAE A500, Kickstart 1.3 rev 34.5: ten finite fixtures and the configured 73 KiB PSP check passed on both 1 MiB Chip + 8 MiB Fast and 512 KiB Chip only. Neither profile runs the ES:LODSB probe or unit suites. No new physical hardware results.
+- [ ] **Step 14 (proposed):** Bare `STOSB` (`AA`), used by the [startup parser](docs/research/freedos-find.md#turbo-c-before-and-after-main). Store AL at ES:DI and adjust DI according to DF. Leave repeated stores for a separate step.
 
 ## Planned DOS compatibility work
 

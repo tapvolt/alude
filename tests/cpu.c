@@ -993,6 +993,7 @@ static void split_faults(void)
         {{0x81, 0x5e, 0, 1, 0}, 5, 0x303, 0x3202, CPU_MEMORY}, /* /3 reads before rejection */
         {{0x81, 0x5e, 0, 1, 0}, 5, 0x303, 0x3203, CPU_UNSUPPORTED},
         {{0xcd}, 1, 0x303, 1, CPU_FETCH}, /* missing vector */
+        {{0x26, 0xac}, 2, 0x303, 0x2201, CPU_MEMORY}, /* DS:0301 mapped, ES:0301 just outside */
         {{0xf3, 0xa4}, 2, 0x303, 0x2201, CPU_MEMORY} /* first ES byte unmapped */
     };
     GuestMemory map = split_map();
@@ -1308,6 +1309,146 @@ static void load_faults(void)
             assert(memcmp(segment + 0x300, "[ab]", 4) == 0);
             assert(segment[0xffff] == '!' && segment[0] == '?' && segment[0x401] == '_');
         }
+    }
+}
+
+static void es_lodsb_scope(void)
+{
+    /* ES:0301 is 'E'. The next bare load reads DS:0302 ('d') or DS:0300 ('[D'). */
+    static const struct { uint8_t next; uint16_t flags, cx, si, final_si, ax; } cases[] = {
+        {0xac, 0x0ad7, 0,      0x302, 0x303, 0x1264},
+        {0xad, 0xf602, 0x1234, 0x300, 0x2fe, 0x445b}
+    };
+    GuestMemory map = split_map();
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        const uint8_t code[] = {0x26, 0xac, cases[i].next};
+        memcpy(segment, code, sizeof code);
+        Cpu initial = split_cpu;
+        initial.flags = cases[i].flags;
+        initial.reg[CX] = cases[i].cx;
+        initial.reg[DI] = 0x302; /* ES:DI is 'e', not 'E'. */
+        Cpu cpu = initial, expected = initial;
+        size_t budget = 1;
+        uint8_t value;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip += 2;
+        expected.reg[AX] = 0x1245;
+        expected.reg[SI] = cases[i].si;
+        check_cpu(&cpu, &expected);
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.ip++;
+        expected.reg[AX] = cases[i].ax;
+        expected.reg[SI] = cases[i].final_si;
+        check_cpu(&cpu, &expected);
+
+        /* The override must also expire without leaving cpu_run. */
+        cpu = initial;
+        budget = 2;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment, code, sizeof code));
+        check_windows("[Dd]", "[Ee]", "[Ss]");
+    }
+}
+
+static void loaded_es_lodsb(void)
+{
+    /* MOV ES,DX; ES:LODSB. Only the new ES:SI matters, not DS or the old ES. */
+    GuestMemory map = limited(split_map(), 0x2202); /* 'E' is the last mapped byte. */
+    memcpy(segment, "\x8e\xc2\x26\xac", 4);
+    for (unsigned invalid = 0; invalid < 2; ++invalid) {
+        Cpu cpu = split_cpu;
+        cpu.reg[DX] = invalid ? 0xffff : 0x1200;
+        cpu.es = 0x1400;
+        if (!invalid)
+            cpu.ds = 0xffff;
+        Cpu expected = cpu;
+        size_t budget = 2;
+        uint8_t value;
+        CpuStop stop = cpu_run(&cpu, &map, &budget, &value);
+        assert(!budget);
+        expected.es = expected.reg[DX];
+        expected.ip += 2;
+        if (invalid) {
+            assert(stop == CPU_MEMORY);
+        } else {
+            assert(stop == CPU_BUDGET);
+            expected.ip += 2;
+            expected.reg[AX] = 0x1245;
+            expected.reg[SI]++;
+        }
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment, "\x8e\xc2\x26\xac", 4));
+        check_windows("[Dd]", "[Ee]", "[Ss]");
+    }
+}
+
+static void es_lodsb_wrap(void)
+{
+    /* Give ES the full window and place CS one paragraph above it. */
+    memcpy(segment + 0x110, "\x26\xac", 2);
+    segment[0xffff] = 0xbc;
+    segment[0] = 0x23;
+    for (unsigned df = 0; df < 2; ++df) {
+        Cpu cpu = split_cpu;
+        cpu.es = 0x1000;
+        cpu.cs = 0x1001;
+        cpu.reg[SI] = df ? 0 : 0xffff;
+        if (df)
+            cpu.flags |= CPU_FLAG_DF;
+        Cpu expected = cpu;
+        assert(step(&cpu, com_map) == CPU_BUDGET);
+        expected.ip += 2;
+        expected.reg[AX] = df ? 0x1223 : 0x12bc;
+        expected.reg[SI] = df ? 0xffff : 0;
+        check_cpu(&cpu, &expected);
+        assert(segment[0xffff] == 0xbc && segment[0] == 0x23);
+        assert(!memcmp(segment + 0x110, "\x26\xac", 2));
+    }
+
+    /* Fetch the follower at CS:0000 without wrapping SI. */
+    Cpu cpu = split_cpu, expected = cpu;
+    cpu.ip = 0xffff;
+    segment[0xffff] = 0x26;
+    segment[0] = 0xac;
+    memcpy(segment + 0x2300, "[Ee]", 4);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip = 1;
+    expected.reg[AX] = 0x1245;
+    expected.reg[SI]++;
+    check_cpu(&cpu, &expected);
+    assert(segment[0xffff] == 0x26 && segment[0] == 0xac);
+    assert(!memcmp(segment + 0x2300, "[Ee]", 4));
+}
+
+static void es_lodsb_faults(void)
+{
+    GuestMemory map = limited(com_map, COM_ENTRY);
+    Cpu cpu = split_cpu;
+    size_t budget = 0;
+    uint8_t value;
+    memcpy(segment + COM_ENTRY, "\x26\xac", 2);
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &split_cpu);
+    budget = 2;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_FETCH && budget == 2);
+    check_cpu(&cpu, &split_cpu);
+    assert(!memcmp(segment + COM_ENTRY, "\x26\xac", 2));
+
+    /* No third byte or data is mapped. Reject every other follower at 26. */
+    map = limited(split_map(), 2);
+    segment[0] = 0x26;
+    for (unsigned next = 0; next < 256; ++next) {
+        if (next == 0xac)
+            continue;
+        segment[1] = next;
+        value = 0;
+        budget = 2;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_UNSUPPORTED);
+        assert(budget == 1 && value == 0x26);
+        check_cpu(&cpu, &split_cpu);
+        assert(segment[0] == 0x26 && segment[1] == next);
+        check_windows("[Dd]", "[Ee]", "[Ss]");
     }
 }
 
@@ -1909,7 +2050,8 @@ static void repeat_faults(void)
         {0xf3, 0xf3}, {0xf3, 0xa5}, {0xf3, 0xfc}, {0xf3, 0x40},
         {0xf2, 0xa4}, {0x26, 0xa4}, {0xa5, 0},
         {0xf3, 0xac}, {0xf3, 0xad}, {0xf2, 0xac}, {0xf2, 0xad},
-        {0x26, 0xac}, {0x2e, 0xad}
+        {0x26, 0xad}, {0x2e, 0xad}, {0x2e, 0xac}, {0x36, 0xac}, {0x3e, 0xac},
+        {0xf3, 0x26}, {0xf0, 0xac}, {0xf0, 0x26}
     };
     Cpu initial = copy_cpu;
     size_t i;
@@ -2132,6 +2274,10 @@ int main(void)
     directional_loads();
     load_wrap();
     load_faults();
+    es_lodsb_scope();
+    loaded_es_lodsb();
+    es_lodsb_wrap();
+    es_lodsb_faults();
     repeat_edges();
     repeat_wrap();
     backward_repeat();

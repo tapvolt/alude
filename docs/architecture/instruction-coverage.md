@@ -3,7 +3,7 @@
 ALUDE interprets a bounded real-mode subset. [Checked translation](guest-memory.md#access-and-commit-order) uses
 CS for fetch and near targets, SS for the stack and the 8086 DS/SS defaults
 for ModR/M operands unless a CS word store overrides them. String instructions
-read DS:SI; only `MOVSB` writes ES:DI.
+read DS:SI except for `ES:LODSB`, which reads ES:SI once. Only `MOVSB` writes ES:DI.
 COM startup sets all four segment registers to `0200h`. CS and SS stay fixed.
 DS and ES can change, but every offset remains 16 bits.
 
@@ -17,7 +17,7 @@ DS and ES can change, but every offset remains 16 bits.
 | [CS word stores](runtime.md#cs-word-stores) | `MOV [CS:mem],r16` (`2E 89 /r`), memory destinations only, including BP-based addresses |
 | Register exchange | `XCHG r8,r8` (`86 /r`) and `XCHG r16,r16` (`87 /r`) with `mod=11b`; `XCHG AX,r16` (`90`–`97`, including `90` NOP) |
 | [Directional byte copies](runtime.md#directional-byte-copies) | `STD` (`FD`), `CLD` (`FC`), `MOVSB` (`A4`), `REP MOVSB` (`F3 A4`) |
-| [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) |
+| [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) through DS:SI; `ES:LODSB` (`26 AC`, AL) through ES:SI |
 | Stack and calls | `PUSH r16`, `POP r16`, unprefixed [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL`, near `RET`, `RET imm16` |
 | Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 and r/m8 |
 | [Add with carry](runtime.md#add-with-carry) | `ADC r16,r16` (`11 /r`) and `ADC r16,sign-extended imm8` (`83 /2 ib`), both with `mod=11b` only |
@@ -34,9 +34,10 @@ undefined. Arithmetic preserves DF (`0400h`); `STD` sets and `CLD` clears only D
 All supported string instructions preserve flags. `MOVSB` wraps SI and DI
 independently. `LODSB` preserves AH; `LODSW` reads little-endian even with DF
 set. Both loads adjust only SI by the operand width after reading. Only
-`REP MOVSB` consumes CX (all 16 bits, independent of ZF). Other string forms
-and prefixes on strings, including `F2`, `A5`, `F3 A5`, `F3 AC`, `F3 AD` and
-segment overrides, are unsupported.
+`REP MOVSB` consumes CX (all 16 bits, independent of ZF). Other string forms and prefixes,
+including `F2`, `A5`, `F3 A5`, `F3 AC`, `F3 AD`, `26 AD` and `26 A4`, are
+unsupported. `26` requires a separate follower byte (`CPU_FETCH` if missing).
+Anything but `AC` gives `CPU_UNSUPPORTED` at `26` before any data access.
 
 `XCHG` reads both registers before writing either, including when they share a
 word (`86 DF` swaps BL and BH). SP is an ordinary register, with no stack
@@ -65,7 +66,7 @@ code and zero-filled space past EOF. A byte fetch at `FFFFh` advances IP to
 odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
 byte to `0000h`; this is an intentional safety difference from an 8086.
 
-Unsupported: segment overrides other than `2E 89 /r` to memory, prefix chains,
+Unsupported: segment overrides other than `2E 89 /r` to memory and `26 AC`, prefix chains,
 CS and SS loads, far control flow, guest allocation, 80186+ instructions,
 guest handler dispatch, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
@@ -85,6 +86,8 @@ The [relocation probe](../../tests/fixtures/test-relocate.asm) jumps to a routin
 The [exchange probe](../../tests/fixtures/test-xchg.asm) checks SI/DI, AX/BX and BL/BH, then writes `XCHG OK` plus CRLF. CPU tests exercise all 64 register pairs at each width and all eight short forms, with flags set and clear, plus IP wrap, truncated decodes and rejected memory forms.
 
 The [test-only load probe](../../tests/fixtures/test-lods.asm) checks SI, AH preservation and odd little-endian words in both directions, then writes `LODS OK` plus CRLF. CPU tests also check flags, zero and nonzero CX, budget limits, independent SI and IP wrap, rejected prefixes and unchanged state on failed reads.
+
+The [ES:LODSB probe](../../tests/fixtures/test-es-lodsb.asm) loads ES from PSP:002Ch. With CX=0, `26 AC` at `010Eh` reads `C` from ES:0004, then `AC` at `011Ah` reads zero from DS:0005 rather than `:` from the environment. The probe checks AX and SI after each load, writes `ES LODSB OK` plus CRLF and returns via the PSP.
 
 The [test-only ADC probe](../../tests/fixtures/test-adc.asm) carries through an odd `LODSW`, `ADC AX,AX` (`11 C0`), `ADC CX,CX` (`11 C9`) and `ADC CX,+1` (`83 D1 01`). It checks CF clear, AX=1 and CX=3 before writing `ADC OK` plus CRLF. CPU tests cover all 64 register pairs and eight immediate destinations with both carry inputs, flag edges, sign extension, fetch wrap, budgets and fault ordering.
 

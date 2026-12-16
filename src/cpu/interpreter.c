@@ -256,18 +256,18 @@ static CpuStop movsb(Cpu *cpu, GuestMemory *memory)
     return CPU_OK;
 }
 
-static CpuStop lods(Cpu *cpu, const GuestMemory *memory, int width)
+static CpuStop lods(Cpu *cpu, const GuestMemory *memory, uint16_t segment, int width)
 {
     uint16_t si = cpu->reg[SI];
     int delta = (cpu->flags & CPU_FLAG_DF) ? -width : width;
     if (width == 1) {
         uint8_t byte;
-        if (!guest_read8(memory, cpu->ds, si, &byte))
+        if (!guest_read8(memory, segment, si, &byte))
             return CPU_MEMORY;
         set_reg8(cpu, AX, byte);
     } else {
         uint16_t word;
-        if (!guest_read16(memory, cpu->ds, si, &word))
+        if (!guest_read16(memory, segment, si, &word))
             return CPU_MEMORY;
         cpu->reg[AX] = word;
     }
@@ -336,7 +336,16 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
             if (stop != CPU_OK)
                 goto fault;
         } else if (op == 0xac || op == 0xad) { /* LODSB / LODSW */
-            stop = lods(cpu, memory, op == 0xac ? 1 : 2);
+            stop = lods(cpu, memory, cpu->ds, op == 0xac ? 1 : 2);
+            if (stop != CPU_OK)
+                goto fault;
+        } else if (op == 0x26) { /* ES:LODSB only */
+            uint8_t next;
+            if (!fetch_byte(memory, cpu->cs, &cpu->ip, &next))
+                goto fetch_fault;
+            if (next != 0xac)
+                goto unsupported;
+            stop = lods(cpu, memory, cpu->es, 1);
             if (stop != CPU_OK)
                 goto fault;
         } else if (op == 0x2e) { /* MOV [CS:mem], r16 only */

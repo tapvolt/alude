@@ -38,7 +38,7 @@ Both preserve the full FLAGS word and resume after the INT at a cost of one unit
 
 ## DOS environment
 
-Every successful launch writes `FF 01` at PSP:002Ch. The [environment paragraph](../decisions/0011-dos-environment.md#guest-bytes) at `01FF:0000` contains `00 00` (no variables), `01 00` (one following string), the ASCII alias `C:\APP.COM`, a NUL and one zero pad byte. No host path or variable is copied, and `C:` names no mapped drive. The auxiliary block has the same owner and lifetime as the program. Both are rebuilt on each launch; editing the guest bytes cannot change ownership. With DS still pointing to the PSP, `MOV DS,[002Ch]` [loads the environment segment](#loading-data-segments). DS:0004 then names the path and DS:0010 aliases PSP:0000.
+Every successful launch writes `FF 01` at PSP:002Ch. The [environment paragraph](../decisions/0011-dos-environment.md#guest-bytes) at `01FF:0000` contains `00 00` (no variables), `01 00` (one following string), the ASCII alias `C:\APP.COM`, a NUL and one zero pad byte. No host path or variable is copied, and `C:` names no mapped drive. The auxiliary block has the same owner and lifetime as the program. Both are rebuilt on each launch; editing the guest bytes cannot change ownership. With DS still pointing to the PSP, `MOV DS,[002Ch]` [loads the environment segment](#loading-data-segments). DS:0004 then names the path and DS:0010 aliases PSP:0000. Alternatively, `MOV ES,[002Ch]` followed by [`ES:LODSB`](#directional-loads) with SI=4 reads the initial `C` without changing DS.
 
 ## Counted stdout
 
@@ -58,9 +58,13 @@ Even with CX=0, the byte after `F3` must be mapped and equal to `A4`. An unmappe
 
 ## Directional loads
 
-Bare `LODSB` (`AC`) reads DS:SI into AL, preserving AH. Bare `LODSW` (`AD`) reads a little-endian word into AX, even at an odd offset. DF affects only the next SI: add the width (one or two bytes) when clear, subtract it when set, wrapping to 16 bits. The high byte of a word is always at SI+1. Neither load changes flags, CX, DI or memory. Both execute once even with CX=0; `F3 AC` and `F3 AD` are unsupported at `F3`.
+Bare `LODSB` (`AC`) and `LODSW` (`AD`) read DS:SI. `ES:LODSB` (`26 AC`) reads the live ES:SI instead, for this instruction alone. Both byte forms replace AL and preserve AH. `LODSW` replaces AX with a little-endian word, even at an odd offset. The high byte is always at SI+1.
 
-A missing source byte, including the high byte of a word starting at `FFFFh`, gives `CPU_MEMORY` at the instruction's original IP without changing AX or SI. The opcode still costs one unit. An unmapped opcode gives `CPU_FETCH` without a charge.
+Only after a successful read, add the width to SI if DF is clear or subtract it if set, wrapping to 16 bits. Every load executes once, even with CX=0. Apart from IP, AL/AX and SI, all registers, FLAGS and memory are unchanged.
+
+Fetch `26` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. Any follower other than `AC`, including `AD`, `A4` or another prefix, gives `CPU_UNSUPPORTED` reporting `26` before any data access. Repeated loads remain unsupported at the first prefix.
+
+A missing source byte, including the high byte of a word starting at `FFFFh`, gives `CPU_MEMORY`. Never fall back to DS if ES:SI is unmapped. All faults preserve state at the original IP (the prefix for `26 AC`). Fetching the first byte pays for the entire instruction, even on a later fault. An unmapped first byte gives `CPU_FETCH` without a charge.
 
 ## Add with carry
 
@@ -120,11 +124,11 @@ Fetching `2E` pays for the whole instruction, even on failure. A missing followe
 
 ## Execution bounds
 
-[Whole-segment execution](../decisions/0007-whole-segment-execution.md) is the default. `cpu_run` rejects a malformed map with `CPU_MEMORY` before checking the budget. On a valid map it checks the budget before fetching at CS:IP. An unmapped opcode costs nothing. Every encoding byte and taken near target uses CS, stack words use SS, and ModR/M memory operands default to SS for BP-based addresses or DS otherwise (including direct disp16). Only [CS word stores](#cs-word-stores) override that default. Register operands and `LEA` require no data access. All 16-bit near targets are valid in a COM run, including the PSP, stack and untouched zero-filled memory. Fetch reads current bytes, not a cached image. Falling through EOF or decoding an operand beyond it can consume zeros rather than faulting. For example, `00 00` decodes as `ADD [BX+SI],AL`.
+[Whole-segment execution](../decisions/0007-whole-segment-execution.md) is the default. `cpu_run` rejects a malformed map with `CPU_MEMORY` before checking the budget. On a valid map it checks the budget before fetching at CS:IP. An unmapped opcode costs nothing. Every encoding byte and taken near target uses CS, stack words use SS, and ModR/M memory operands default to SS for BP-based addresses or DS otherwise (including direct disp16). Only [CS word stores](#cs-word-stores) override the ModR/M default. [ES:LODSB](#directional-loads) overrides the string source, not a ModR/M operand. Register operands and `LEA` require no data access. All 16-bit near targets are valid in a COM run, including the PSP, stack and untouched zero-filled memory. Fetch reads current bytes, not a cached image. Falling through EOF or decoding an operand beyond it can consume zeros rather than faulting. For example, `00 00` decodes as `ADD [BX+SI],AL`.
 
 IP wraps after a byte at `FFFFh` or a word at `FFFEh`. Words starting at `FFFFh`, including immediates and displacements, never wrap: they fault before either byte is accessed. A bad instruction operand fetch reports `CPU_FETCH` at the instruction start; a bad stack or data access reports `CPU_MEMORY`.
 
-Fetching the first byte of an instruction costs one unit. That is the entire cost of `STD`, `CLD`, bare `MOVSB`, `LODSB` and `LODSW`. For `REP MOVSB` the prefix fetch covers the first copy or an empty repeat. The CPU charges before each additional copy, for a total of `max(1, initial CX)` on completion. If the budget expires mid-repeat, `CPU_BUDGET` leaves IP at `F3`, SI and DI at the next byte, CX at the remaining count and completed writes intact. If the last byte uses the last unit, IP is already past `A4`. A new CPU call decodes afresh; the COM runtime instead stops with `execution budget exhausted` (status 10). See [the repeat budget decision](../decisions/0006-repeat-budget.md).
+Fetching the first byte of an instruction costs one unit. That is the entire cost of `STD`, `CLD`, bare `MOVSB`, `LODSB`, `ES:LODSB` and `LODSW`. For `REP MOVSB` the prefix fetch covers the first copy or an empty repeat. The CPU charges before each additional copy, for a total of `max(1, initial CX)` on completion. If the budget expires mid-repeat, `CPU_BUDGET` leaves IP at `F3`, SI and DI at the next byte, CX at the remaining count and completed writes intact. If the last byte uses the last unit, IP is already past `A4`. A new CPU call decodes afresh; the COM runtime instead stops with `execution budget exhausted` (status 10). See [the repeat budget decision](../decisions/0006-repeat-budget.md).
 
 Relative targets wrap to 16 bits before the mapping check. CPU tests use shorter mappings to exercise truncated operands and invalid targets. On an unmapped taken target, `cpu_run` reports `CPU_FETCH` at the offending instruction without changing stack memory, SP or CX. The instruction still costs one budget unit. See [control-transfer faults](../decisions/0003-control-transfer-faults.md).
 

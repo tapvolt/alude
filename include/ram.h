@@ -29,7 +29,8 @@ typedef struct {
     void (*release)(HostAllocation allocation);
 } RamAdapter;
 
-/* The current platform's single-attempt allocator. */
+/* The platform allocator also supplies the CLI workspace, which needs
+ * uint16_t alignment. Guest backing itself may start at any byte. */
 extern const RamAdapter host_ram;
 
 /* Returns {NULL, 0} on failure. Release a success once via the same adapter. */

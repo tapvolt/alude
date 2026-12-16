@@ -31,14 +31,28 @@ const char *com_start(Cpu *cpu, struct DosBlocks *blocks, GuestMemory *memory,
 /* INT 21h/AH=30h: report the guest DOS version in AX, BX and CX only. */
 void dos_version(Cpu *cpu);
 
-/* INT 21h/AH=35h: return the guest vector selected by AL in ES:BX only. */
-void dos_get_vector(Cpu *cpu);
+#define DOS_VECTOR_COUNT 256u
+
+typedef struct {
+    uint16_t segment, offset;
+} DosVector;
+
+typedef struct {
+    DosVector *pairs; /* DOS_VECTOR_COUNT slots; only marked slots are live. */
+    uint8_t present[DOS_VECTOR_COUNT / 8];
+} DosVectors;
+
+/* AL selects the vector. AH=25h saves DS:DX; AH=35h returns ES:BX only. */
+void dos_set_vector(DosVectors *vectors, const Cpu *cpu);
+void dos_get_vector(Cpu *cpu, const DosVectors *vectors);
 
 /* Returning INT 21h output services. NULL resumes execution; on error the
  * CPU is unchanged, but the host may have written a prefix. */
 const char *dos_output(Cpu *cpu, const GuestMemory *memory);
 
+/* Supply private scratch outside guest memory for this call only. The slots
+ * need no initialisation and may be reused after any return. */
 ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
-                  const uint8_t *tail, size_t length);
+                  const uint8_t *tail, size_t length, DosVector pairs[DOS_VECTOR_COUNT]);
 
 #endif

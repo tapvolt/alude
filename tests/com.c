@@ -2,6 +2,7 @@
 #include "dos_blocks.h"
 #include "host.h"
 #include <assert.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* Reuse one backing with a guard paragraph on either side of the largest arena. */
@@ -102,6 +103,15 @@ static void startup(size_t program_bytes, uint32_t paragraphs, uint16_t limit)
     assert(vector == 0x20 && cpu.reg[SP] == 0 && !budget);
 }
 
+static ComResult run_image(GuestMemory *map, size_t program_bytes, size_t size)
+{
+    DosVector *pairs = malloc(DOS_VECTOR_COUNT * sizeof *pairs);
+    assert(pairs);
+    ComResult result = com_run(map, program_bytes, size, NULL, 0, pairs);
+    free(pairs);
+    return result;
+}
+
 static void expanded_run(void)
 {
     GuestMemory map = {bytes, 647184, 0x1ff0, 647184};
@@ -114,7 +124,7 @@ static void expanded_run(void)
 
     /* Load RET through the alias of CS:0100 and execute it via the PSP. */
     assert(guest_write8(&map, 0x0210, 0, 0xc3));
-    ComResult result = com_run(&map, 647168, 1, NULL, 0);
+    ComResult result = run_image(&map, 647168, 1);
     assert(!result.error && !result.ip && !result.value);
     assert(bytes[18] == 0 && bytes[19] == 0xa0);
     check_environment(&map);
@@ -147,13 +157,13 @@ static void beyond_com_window(void)
     map.length = 16 + 65536;
     memset(bytes, 0, 16 + 66560);
     memcpy(bytes + 16 + COM_ENTRY, image, sizeof image);
-    ComResult result = com_run(&map, 65536, sizeof image, NULL, 0);
+    ComResult result = run_image(&map, 65536, sizeof image);
     assert(result.error && !strcmp(result.error, "invalid guest memory access"));
     assert(result.ip == 0x107 && !bytes[map.length] && !bytes[map.length + 1]);
     check_output(NULL, 0);
 
     map.length = 16 + 66560;
-    result = com_run(&map, 66560, sizeof image, NULL, 0);
+    result = run_image(&map, 66560, sizeof image);
     assert(!result.error && !result.ip && !result.value);
     uint16_t word;
     assert(guest_read16(&map, 0x1200, 0, &word) && word == 0x4b4f);
@@ -189,7 +199,7 @@ static void maximum_image_and_tail(size_t program_bytes, size_t mapped, uint16_t
     for (unsigned i = 0; i < 16; ++i)
         assert(guest_write8(&map, 0x01ff, i, 0x5a));
     assert(dos_program_end(&blocks, 0x0200, &word) && word == limit);
-    ComResult result = com_run(&map, program_bytes, 1, NULL, 0);
+    ComResult result = run_image(&map, program_bytes, 1);
     assert(!result.error && result.ip == 0 && result.value == 0);
     check_environment(&map);
     assert(guest_read16(&map, 0x0200, 2, &word) && word == limit);
@@ -235,7 +245,7 @@ static void invalid_arenas(void)
 
     map.length = 16 + 253952 - 1; /* full COM window, final arena byte in spare capacity */
     reject_start(map, 253952, 1, NULL, 0, "invalid DOS program block");
-    ComResult result = com_run(&map, 253952, 1, NULL, 0);
+    ComResult result = run_image(&map, 253952, 1);
     assert(result.error && !strcmp(result.error, "invalid DOS program block"));
     assert(!result.ip && !result.value && bytes[16] == 0xa5);
 }
@@ -283,6 +293,8 @@ static void missing_cpu(void)
     assert(com_start(&cpu, NULL, &memory, 65536, 1, NULL, 0));
     check_cpu(&cpu, &sentinel);
     assert(dos_output(NULL, &memory));
+    ComResult result = com_run(&memory, SEGMENT_SIZE, 1, NULL, 0, NULL);
+    assert(result.error && !strcmp(result.error, "missing DOS vector storage"));
     for (size_t i = 0; i < sizeof bytes; ++i)
         assert(bytes[i] == 0xa5);
 }
@@ -322,70 +334,147 @@ static void version_query(void)
     check_output(NULL, 0);
 }
 
-static void vector_query(void)
+static DosVector check_vector(const DosVectors *vectors, uint8_t number,
+                              uint16_t segment, uint16_t offset)
 {
-    for (unsigned al = 0; al < 256; ++al) {
-        Cpu cpu = sentinel;
-        cpu.reg[AX] = 0x3500 | al;
-        cpu.reg[BX] = 0xabcd;
-        if (al & 1)
-            cpu.flags = 0x0202;
-        Cpu expected = cpu;
-        expected.es = 0xf000;
-        expected.reg[BX] = al;
-        dos_get_vector(&cpu);
-        check_cpu(&cpu, &expected);
-        assert(!guest_mapped(&memory, cpu.es, cpu.reg[BX]));
+    Cpu cpu = sentinel;
+    cpu.reg[AX] = 0x3500 | number;
+    cpu.reg[BX] = 0xabcd;
+    if (number & 1)
+        cpu.flags = 0x0202;
+    Cpu expected = cpu;
+    expected.es = segment;
+    expected.reg[BX] = offset;
+    dos_get_vector(&cpu, vectors);
+    check_cpu(&cpu, &expected);
+    return (DosVector){cpu.es, cpu.reg[BX]};
+}
+
+static void set_vector(DosVectors *vectors, uint8_t number, uint16_t segment, uint16_t offset)
+{
+    Cpu cpu = sentinel;
+    cpu.reg[AX] = 0x2500 | number;
+    cpu.ds = segment;
+    cpu.reg[DX] = offset;
+    if (number & 1)
+        cpu.flags = 0x0202;
+    Cpu expected = cpu;
+    dos_set_vector(vectors, &cpu);
+    check_cpu(&cpu, &expected);
+}
+
+static void vector_services(DosVector *pairs)
+{
+    DosVectors vectors = {.pairs = pairs};
+    for (unsigned i = 0; i < 256; ++i) {
+        DosVector pair = check_vector(&vectors, i, 0xf000, i);
+        assert(!guest_mapped(&memory, pair.segment, pair.offset));
     }
+
+    static const uint8_t numbers[] = {0, 4, 5, 6, 0xff};
+    DosVector saved[sizeof numbers];
+    for (size_t i = 0; i < sizeof numbers; ++i)
+        saved[i] = check_vector(&vectors, numbers[i], 0xf000, numbers[i]);
+    set_vector(&vectors, 0, 0x0200, 0x0236);
+    check_vector(&vectors, 0, 0x0200, 0x0236);
+    check_vector(&vectors, 4, 0xf000, 4);
+    set_vector(&vectors, 0, 0, 0);
+    set_vector(&vectors, 4, 0x0200, 0x101);
+    set_vector(&vectors, 5, 0x0210, 1); /* same linear address, different words */
+    set_vector(&vectors, 6, 0xa000, 0x1235);
+    set_vector(&vectors, 0xff, 0xffff, 0xffff);
+    check_vector(&vectors, 0, 0, 0);
+    check_vector(&vectors, 4, 0x0200, 0x101);
+    check_vector(&vectors, 5, 0x0210, 1);
+    check_vector(&vectors, 6, 0xa000, 0x1235);
+    check_vector(&vectors, 0xff, 0xffff, 0xffff);
+    for (size_t i = 0; i < sizeof numbers; ++i) {
+        set_vector(&vectors, numbers[i], saved[i].segment, saved[i].offset);
+        check_vector(&vectors, numbers[i], 0xf000, numbers[i]);
+    }
+
+    /* Fill every slot before reading any back. */
+    for (unsigned i = 0; i < 256; ++i)
+        set_vector(&vectors, i, 0x8100 + i, 0xfaff - i);
+    for (unsigned i = 0; i < 256; ++i)
+        check_vector(&vectors, i, 0x8100 + i, 0xfaff - i);
     check_output(NULL, 0);
 }
 
-static void vector_runs(void)
+static ComResult vector_run(DosVector *pairs, const uint8_t *image, size_t size)
 {
-    static const uint8_t numbers[] = {0, 4, 5, 6, 0xff, 0};
     /* Reuse the backing across runs; snapshot the launch state in spare space. */
     assert(memory.length <= sizeof bytes / 2);
     uint8_t *before = bytes + memory.length;
+    Cpu cpu;
+    DosBlocks blocks;
+    memcpy(bytes + 16 + COM_ENTRY, image, size);
+    assert(!com_start(&cpu, &blocks, &memory, SEGMENT_SIZE, size, NULL, 0));
+    memcpy(before, bytes, memory.length);
+    ComResult result = com_run(&memory, SEGMENT_SIZE, size, NULL, 0, pairs);
+    assert(!memcmp(before, bytes, memory.length));
+    check_output(NULL, 0);
+    return result;
+}
+
+static void fresh_vector(DosVector *pairs, uint8_t number)
+{
+    const uint8_t image[] = {
+        0xbc, 1, 0,             /* MOV SP,1: even one stack push would fault */
+        0xb8, number, 0x35,     /* MOV AX,35nn */
+        0xcd, 0x21, 0xcd, 0x21, /* Get twice with the same AX */
+        0x8c, 0xc0, 0x3d, 0, 0xf0, /* MOV AX,ES / CMP AX,F000h */
+        0x74, 1, 0xf4,          /* JE past HLT */
+        0x81, 0xfb, number, 0,  /* CMP BX,00nn */
+        0x74, 1, 0xf4, 0xcd, 0x20
+    };
+    ComResult result = vector_run(pairs, image, sizeof image);
+    assert(!result.error && !result.value && result.ip == COM_ENTRY + sizeof image - 2);
+}
+
+static void vector_runs(DosVector *pairs)
+{
+    static const uint8_t numbers[] = {0, 4, 5, 6, 0x20, 0x21, 0xff, 0};
     for (size_t i = 0; i < sizeof numbers; ++i) {
-        const uint8_t image[] = {
-            0xbc, 1, 0,             /* MOV SP,1: even one stack push would fault */
-            0xb8, numbers[i], 0x35, /* MOV AX,35nn */
-            0xcd, 0x21,             /* Get vector */
-            0xcd, 0x21,             /* Repeat with the same AX */
-            0x89, 0xd8,             /* MOV AX,BX */
-            0xb4, 0x4c, 0xcd, 0x21  /* Exit with the low byte of the offset */
+        /* Leave the override installed on both normal and fault exits. */
+        const uint8_t change[] = {
+            0xbc, 1, 0,             /* MOV SP,1 */
+            0xba, 0xff, 0xff, 0x8e, 0xda, /* DX=DS=FFFFh */
+            0xb8, numbers[i], 0x25, 0xcd, 0x21,
+            0x31, 0xd2, 0x8e, 0xda, /* DX=DS=0 */
+            0xb4, 0x35, 0xcd, 0x21, /* Query with the original AL */
+            0x83, 0xfb, 0xff, 0x74, 1, 0xf4, /* CMP BX,-1 / JE past HLT */
+            0x8c, 0xc0, 0x83, 0xf8, 0xff, /* MOV AX,ES / CMP AX,-1 */
+            0x74, 1, 0xf4,
+            0xcd, numbers[i] == 6 ? 6 : 0x20
         };
-        Cpu cpu;
-        DosBlocks blocks;
-        memcpy(bytes + 16 + COM_ENTRY, image, sizeof image);
-        assert(!com_start(&cpu, &blocks, &memory, SEGMENT_SIZE, sizeof image, NULL, 0));
-        memcpy(before, bytes, memory.length);
-        ComResult result = com_run(&memory, SEGMENT_SIZE, sizeof image, NULL, 0);
-        assert(!result.error && result.ip == 0x10e && result.value == numbers[i]);
-        assert(!memcmp(before, bytes, memory.length));
-        check_output(NULL, 0);
+        ComResult result = vector_run(pairs, change, sizeof change);
+        assert(result.ip == COM_ENTRY + sizeof change - 2);
+        if (numbers[i] == 6)
+            assert(result.error && !strcmp(result.error, "unsupported interrupt") && result.value == 6);
+        else
+            assert(!result.error && !result.value);
+        fresh_vector(pairs, numbers[i]);
     }
 }
 
-static void query_budget(uint8_t function)
+static void interrupt_budget(DosVector *pairs, uint8_t first, uint8_t last)
 {
     /* One setup instruction, then 16 rounds of 62,500 units each. The last
      * INT spends unit 1,000,000. Resetting the budget would reach INT 20h. */
     const uint8_t image[] = {
         0xbd, 16, 0,       /* MOV BP,16 */
-        0xb9, 0x1f, 0xf4,  /* 0103: MOV CX,62495 */
+        0xb9, 0x1d, 0xf4,  /* 0103: MOV CX,62493 */
         0xe2, 0xfe,        /* LOOP $ */
         0x4d,              /* DEC BP */
-        0xb4, function,    /* MOV AH,30h or 35h */
-        0xcd, 0x21,        /* INT 21h */
-        0x75, 0xf4,        /* 010D: JNZ 0103h */
+        0xb4, first, 0xcd, 0x21, /* MOV AH,first / INT 21h */
+        0xb4, last, 0xcd, 0x21,  /* MOV AH,last / INT 21h */
+        0x75, 0xf0,        /* 0111: JNZ 0103h */
         0xcd, 0x20
     };
-    memcpy(bytes + 16 + COM_ENTRY, image, sizeof image);
-    ComResult result = com_run(&memory, SEGMENT_SIZE, sizeof image, NULL, 0);
+    ComResult result = vector_run(pairs, image, sizeof image);
     assert(result.error && !strcmp(result.error, "execution budget exhausted"));
-    assert(result.ip == 0x010d && !result.value);
-    check_output(NULL, 0);
+    assert(result.ip == 0x0111 && !result.value);
 }
 
 static void dollar_strings(void)
@@ -492,10 +581,15 @@ int main(void)
     missing_cpu();
     check_output(NULL, 0);
     version_query();
-    vector_query();
-    vector_runs();
-    query_budget(0x30);
-    query_budget(0x35);
+    DosVector *pairs = malloc(DOS_VECTOR_COUNT * sizeof *pairs);
+    assert(pairs);
+    vector_services(pairs);
+    vector_runs(pairs);
+    interrupt_budget(pairs, 0x35, 0x30);
+    interrupt_budget(pairs, 0x25, 0x35);
+    interrupt_budget(pairs, 0x35, 0x25);
+    fresh_vector(pairs, 0);
+    free(pairs);
     dollar_strings();
     counted_writes();
     offset_limit();

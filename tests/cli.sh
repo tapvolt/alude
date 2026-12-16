@@ -117,6 +117,7 @@ check_output "$segments$launch_end$environment" build/test-segments.com
 check_output 'C:\\APP.COM\r\n' build/test-environment.com
 check_output 'DS STACK OK\r\n' build/test-ds-stack.com
 check_output 'VECTORS OK\r\n' build/test-vectors.com
+check_output 'SET VECTORS OK\r\n' build/test-set-vectors.com
 check_output "\000\r1$launch_end" build/test-psp.com
 check_output "\0013 alpha beta\r1$launch_end" build/test-psp.com alpha beta
 check_output "\0001 \r1$launch_end" build/test-psp.com ''
@@ -136,6 +137,7 @@ check_output "$segments\0000\0022$environment" build/test-segments.com
 check_output 'C:\\APP.COM\r\n' build/test-environment.com
 check_output 'DS STACK OK\r\n' build/test-ds-stack.com
 check_output 'VECTORS OK\r\n' build/test-vectors.com
+check_output 'SET VECTORS OK\r\n' build/test-set-vectors.com
 check_output '\000\r1\0000\0022' build/test-psp.com
 printf 'MinRAM=73\nMaxRAM=73\n' > "$config"
 check_output "$segments\0100\0022$environment" build/test-segments.com # 40 12: 73 KiB
@@ -196,6 +198,7 @@ Usage: ALUDE program.com [arguments ...]
 ALUDE: command tail exceeds 126 bytes
 ALUDE: command tail contains CR or LF
 ALUDE: command tail contains CR or LF
+ALUDE: cannot allocate startup workspace
 ALUDE: test.cfg: cannot read settings
 ALUDE: test.cfg:2: MinRAM exceeds MaxRAM
 ALUDE: test.cfg: settings exceed 1024 bytes
@@ -278,11 +281,18 @@ reject 'unsupported INT 21h function (IP=0102, value=3F)'
 # A second INT uses the returned minor version as AH, not the original 30h.
 printf '\270\001\060\315\041\315\041' > "$image"
 reject 'unsupported INT 21h function (IP=0105, value=1E)'
-# Querying vector 06h neither installs a handler nor enables replacement.
+# Neither querying nor setting vector 06h enables dispatch.
 printf '\270\006\065\315\041\315\006' > "$image"
 reject 'unsupported interrupt (IP=0105, value=06)'
-printf '\270\006\065\315\041\264\045\315\041' > "$image"
-reject 'unsupported INT 21h function (IP=0107, value=25)'
+printf '\270\006\045\315\041\315\006' > "$image"
+reject 'unsupported interrupt (IP=0105, value=06)'
+# Set 21h to DS:002A, read it back and exit with BL through the same INT.
+printf '\262\052\270\041\045\315\041\264\065\315\041\210\330\264\114\315\041' > "$image"
+check 42 "$image"
+test ! -s "$tmp/out"
+# Unsupported functions still report their own IP and AH after set/get.
+printf '\270\006\045\315\041\264\065\315\041\264\046\315\041' > "$image"
+reject 'unsupported INT 21h function (IP=010B, value=26)'
 # MOV DI,BX / MOVSB: only the access through the returned ES:DI faults.
 printf '\270\006\065\315\041\211\337\244' > "$image"
 reject 'invalid guest memory access (IP=0107'

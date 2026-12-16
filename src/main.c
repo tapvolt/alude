@@ -4,17 +4,22 @@
 #include <stdio.h>
 #include <string.h>
 
-static bool load_settings(RamSettings *settings)
+/* Parsing finishes before execution. Neither phase needs a KiB of stack. */
+typedef union {
+    uint8_t config[RAM_CONFIG_MAX + 1];
+    DosVector pairs[DOS_VECTOR_COUNT];
+} Workspace;
+
+static bool load_settings(RamSettings *settings, Workspace *work)
 {
-    static uint8_t config[RAM_CONFIG_MAX + 1]; /* Keep the probe off the 68000 stack. */
-    HostConfig file = host_read_config(config, sizeof config);
+    HostConfig file = host_read_config(work->config, sizeof work->config);
     if (!file.path) {
         *settings = ram_defaults;
         return true;
     }
     RamConfigResult result = file.size < 0
         ? (RamConfigResult){"cannot read settings", 0}
-        : ram_config_parse(config, (size_t)file.size, settings);
+        : ram_config_parse(work->config, (size_t)file.size, settings);
     if (!result.error)
         return true;
     fprintf(stderr, "ALUDE: %s", file.path);
@@ -33,6 +38,8 @@ static long read_image(const char *path, GuestMemory *memory)
         return -1;
     return host_read(path, image, count);
 }
+
+static int run_program(const char *path, const uint8_t *tail, size_t length, Workspace *work);
 
 int main(int argc, char **argv)
 {
@@ -56,8 +63,22 @@ int main(int argc, char **argv)
         memcpy(tail + length, argv[i], n);
         length += n;
     }
+    /* Settings are not known yet. Hold this block through ram_acquire so
+     * the guest reserve checks already account for it. */
+    HostAllocation scratch = host_ram.try_alloc(RAM_ANY, sizeof(Workspace));
+    if (!scratch.bytes) {
+        fputs("ALUDE: cannot allocate startup workspace\n", stderr);
+        return 10;
+    }
+    int status = run_program(argv[1], tail, length, (Workspace *)scratch.bytes);
+    host_ram.release(scratch);
+    return status;
+}
+
+static int run_program(const char *path, const uint8_t *tail, size_t length, Workspace *work)
+{
     RamSettings settings;
-    if (!load_settings(&settings))
+    if (!load_settings(&settings, work))
         return 10;
     const HostAllocation allocation = ram_acquire(settings, &host_ram);
     if (!allocation.bytes) {
@@ -69,10 +90,11 @@ int main(int argc, char **argv)
         .bytes = allocation.bytes, .capacity = allocation.size,
         .base = ENV_SEGMENT * 16ul, .length = allocation.size
     };
-    long size = allocation.size >= ENV_BYTES ? read_image(argv[1], &memory) : -1;
+    long size = allocation.size >= ENV_BYTES ? read_image(path, &memory) : -1;
     ComResult result = {0};
     if (size >= 0)
-        result = com_run(&memory, allocation.size - ENV_BYTES, (size_t)size, tail, length);
+        result = com_run(&memory, allocation.size - ENV_BYTES, (size_t)size, tail, length,
+                         work->pairs);
     host_ram.release(allocation);
     if (size < 0) {
         fputs("ALUDE: cannot read program\n", stderr);

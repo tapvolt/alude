@@ -4,7 +4,7 @@
 
 ## From a successful allocation to a DOS program
 
-Require `72 <= MinRAM <= MaxRAM <= 640` in whole KiB before scaling. For each conventional total `T`, the program gets `P = (T − 8) × 1024` bytes. Request `B = T × 1024 − 01FF0h = P + 16` host bytes, using at least 32-bit unsigned arithmetic. The first 8,176 bytes are unmapped. The host executable, runtime and reserve are outside this calculation.
+Require `72 <= MinRAM <= MaxRAM <= 640` in whole KiB before scaling. For each conventional total `T`, the program gets `P = (T − 8) × 1024` bytes. Request `B = T × 1024 − 01FF0h = P + 16` host bytes, using at least 32-bit unsigned arithmetic. The first 8,176 bytes are unmapped. The host executable, runtime, [startup workspace](../decisions/0014-vector-storage.md) and reserve are outside this calculation. The workspace is already allocated when the first reserve check runs.
 
 The table shows successful candidates, with exclusive ends. The arena includes one auxiliary paragraph `[01FFh,0200h)` for the [environment](runtime.md#dos-environment) **in addition to** the program. Both belong to PSP `0200h`; there is no free run.
 
@@ -55,7 +55,7 @@ Errors return a static reason and one-based physical line, counting blanks and c
 
 ### Discovery
 
-After usage and tail validation, the CLI calls [host_read_config](../../include/host.h) once. It supplies a static `RAM_CONFIG_MAX + 1` byte buffer to keep the 1,025-byte probe off the 68000 stack. A null path means absent or skipped; otherwise the result contains the diagnostic location and either the actual byte count or `-1` for a read failure. The program reader retains its separate `-1` failure contract. No command argument, working directory, executable or guest file selects the settings location.
+After usage and tail validation, the CLI requests a 1,026-byte workspace with `RAM_ANY` before settings are known. Failure returns 10 without opening either file. On success the CLI calls [host_read_config](../../include/host.h) once with a `RAM_CONFIG_MAX + 1` byte buffer in that workspace. The 1,025-byte probe stays off the 68000 stack. After parsing, the same storage holds [guest vector pairs](runtime.md#guest-interrupt-vectors), never mapped guest RAM. The CLI releases it last, even on errors. A null path means absent or skipped; otherwise the result contains the diagnostic location and either the actual byte count or `-1` for a read failure. The program reader retains its separate `-1` failure contract. No command argument, working directory, executable or guest file selects the settings location.
 
 - POSIX: only `$HOME/.config/alude/ALUDE.cfg`, skipping unset, empty and relative homes. Reject paths that do not fit `PATH_MAX` including the terminator without opening a truncated path. Only `ENOENT` means missing, including missing parents. Read binary bytes with `fread` and check both the stream error and close result.
 - AmigaOS: only `S:ALUDE.cfg`. Check `IoErr()` immediately on failed `Open`. Some DOS implementations (observed in vamos) report `ERROR_OBJECT_NOT_FOUND` even for directories. In that case confirm absence with `Lock` for reading. Release a successful lock and report an unreadable object; only a second not-found means missing. On success loop `Read` through short reads to EOF, error or capacity and `Close` the file.

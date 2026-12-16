@@ -77,19 +77,35 @@ void dos_version(Cpu *cpu)
     cpu->reg[CX] = 0;
 }
 
-void dos_get_vector(Cpu *cpu)
+void dos_set_vector(DosVectors *vectors, const Cpu *cpu)
 {
-    /* Each run has implicit defaults, not a mapped IVT or callable handlers. */
-    cpu->es = 0xf000;
-    cpu->reg[BX] = (uint8_t)cpu->reg[AX];
+    uint8_t number = (uint8_t)cpu->reg[AX];
+    vectors->pairs[number] = (DosVector){cpu->ds, cpu->reg[DX]};
+    vectors->present[number / 8] |= 1u << (number % 8);
+}
+
+void dos_get_vector(Cpu *cpu, const DosVectors *vectors)
+{
+    uint8_t number = (uint8_t)cpu->reg[AX];
+    DosVector pair = {0xf000, number};
+    if (vectors->present[number / 8] & (1u << (number % 8)))
+        pair = vectors->pairs[number];
+    cpu->es = pair.segment;
+    cpu->reg[BX] = pair.offset;
 }
 
 ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
-                  const uint8_t *tail, size_t length)
+                  const uint8_t *tail, size_t length, DosVector pairs[DOS_VECTOR_COUNT])
 {
     Cpu cpu;
     DosBlocks blocks;
+    /* Only this run's bitmap can make a scratch slot visible. */
+    DosVectors vectors = {.pairs = pairs};
     ComResult result = {0};
+    if (!pairs) {
+        result.error = "missing DOS vector storage";
+        return result;
+    }
     size_t budget = COM_EXECUTION_BUDGET;
     result.error = com_start(&cpu, &blocks, memory, program_bytes, size, tail, length);
     if (result.error)
@@ -134,12 +150,16 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
             result.value = (uint8_t)cpu.reg[AX];
             return result;
         }
+        if (result.value == 0x25) {
+            dos_set_vector(&vectors, &cpu);
+            continue;
+        }
         if (result.value == 0x30) {
             dos_version(&cpu);
             continue;
         }
         if (result.value == 0x35) {
-            dos_get_vector(&cpu);
+            dos_get_vector(&cpu, &vectors);
             continue;
         }
         result.error = dos_output(&cpu, memory);

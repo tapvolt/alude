@@ -1,5 +1,6 @@
 #include "ram.h"
 #include <assert.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* Link the real CLI entry point and COM runtime with a recording host. */
@@ -8,11 +9,12 @@ int alude_main(int argc, char **argv);
 static uint8_t storage[1 + 647184 + 1];
 static uint8_t *const backing = storage + 1;
 static size_t available, acquired;
+static uint8_t *scratch;
 static bool short_block;
 static const char *document;
 static long document_size;
 static const char *image; /* NUL-free test images; NULL simulates read failure. */
-static const char *expected; /* Config, Alloc, Read, Write and Free. */
+static const char *expected; /* Scratch (S/s), Config, Alloc, Read, Write and Free. */
 
 static void expect(char call)
 {
@@ -23,7 +25,7 @@ static void expect(char call)
 HostConfig host_read_config(uint8_t *buffer, size_t capacity)
 {
     expect('C');
-    assert(buffer && capacity == 1025);
+    assert(buffer == scratch && capacity == 1025);
     if (!document && !document_size)
         return (HostConfig){0};
     if (document_size > 0) {
@@ -35,8 +37,17 @@ HostConfig host_read_config(uint8_t *buffer, size_t capacity)
 
 static HostAllocation try_alloc(RamClass memory, size_t size)
 {
-    expect('A');
     assert(!acquired && memory == RAM_ANY && size <= sizeof storage - 2);
+    if (!scratch) {
+        expect('S');
+        assert(size == 1026); /* 1025-byte config probe, word aligned */
+        if (size > available)
+            return (HostAllocation){0};
+        scratch = malloc(size);
+        assert(scratch);
+        return (HostAllocation){scratch, size};
+    }
+    expect('A');
     if (size > available)
         return (HostAllocation){0};
     /* Deliberately short adapter result only for the failed-borrow check. */
@@ -47,6 +58,13 @@ static HostAllocation try_alloc(RamClass memory, size_t size)
 
 static void release(HostAllocation allocation)
 {
+    if (allocation.bytes == scratch) {
+        expect('s');
+        assert(scratch && !acquired && allocation.size == 1026);
+        free(scratch);
+        scratch = NULL;
+        return;
+    }
     expect('F');
     assert(acquired && allocation.bytes == backing && allocation.size == acquired);
     assert(storage[0] == 0xa5 && backing[acquired] == 0xa5);
@@ -84,7 +102,7 @@ static void check(char **args, int status, const char *calls)
         ++argc;
     expected = calls;
     assert(alude_main(argc, args) == status);
-    assert(!*expected && !acquired);
+    assert(!*expected && !acquired && !scratch);
 }
 
 int main(void)
@@ -98,16 +116,19 @@ int main(void)
     check((char *[]){"ALUDE", "test.com", "a\rb", NULL}, 10, "");
     check((char *[]){"ALUDE", "test.com", "a\nb", NULL}, 10, "");
 
+    available = 1025;
+    check(args, 10, "S"); /* Workspace unavailable before config or guest RAM. */
+    available = 1026;
     document_size = -1; /* Read error. */
-    check(args, 10, "C");
+    check(args, 10, "SCs");
     static const char malformed[] = "MaxRAM=256\nMinRAM=257";
     document = malformed;
     document_size = sizeof malformed - 1;
-    check(args, 10, "C");
+    check(args, 10, "SCs");
     static const char oversized[1025] = {0};
     document = oversized;
     document_size = sizeof oversized;
-    check(args, 10, "C");
+    check(args, 10, "SCs");
 
     /* The 286,736-byte request fails. One byte below the minimum including
      * the environment must not lead to a smaller attempt or a program read. */
@@ -115,35 +136,37 @@ int main(void)
     document = bounds;
     document_size = sizeof bounds - 1;
     available = 253967;
-    check(args, 10, "CAA");
+    check(args, 10, "SCAAs");
     available = 253968;
     short_block = true; /* Even the image probe byte is unmapped. */
-    check(args, 10, "CAAF");
+    check(args, 10, "SCAAFs");
     short_block = false;
     image = NULL;
-    check(args, 10, "CAARF");
+    check(args, 10, "SCAARFs");
     image = "MZ";
-    check(args, 10, "CAARF");
+    check(args, 10, "SCAARFs");
     image = "\xf4"; /* unsupported opcode */
-    check(args, 10, "CAARF");
+    check(args, 10, "SCAARFs");
     image = "\xb2X\xb4\x02\xcd\x21\xc3"; /* failed AH=02h output */
-    check(args, 10, "CAARWF");
+    check(args, 10, "SCAARWFs");
     image = "\xc3"; /* RET via the PSP */
-    check(args, 0, "CAARF");
+    check(args, 0, "SCAARFs");
     image = "\xb8\x2a\x4c\xcd\x21"; /* exit with AL=42 */
-    check(args, 42, "CAARF");
+    check(args, 42, "SCAARFs");
+    image = "\xb8\x21\x25\xcd\x21\xb4\x35\xcd\x21\xc3"; /* set/get 21h */
+    check(args, 0, "SCAARFs");
 
     /* MOV AL,[BX+3] / MOV AH,4Ch / INT 21h: return the launch word's high byte. */
     image = "\x8a\x47\x03\xb4\x4c\xcd\x21";
-    check(args, 0x40, "CAARF");
+    check(args, 0x40, "SCAARFs");
     static const char minimum[] = "MaxRAM=72";
     document = minimum;
     document_size = sizeof minimum - 1;
     available = 65552;
-    check(args, 0x12, "CARF");
+    check(args, 0x12, "SCARFs");
     document = NULL;
     document_size = 0;
     available = 647184;
-    check(args, 0xa0, "CARF");
+    check(args, 0xa0, "SCARFs");
     return 0;
 }

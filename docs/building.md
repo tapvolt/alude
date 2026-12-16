@@ -44,7 +44,7 @@ To try the startup probes separately, run the following on the host. None are de
 ```sh
 make build/test-segments.com build/test-cs-store.com build/test-version.com \
      build/test-environment.com build/test-moffs.com build/test-ds-stack.com \
-     build/test-vectors.com
+     build/test-vectors.com build/test-set-vectors.com
 ./build/alude build/test-segments.com | od -An -tx1  # CS, DS, ES, SS, PSP:0002 and PSP:002C
 ./build/alude build/test-cs-store.com               # CS OK
 ./build/alude build/test-version.com                # DOS 3.30
@@ -52,6 +52,7 @@ make build/test-segments.com build/test-cs-store.com build/test-version.com \
 ./build/alude build/test-moffs.com                  # AX OK
 ./build/alude build/test-ds-stack.com               # DS STACK OK
 ./build/alude build/test-vectors.com                # VECTORS OK
+./build/alude build/test-set-vectors.com            # SET VECTORS OK
 ```
 
 ## Arguments and output
@@ -68,7 +69,7 @@ The limit is **126 bytes including separators**: a single 125-byte argument fits
 
 ## Configuration and exit codes
 
-ALUDE checks [optional RAM settings](architecture/conventional-ram.md#discovery) after validating arguments and before opening the program. It never creates the file or looks next to the program. Missing files, empty files and omitted keys use the [defaults](../README.md#optional-ram-settings). To require exactly 256 KiB of conventional memory, set both `MinRAM` and `MaxRAM` to `256`. This needs 253,968 contiguous bytes: 248 KiB for the program and 16 bytes for its [DOS environment](architecture/runtime.md#dos-environment). The COM window remains 64 KiB. Every image gets the same guest alias `C:\APP.COM`, not its host path. This does not map a drive.
+After validating arguments, ALUDE allocates a [1,026-byte workspace](decisions/0014-vector-storage.md) for [optional RAM settings](architecture/conventional-ram.md#discovery) and later reuses it for guest interrupt vectors. This is separate from guest RAM. Workspace allocation failure returns 10 before opening either file. It never creates the file or looks next to the program. Missing files, empty files and omitted keys use the [defaults](../README.md#optional-ram-settings). To require exactly 256 KiB of conventional memory, set both `MinRAM` and `MaxRAM` to `256`. This needs 253,968 contiguous bytes: 248 KiB for the program and 16 bytes for its [DOS environment](architecture/runtime.md#dos-environment). The COM window remains 64 KiB. Every image gets the same guest alias `C:\APP.COM`, not its host path. This does not map a drive.
 
 Successful sizing is silent. Unreadable or invalid settings, insufficient memory, loading errors and runtime failures report a diagnostic and return 10. Normal termination via INT 20h returns 0; INT 21h/AH=4Ch returns the guest’s AL value.
 

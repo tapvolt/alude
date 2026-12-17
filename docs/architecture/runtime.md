@@ -140,7 +140,15 @@ The opcode costs one unit. An incomplete offset gives `CPU_FETCH` before any dat
 
 `PUSH DS` (`1E`) writes the current DS as a little-endian word at SS:(SP−2), then commits the decremented SP. `POP DS` (`1F`) reads the word at SS:SP into DS and advances SP by two. Neither instruction uses DS to address the stack. As with [MOV DS](#loading-data-segments), any 16-bit value is valid; only a later access through it can fault. FLAGS and unrelated registers are preserved.
 
-SP wraps between accesses: a push from zero writes at `FFFEh` and a pop there returns SP to zero. A word starting at `FFFFh` or missing either mapped byte gives `CPU_MEMORY` at the original opcode without changing SP, DS or memory. Each fetched opcode costs one unit even on a stack fault. Only the unprefixed DS forms are supported among segment pushes and pops.
+SP wraps between accesses: a push from zero writes at `FFFEh` and a pop there returns SP to zero. A word starting at `FFFFh` or missing either mapped byte gives `CPU_MEMORY` at the original opcode without changing SP, DS or memory. Each fetched opcode costs one unit even on a stack fault. Both DS forms require an unprefixed opcode.
+
+## Saving CS
+
+Unprefixed `PUSH CS` (`0E`) saves the current 16-bit CS value, not its linear base or the IP. After the one-byte fetch, check both bytes at SS:(SP−2), write the word little-endian, then commit SP. As for `PUSH DS`, odd words work and SP wraps, but the word cannot: SP=0 writes at `FFFEh`; SP=1 or a missing byte gives `CPU_MEMORY` at `0E` with no partial write or SP change. All segment registers, other general registers and every FLAGS bit are preserved.
+
+The opcode costs one unit even on failure. There is no operand fetch or target check. On success IP advances by one modulo 65,536. Exact exhaustion stops there before fetching again. The next fetch sees any code overwritten through an alias.
+
+`PUSH CS; CALL r/m16` is two instructions. The [near call](#near-indirect-calls) pushes only the return IP, leaving the saved CS at SS:(SP+2). A fault in the call leaves the first push intact. Near `RET` consumes only the IP. [Same-CS `RETF`](#same-cs-returns) consumes both words. `POP CS`, other CS loads and ES/SS stack forms remain unsupported.
 
 ## Popping a word into memory
 
@@ -156,9 +164,35 @@ Both words may be odd. A word at `FFFEh` fits (SP wraps to zero if popped there)
 
 Fetching `2E` pays for the whole instruction, even on failure. A missing follower gives `CPU_FETCH`. Reject any follower other than `89` immediately, including another prefix. For `89`, fetch ModR/M and any displacement (`CPU_FETCH` if truncated). A register destination or unsupported follower gives `CPU_UNSUPPORTED` reporting `2E`. An invalid destination word gives `CPU_MEMORY` without writing either byte. All faults leave IP at `2E` and preserve registers, FLAGS and memory.
 
+## Near indirect jumps
+
+Unlike relative `JMP` (`EB` or `E9`), unprefixed `JMP r/m16` (`FF /4`) takes an **absolute offset** in the current CS. `FF E0`–`FF E7` select AX through DI, including SP as ordinary data. Memory forms read one little-endian word through DS (including direct disp16) or SS for BP-based addresses. The effective offset wraps to 16 bits; the word itself cannot wrap. Its value, not its address, is the target.
+
+Decode ModR/M and any displacement through CS first (`CPU_FETCH` if incomplete). Reject all extensions except `/4` and [near CALL `/2`](#near-indirect-calls) with `CPU_UNSUPPORTED` reporting `FF` before any operand access. An incomplete source word gives `CPU_MEMORY`. Then check **one byte** at CS:target; an unmapped byte gives `CPU_FETCH`. Each fault leaves IP at `FF` and preserves guest state. Segment overrides, repeat prefixes and `LOCK` on this instruction are unsupported at the prefix.
+
+The jump costs one unit including the target check, even on failure. Success changes only IP: no return address, SP adjustment, CS load or FLAGS change. Spending the last unit stops at the target with `CPU_BUDGET`, without decoding it. With budget left, the next fetch sees current code and any fault there belongs to that instruction. A self-jump spends one unit per iteration.
+
+## Near indirect calls
+
+Unprefixed `CALL r/m16` (`FF /2`) uses the same absolute offset, segment defaults and decode checks as [indirect JMP](#near-indirect-jumps). Unlike relative `CALL` (`E8`), it never adds the fall-through IP to the operand. `FF D0`–`FF D7` select AX through DI. `CALL SP` uses the **original** SP. A memory call reads the entire word before any stack write, even if the push will replace the operand.
+
+Read the operand (`CPU_MEMORY` for a bad word), check one byte at CS:target (`CPU_FETCH` if unmapped), then push the IP immediately past the full encoding. Only the call checks SS:(SP−2). SP wraps to 16 bits, but both bytes must fit: SP=0 pushes at `FFFEh`, SP=1 gives `CPU_MEMORY`. Any fault restores IP to `FF` without changing SP or writing either byte.
+
+Success changes only IP, SP and the two little-endian return bytes. CS is not pushed and FLAGS are unchanged. Near `RET` pops the saved IP. Each call costs one unit, including a call to itself. Spending the last unit stops at the target with the push committed. The next fetch sees any code replaced by the push; a fault there does not undo the call.
+
+## Same-CS returns
+
+Unprefixed `RETF` (`CB`) accepts only a saved CS **identical to the current CS**. It never loads CS, even for a segment alias of the same byte. This [restricted return](../decisions/0015-same-cs-retf.md) works with any valid frame. `PUSH CS; CALL r/m16; RETF` costs three separate units. `RETF imm16` (`CA`) remains unsupported.
+
+1. Read IP at SS:SP, then CS at SS:(SP+2), without moving SP. Either incomplete word gives `CPU_MEMORY`, even if IP is already invalid. SP wraps between words, not within them. Starting at `FFFCh` ends at zero; `FFFEh` reads the second word at zero and ends at two. `FFFDh` and `FFFFh` fail on the second and first words respectively.
+2. Reject a different saved CS with `CPU_UNSUPPORTED` reporting `CB` before checking the destination. Otherwise require one mapped byte at the saved IP in the current CS (`CPU_FETCH` if missing).
+3. Set IP and advance SP by four modulo 65,536. Preserve every other register, all FLAGS bits and memory, including the frame.
+
+Fetching `CB` costs one unit, even on failure. Faults leave IP at `CB` and the frame unconsumed. Exact exhaustion on success gives `CPU_BUDGET` at the target. Only the next unit decodes the current bytes there; a later fault does not undo the return.
+
 ## Execution bounds
 
-[Whole-segment execution](../decisions/0007-whole-segment-execution.md) is the default. `cpu_run` rejects a malformed map with `CPU_MEMORY` before checking the budget. On a valid map it checks the budget before fetching at CS:IP. An unmapped opcode costs nothing. Every encoding byte and taken near target uses CS, stack words use SS, and ModR/M memory operands default to SS for BP-based addresses or DS otherwise (including direct disp16). Only [CS word stores](#cs-word-stores) override the ModR/M default. [ES:LODSB](#directional-loads) overrides the string source, not a ModR/M operand. Register operands and `LEA` require no data access. All 16-bit near targets are valid in a COM run, including the PSP, stack and untouched zero-filled memory. Fetch reads current bytes, not a cached image. Falling through EOF or decoding an operand beyond it can consume zeros rather than faulting. For example, `00 00` decodes as `ADD [BX+SI],AL`.
+[Whole-segment execution](../decisions/0007-whole-segment-execution.md) is the default. `cpu_run` rejects a malformed map with `CPU_MEMORY` before checking the budget. On a valid map it checks the budget before fetching at CS:IP. An unmapped opcode costs nothing. Every encoding byte and taken target uses the current CS, stack words use SS, and ModR/M memory operands default to SS for BP-based addresses or DS otherwise (including direct disp16). Only [CS word stores](#cs-word-stores) override the ModR/M default. [ES:LODSB](#directional-loads) overrides the string source, not a ModR/M operand. Register operands and `LEA` require no data access. All 16-bit offsets in that CS are valid targets in a COM run, including the PSP, stack and untouched zero-filled memory. Fetch reads current bytes, not a cached image. Falling through EOF or decoding an operand beyond it can consume zeros rather than faulting. For example, `00 00` decodes as `ADD [BX+SI],AL`.
 
 IP wraps after a byte at `FFFFh` or a word at `FFFEh`. Words starting at `FFFFh`, including immediates and displacements, never wrap: they fault before either byte is accessed. A bad instruction operand fetch reports `CPU_FETCH` at the instruction start; a bad stack or data access reports `CPU_MEMORY`.
 
@@ -168,6 +202,6 @@ If another byte is needed after *k* successful attempts, exhaustion gives `CPU_B
 
 Check for completion before charging again. A match with CX remaining completes the scan. With budget left, execution continues normally; spending the last unit on completion gives `CPU_BUDGET` past the follower without another fetch. The COM runtime reports exhaustion as `execution budget exhausted` (status 10).
 
-Relative targets wrap to 16 bits before the mapping check. CPU tests use shorter mappings to exercise truncated operands and invalid targets. On an unmapped taken target, `cpu_run` reports `CPU_FETCH` at the offending instruction without changing stack memory, SP or CX. The instruction still costs one budget unit. See [control-transfer faults](../decisions/0003-control-transfer-faults.md).
+Relative targets wrap to 16 bits before the mapping check. [Near indirect jumps](#near-indirect-jumps) and [calls](#near-indirect-calls) use the operand directly, without adding the fall-through IP. CPU tests use shorter mappings to exercise truncated operands and invalid targets. On an unmapped target in the current CS, `cpu_run` reports `CPU_FETCH` at the offending instruction without changing stack memory, SP or CX. The instruction still costs one budget unit. See [control-transfer faults](../decisions/0003-control-transfer-faults.md).
 
 The CLI maps linear memory from `01FF0h` up to the actual conventional limit. CS and SS remain `0200h`, limiting execution and stack accesses to `[02000h,12000h)`. DS and ES start equal to CS but can address the entire map as data. Loading them never moves the map or changes the PSP, DOS ownership or offset limits. Never treat an x86 value as a host pointer. Keep the interpreter as the reference for future execution engines.

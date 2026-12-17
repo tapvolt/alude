@@ -94,8 +94,8 @@ PROBES = build/test-psp.com build/test-write.com build/test-copy.com \
 	build/test-stc.com build/test-adc.com build/test-not.com \
 	build/test-neg.com build/test-unpack.com build/test-segments.com build/test-cs-store.com \
 	build/test-version.com build/test-environment.com build/test-moffs.com build/test-ds-stack.com \
-	build/test-pop-mem.com build/test-vectors.com build/test-set-vectors.com \
-	build/test-les.com build/test-lds.com
+	build/test-pop-mem.com build/test-jmp-indirect.com build/test-call-indirect.com build/test-push-cs.com \
+	build/test-retf.com build/test-vectors.com build/test-set-vectors.com build/test-les.com build/test-lds.com
 build/test-psp.com: tests/fixtures/psp.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-write.com: tests/fixtures/test-write.asm | build
@@ -139,6 +139,14 @@ build/test-moffs.com: tests/fixtures/test-moffs.asm | build
 build/test-ds-stack.com: tests/fixtures/test-ds-stack.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-pop-mem.com: tests/fixtures/test-pop-mem.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-jmp-indirect.com: tests/fixtures/test-jmp-indirect.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-call-indirect.com: tests/fixtures/test-call-indirect.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-push-cs.com: tests/fixtures/test-push-cs.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-retf.com: tests/fixtures/test-retf.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-vectors.com: tests/fixtures/test-vectors.asm | build
 	$(NASM) -f bin -o $@ $<

@@ -1,7 +1,7 @@
 # 8086 instruction coverage
 
 ALUDE interprets a bounded real-mode subset. [Checked translation](guest-memory.md#access-and-commit-order) uses
-CS for fetch and near targets, SS for the stack and the 8086 DS/SS defaults
+the current CS for fetch and all targets, SS for the stack and the 8086 DS/SS defaults
 for ModR/M operands unless a CS word store overrides them. `MOVSB` and bare
 `LODSB`/`LODSW` read DS:SI; `ES:LODSB` reads ES:SI once. `MOVSB` writes the
 copied byte to ES:DI, while `STOSB` writes AL there without a source read.
@@ -22,14 +22,17 @@ DS and ES can change, but every offset remains 16 bits.
 | [Directional byte stores](runtime.md#directional-byte-stores) | `STOSB` (`AA`), `REP STOSB` (`F3 AA`), AL to ES:DI only |
 | [Directional byte scans](runtime.md#directional-byte-scans) | `REPNE SCASB` (`F2 AE`, also `REPNZ SCASB`), AL compared with ES:DI only |
 | [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) through DS:SI; `ES:LODSB` (`26 AC`, AL) through ES:SI |
-| Stack and calls | `PUSH r16`, `POP r16` (`58`–`5F`), unprefixed [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL`, near `RET`, `RET imm16` |
+| Stack and calls | `PUSH r16`, `POP r16` (`58`–`5F`), unprefixed [PUSH CS (`0E`)](runtime.md#saving-cs), [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL` (`E8`), near `RET`, `RET imm16` |
+| [Same-CS return](runtime.md#same-cs-returns) | Unprefixed `RETF` (`CB`) only when the saved CS matches the current CS exactly. Consumes IP and CS without changing CS or FLAGS. |
 | [Memory POP](runtime.md#popping-a-word-into-memory) | Unprefixed `POP m16` (`8F /0`, `mod` ≠ `11b`), DS or BP-based SS destination only |
 | Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 and r/m8 |
 | [Set carry](runtime.md#set-carry) | Unprefixed `STC` (`F9`), one byte and one unit. Sets CF without changing any other FLAGS bit. `CLC`, `CMC`, `CLI` and `STI` remain unsupported. |
 | [Add with carry](runtime.md#add-with-carry) | `ADC r16,r16` (`11 /r`) and `ADC r16,sign-extended imm8` (`83 /2 ib`), both with `mod=11b` only |
 | [Register complement](runtime.md#register-complement) | Unprefixed `NOT r16` (`F7 /2` with `mod=11b`, `F7 D0`–`F7 D7`) |
 | [Register negation](runtime.md#register-negation) | Unprefixed `NEG r16` (`F7 /3` with `mod=11b`, `F7 D8`–`F7 DF`) |
-| Control flow | short and near `JMP`, all short `Jcc`, `LOOP`, `LOOPE`, `LOOPNE`, `JCXZ` |
+| Relative control flow | Short and near relative `JMP` (`EB`, `E9`), all short `Jcc`, `LOOP`, `LOOPE`, `LOOPNE`, `JCXZ` |
+| [Near indirect call](runtime.md#near-indirect-calls) | Unprefixed `CALL r/m16` (`FF /2`), absolute offset from a register or a DS or BP-based SS word. Pushes the fall-through IP only. |
+| [Near indirect jump](runtime.md#near-indirect-jumps) | Unprefixed `JMP r/m16` (`FF /4`), absolute offset from a register or a DS or BP-based SS word. Only IP changes. |
 | DOS boundary | `INT imm8`; runtime handles `20h`, `21h/AH=02h`, `09h`, `25h`/`35h` ([set/get interrupt vector](runtime.md#guest-interrupt-vectors)), `30h` ([DOS version](runtime.md#dos-version)), `40h` ([stdout only](runtime.md#counted-stdout)) and `4Ch` |
 
 The model implements CF, PF, AF, ZF, SF and OF with reference-style eager
@@ -71,16 +74,30 @@ an invalid data word gives `CPU_MEMORY` rather than `CPU_UNSUPPORTED`.
 
 `LEA` (`8D`) returns the 16-bit effective offset without accessing the operand.
 It can therefore produce `FFFFh`; the register-only encoding is unsupported.
-`PUSH SP` stores SP **after** decrement, as on the 8086/8088. `PUSH DS` and
-`POP DS` preserve FLAGS and use SS even when DS is unmapped. Stack forms for
-ES, CS and SS remain unsupported, as does the later immediate `PUSH`.
+`PUSH SP` stores SP **after** decrement, as on the 8086/8088. `PUSH CS`,
+`PUSH DS` and `POP DS` preserve FLAGS and use SS even when DS is unmapped.
+`PUSH CS` saves the segment value without changing CS. A following near call
+pushes only IP in a separate instruction. `POP CS` (`0F`), ES and SS stack
+forms, immediate `PUSH` and `RETF imm16` (`CA`) remain unsupported.
+
+`CB` checks both SS words before testing CS equality and then the target
+byte. A different saved CS gives `CPU_UNSUPPORTED` even for an alias.
+SP can wrap between the two reads. Only success advances SP by four.
 
 `8F` decodes the full displacement before rejecting `/1`–`/7` or any
 register form (including `8F C0`–`8F C7`). Only the 24 memory `/0` forms
 read SS:SP. They save the whole word before writing overlapping bytes and
 advance SP only after the checked store succeeds. FLAGS are unchanged.
 
-Instruction fetch, fall-through and near transfers can reach any byte of the
+`FF` decodes ModR/M and any displacement before rejecting `/0`, `/1`, `/3`
+and `/5`–`/7` (including far transfers and word `PUSH`) without reading the
+operand. For `/2` and `/4`, r/m selects the source. `JMP SP` needs no stack
+access; `CALL SP` targets the original SP. A bad source word gives `CPU_MEMORY`;
+an unmapped CS target byte gives `CPU_FETCH` before the call can push.
+An invalid push gives `CPU_MEMORY` without writing either byte. All three
+faults leave IP at `FF`. Neither instruction changes CS or FLAGS.
+
+Instruction fetch, fall-through and same-segment transfers can reach any byte of the
 [COM segment](runtime.md#execution-bounds), including the PSP, stack, copied
 code and zero-filled space past EOF. A byte fetch at `FFFFh` advances IP to
 `0000h`. Word operations use explicit little-endian byte accesses, accept
@@ -88,7 +105,7 @@ odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
 byte to `0000h`; this is an intentional safety difference from an 8086.
 
 Unsupported: segment overrides other than `2E 89 /r` to memory and `26 AC`, prefix chains,
-CS and SS loads, far control flow, guest allocation, 80186+ instructions,
+CS and SS loads, far calls and jumps, returns that change CS, `IRET`, guest allocation, 80186+ instructions,
 guest handler dispatch, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
 except repeats cost [one per byte attempted](../decisions/0006-repeat-budget.md)
@@ -144,6 +161,14 @@ The [direct AX probe](../../tests/fixtures/test-moffs.asm) places `A3` at `0115h
 The [DS stack probe](../../tests/fixtures/test-ds-stack.asm) saves DS, loads DS directly from PSP:002Ch and checks the environment string count and `C:` prefix. After `POP DS` it checks DS and SP against their entry values, prints `DS STACK OK` plus CRLF and returns via the PSP. CPU tests also exercise an independent pop from an odd SS word, a subsequent fault through the new DS, SP and IP wrap, and incomplete stack words.
 
 The [memory POP probe](../../tests/fixtures/test-pop-mem.asm) pops `1234h` into DS:016D (`8F 06 6D 01` at `0109h`) and tests CF and ZF before comparing SP or data. With DS loaded from PSP:002Ch, `8F 46 00` at `012Ah` pops `ABCDh` into SS:017D. Using DS instead would overwrite the first word. The probe restores DS, checks SP, both words and their guards, prints `POP MEM OK` plus CRLF and returns via the PSP.
+
+The [indirect jump probe](../../tests/fixtures/test-jmp-indirect.asm) jumps through AX (`FF E0` at `0108h`) and checks CF, ZF, SP and AX. After a memory POP, `FF 26 77 01` at `0121h` takes the offset `0127h` from DS:0177. With DS one paragraph below SS, `FF 66 00` at `0134h` jumps through SS:018A to `013Ch`; DS:018A would lead to failure. The probe restores DS, checks SP, both words and their guards, prints `JMP INDIRECT OK` plus CRLF and returns via the PSP.
+
+The [indirect call probe](../../tests/fixtures/test-call-indirect.asm) calls through AX (`FF D0` at `0108h`), DS:01A3 (`FF 16 A3 01` at `0113h`) and SS:01B6 (`FF 56 00` at `0129h`). The first callee tests CF and ZF before comparing AX. For the last call DS:BP points to a failure offset. The callees check the return words `010Ah`, `0117h` and `012Ch` respectively before returning with distinct markers. The caller checks the markers, SP and guarded slots, prints `CALL INDIRECT OK` plus CRLF and returns via the PSP.
+
+The [PUSH CS probe](../../tests/fixtures/test-push-cs.asm) loads DS from PSP:002Ch, then executes `0E` at `0110h` and `FF D0` at `0111h`. The callee checks CF and ZF before comparing SS:[BP] with the return IP `0113h` and SS:[BP+2] with CS saved in DX. Near `RET` leaves the saved CS for `POP AX`. The caller checks AX, the callee marker and SP, restores DS, prints `PUSH CS OK` plus CRLF and returns via the PSP.
+
+The [RETF probe](../../tests/fixtures/test-retf.asm) changes DS, then executes `PUSH CS` at `010Fh` and `CALL AX` at `0110h`. The callee checks the return IP `0112h` and saved CS through SS:BP, sets a marker, ZF and CF, then executes `CB` at `013Dh`. The caller tests both flags before comparing the marker and entry SP. It restores DS, prints `RETF OK` plus CRLF and returns via the PSP with near `RET`.
 
 The [vector probe](../../tests/fixtures/test-vectors.asm) saves DS and loads the environment segment, then queries all 256 vectors. It checks carry, AX, DS and both words of ES:BX before restoring DS, writing `VECTORS OK` plus CRLF and returning via the PSP. A `MOVSB` to the default address still faults.
 

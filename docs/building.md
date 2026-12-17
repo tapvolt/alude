@@ -46,7 +46,9 @@ make build/test-segments.com build/test-cs-store.com build/test-version.com \
      build/test-environment.com build/test-moffs.com build/test-ds-stack.com \
      build/test-vectors.com build/test-set-vectors.com build/test-les.com build/test-lds.com \
      build/test-neg.com build/test-es-lodsb.com build/test-stosb.com build/test-rep-stosb.com \
-     build/test-repne-scasb.com build/test-stc.com build/test-pop-mem.com
+     build/test-repne-scasb.com build/test-stc.com build/test-pop-mem.com \
+     build/test-jmp-indirect.com build/test-call-indirect.com build/test-push-cs.com \
+     build/test-retf.com
 ./build/alude build/test-segments.com | od -An -tx1  # CS, DS, ES, SS, PSP:0002 and PSP:002C
 ./build/alude build/test-cs-store.com               # CS OK
 ./build/alude build/test-version.com                # DOS 3.30
@@ -54,6 +56,10 @@ make build/test-segments.com build/test-cs-store.com build/test-version.com \
 ./build/alude build/test-moffs.com                  # AX OK
 ./build/alude build/test-ds-stack.com               # DS STACK OK
 ./build/alude build/test-pop-mem.com                # POP MEM OK
+./build/alude build/test-jmp-indirect.com           # JMP INDIRECT OK
+./build/alude build/test-call-indirect.com          # CALL INDIRECT OK
+./build/alude build/test-push-cs.com                # PUSH CS OK
+./build/alude build/test-retf.com                   # RETF OK
 ./build/alude build/test-vectors.com                # VECTORS OK
 ./build/alude build/test-set-vectors.com            # SET VECTORS OK
 ./build/alude build/test-les.com                    # LES OK

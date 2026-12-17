@@ -123,6 +123,10 @@ check_output 'REPNE SCASB OK\r\n' build/test-repne-scasb.com
 check_output 'C:\\APP.COM\r\n' build/test-environment.com
 check_output 'DS STACK OK\r\n' build/test-ds-stack.com
 check_output 'POP MEM OK\r\n' build/test-pop-mem.com
+check_output 'JMP INDIRECT OK\r\n' build/test-jmp-indirect.com
+check_output 'CALL INDIRECT OK\r\n' build/test-call-indirect.com
+check_output 'PUSH CS OK\r\n' build/test-push-cs.com
+check_output 'RETF OK\r\n' build/test-retf.com
 check_output 'VECTORS OK\r\n' build/test-vectors.com
 check_output 'SET VECTORS OK\r\n' build/test-set-vectors.com
 check_output 'LES OK\r\n' build/test-les.com
@@ -150,6 +154,10 @@ check_output 'REPNE SCASB OK\r\n' build/test-repne-scasb.com
 check_output 'C:\\APP.COM\r\n' build/test-environment.com
 check_output 'DS STACK OK\r\n' build/test-ds-stack.com
 check_output 'POP MEM OK\r\n' build/test-pop-mem.com
+check_output 'JMP INDIRECT OK\r\n' build/test-jmp-indirect.com
+check_output 'CALL INDIRECT OK\r\n' build/test-call-indirect.com
+check_output 'PUSH CS OK\r\n' build/test-push-cs.com
+check_output 'RETF OK\r\n' build/test-retf.com
 check_output 'VECTORS OK\r\n' build/test-vectors.com
 check_output 'SET VECTORS OK\r\n' build/test-set-vectors.com
 check_output 'LES OK\r\n' build/test-les.com
@@ -312,6 +320,48 @@ printf '\217\006\377\377' > "$image" # POP word [FFFFh]
 reject 'invalid guest memory access (IP=0100, value=00)'
 printf '\274\377\377\217\006\000\002' > "$image" # MOV SP,FFFFh / POP word [0200h]
 reject 'invalid guest memory access (IP=0103, value=00)'
+printf '\377\340' > "$image" # JMP AX with AX=0 reaches PSP:0000
+check_output '' "$image"
+printf '\377\350' > "$image" # FF /5 register form
+reject 'unsupported opcode (IP=0100, value=FF)'
+printf '\377\056\377\377' > "$image" # far JMP rejected before accessing [FFFFh]
+reject 'unsupported opcode (IP=0100, value=FF)'
+printf '\377\046\377\377' > "$image" # near JMP word [FFFFh]
+reject 'invalid guest memory access (IP=0100, value=00)'
+printf '\270\006\001\377\340\220\364' > "$image" # JMP AX skips NOP and lands on HLT
+reject 'unsupported opcode (IP=0106, value=F4)'
+printf '\377\320' > "$image" # CALL AX with AX=0 reaches PSP:0000
+check_output '' "$image"
+printf '\377\330' > "$image" # FF /3 register form
+reject 'unsupported opcode (IP=0100, value=FF)'
+printf '\377\036\377\377' > "$image" # far CALL rejected before accessing [FFFFh]
+reject 'unsupported opcode (IP=0100, value=FF)'
+printf '\377\026\377\377' > "$image" # near CALL word [FFFFh]
+reject 'invalid guest memory access (IP=0100, value=00)'
+printf '\274\001\000\377\320' > "$image" # CALL AX with SP=1 cannot push the return IP
+reject 'invalid guest memory access (IP=0103, value=00)'
+printf '\270\006\001\377\320\220\364' > "$image" # CALL AX skips NOP and lands on HLT
+reject 'unsupported opcode (IP=0106, value=F4)'
+printf '\016\130\303' > "$image" # PUSH CS; POP AX; RET via the PSP
+check_output '' "$image"
+printf '\274\001\000\016' > "$image" # MOV SP,1 / PUSH CS
+reject 'invalid guest memory access (IP=0103, value=00)'
+printf '\016\313' > "$image" # PUSH CS alone gives RETF IP=0200h, saved CS=0000h (mismatch)
+reject 'unsupported opcode (IP=0101, value=CB)'
+printf '\016\061\300\120\313' > "$image" # PUSH CS; XOR AX,AX; PUSH AX; RETF to PSP:0000
+check_output '' "$image"
+printf '\274\375\377\313' > "$image" # MOV SP,FFFDh; RETF cannot read CS at FFFFh
+reject 'invalid guest memory access (IP=0103, value=00)'
+printf '\016\270\006\001\120\313\364' > "$image" # RETF to HLT
+reject 'unsupported opcode (IP=0106, value=F4)'
+printf '\312\000\000' > "$image" # RETF imm16
+reject 'unsupported opcode (IP=0100, value=CA)'
+printf '\056\313' > "$image" # CS override on RETF
+reject 'unsupported opcode (IP=0100, value=2E)'
+printf '\017' > "$image" # POP CS
+reject 'unsupported opcode (IP=0100, value=0F)'
+printf '\056\016' > "$image" # CS override on PUSH CS
+reject 'unsupported opcode (IP=0100, value=2E)'
 # Store INT 20h at PSP:0002h and RET there via PUSH BX.
 printf '\273\002\000\270\315\040\211\007\123\303' > "$image"
 check 0 "$image"

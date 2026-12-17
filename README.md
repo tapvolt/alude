@@ -122,6 +122,14 @@ Both suites also verified that the [STC probe](tests/fixtures/test-stc.asm) sets
 
 At 72 and 640 KiB the [memory POP probe](tests/fixtures/test-pop-mem.asm) verified two guarded word stores, preserved carry and zero flags, and a balanced stack. It printed `POP MEM OK` plus CRLF and returned 0 on both host and vamos.
 
+At both sizes the [indirect jump probe](tests/fixtures/test-jmp-indirect.asm) jumped through AX, a word written by `POP` and a BP-based word in SS while DS pointed elsewhere. It printed `JMP INDIRECT OK` plus CRLF and returned 0 on host and vamos.
+
+The [indirect call probe](tests/fixtures/test-call-indirect.asm) called three routines through AX, an odd DS word and a BP-based SS word. It checked the saved return addresses and stack balance, printed `CALL INDIRECT OK` plus CRLF and returned 0 on host and vamos at 72 and 640 KiB.
+
+At both sizes the [PUSH CS probe](tests/fixtures/test-push-cs.asm) checked the return IP and saved CS after `PUSH CS; CALL AX`. It balanced the stack with near `RET` and `POP AX`, printed `PUSH CS OK` plus CRLF and returned 0 on host and vamos.
+
+The [RETF probe](tests/fixtures/test-retf.asm) checked the same two words with DS changed. A single `RETF` restored the entry SP and preserved carry and zero. It printed `RETF OK` plus CRLF and returned 0 on host and vamos at 72 and 640 KiB.
+
 The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and don’t run these probes. See [running the tests](docs/testing.md) for commands and coverage.
 
 ## Roadmap
@@ -134,7 +142,9 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and do
   `REPNE SCASB` (`F2 AE`) compares AL with bytes at ES:DI until a match or CX reaches zero. It charges only for bytes attempted (minimum one) and leaves the last comparison flags visible. Bare `SCASB` and word scans remain unsupported.
   Unprefixed [`STC`](docs/architecture/runtime.md#set-carry) (`F9`) sets the carry flag without changing any other flag. `CLC` and `CMC` remain unsupported.
   Unprefixed [`POP m16`](docs/architecture/runtime.md#popping-a-word-into-memory) (`8F /0`) pops a word into memory. If the store fails, the word stays on the stack. Register pops still use `58`–`5F`.
-- **Next:** consider near indirect `JMP r/m16` (`FF /4`) for the argument parser in the [static DOS startup trace](docs/research/freedos-find.md#turbo-c-before-and-after-main). Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
+  [Near indirect `CALL r/m16`](docs/architecture/runtime.md#near-indirect-calls) (`FF /2`) and [near indirect `JMP r/m16`](docs/architecture/runtime.md#near-indirect-jumps) (`FF /4`) take an absolute offset from a register or memory. Only the call pushes a return IP, just like relative `CALL` (`E8`). Neither changes flags. Far calls, far jumps and other `FF` forms remain unsupported.
+  Unprefixed [`PUSH CS`](docs/architecture/runtime.md#saving-cs) (`0E`) saves the code segment without changing it. A following near call still pushes only IP. Unprefixed [same-CS `RETF`](docs/architecture/runtime.md#same-cs-returns) (`CB`) consumes both words only if the saved CS matches the current CS exactly. `RETF imm16`, `POP CS` and CS changes remain unsupported.
+- **Next:** investigate word pushes (`FF /6`) from the [static DOS startup trace](docs/research/freedos-find.md#turbo-c-before-and-after-main). Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
 - **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 
 The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.

@@ -525,9 +525,12 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
             if (stop != CPU_OK)
                 goto fault;
             cpu->reg[SP] = (uint16_t)(cpu->reg[SP] + 2u);
-        } else if (op == 0x1e || op == 0x1f) { /* PUSH DS / POP DS */
-            stop = op == 0x1e ? push_word(cpu, memory, cpu->ds)
-                              : pop_word(cpu, memory, &cpu->ds);
+        } else if (op == 0x0e || op == 0x1e) { /* PUSH CS / PUSH DS */
+            stop = push_word(cpu, memory, op == 0x0e ? cpu->cs : cpu->ds);
+            if (stop != CPU_OK)
+                goto fault;
+        } else if (op == 0x1f) { /* POP DS */
+            stop = pop_word(cpu, memory, &cpu->ds);
             if (stop != CPU_OK)
                 goto fault;
         } else if (op >= 0x50u && op <= 0x57u) {
@@ -594,6 +597,24 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
             if (!set_target(memory, cpu,
                             (uint16_t)(cpu->ip + (uint16_t)(int16_t)displacement)))
                 goto fetch_fault;
+        } else if (op == 0xff) { /* Near indirect CALL /2 or JMP /4 */
+            CpuModRm modrm;
+            unsigned target;
+            if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
+                goto fetch_fault;
+            if (modrm.reg != 2 && modrm.reg != 4)
+                goto unsupported;
+            stop = read_rm(cpu, memory, &modrm, 16, &target);
+            if (stop != CPU_OK)
+                goto fault;
+            uint16_t return_ip = cpu->ip;
+            if (!set_target(memory, cpu, (uint16_t)target))
+                goto fetch_fault;
+            if (modrm.reg == 2) {
+                stop = push_word(cpu, memory, return_ip);
+                if (stop != CPU_OK)
+                    goto fault;
+            }
         } else if (op >= 0xe0u && op <= 0xe3u) {
             uint8_t byte;
             uint16_t count = cpu->reg[CX];
@@ -632,6 +653,19 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
             if (!set_target(memory, cpu, target))
                 goto fetch_fault;
             cpu->reg[SP] = (uint16_t)(cpu->reg[SP] + 2u + adjustment);
+        } else if (op == 0xcb) { /* RETF within the current CS only */
+            uint16_t sp = cpu->reg[SP], target, saved_cs;
+            /* SP can wrap between stack words, never within one. */
+            if (!guest_read16(memory, cpu->ss, sp, &target) ||
+                !guest_read16(memory, cpu->ss, (uint16_t)(sp + 2u), &saved_cs)) {
+                stop = CPU_MEMORY;
+                goto fault;
+            }
+            if (saved_cs != cpu->cs)
+                goto unsupported;
+            if (!set_target(memory, cpu, target))
+                goto fetch_fault;
+            cpu->reg[SP] = (uint16_t)(sp + 4u);
         } else if (op == 0xcd) {
             if (!fetch_byte(memory, cpu->cs, &cpu->ip, value))
                 goto fetch_fault;

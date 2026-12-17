@@ -157,6 +157,10 @@ At 72 and 640 KiB the [startup exit probe](tests/fixtures/test-startup-exit.asm)
 
 At 72 and 640 KiB the [startup environment probe](tests/fixtures/test-startup-env.asm) found `C:\APP.COM` by scanning the environment rather than assuming a path offset. It copied the name and its NUL without touching the pad, then repeated the check with two local variables and a different name. On host and vamos it printed `STARTUP ENV OK` plus CRLF and returned 0 via the PSP.
 
+At 72 and 640 KiB the [startup tail probe](tests/fixtures/test-startup-tail.asm) left its buffer untouched for an empty tail. For `Amiga` and 125 ASCII zeros it copied the argument without the leading space or trailing CR, added a NUL and checked every byte. On host and vamos the three cases printed `STARTUP TAIL EMPTY OK`, `STARTUP TAIL ARG OK` and `STARTUP TAIL LIMIT OK` respectively, each with CRLF and status 0. Only the probe parses these bytes, not ALUDE.
+
+The [startup quotes probe](tests/fixtures/test-startup-quotes.asm) built two strings for both `Amiga OS` and `'Amiga OS'` in a POSIX shell. Only `'"Amiga OS"'` put literal double quotes in the tail, so the probe kept the space in one string. At 72 and 640 KiB on host and vamos it printed `STARTUP QUOTES TWO OK` or `STARTUP QUOTES ONE OK` respectively, with CRLF and status 0.
+
 The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and don’t run these probes. See [running the tests](docs/testing.md) for commands and coverage.
 
 ## Roadmap
@@ -179,7 +183,7 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and do
   [Logical word shifts by CL](docs/architecture/runtime.md#word-shifts-by-cl) support `SHL` and `SHR` on registers only. They use the full eight-bit count and cost one unit even at CL=0.
   Unprefixed [`CLI` and `STI`](docs/architecture/runtime.md#guest-interrupt-flag) clear and set the guest interrupt flag. They never mask software `INT` calls or change host interrupts.
   Unprefixed [`MOV SS,r/m16`](docs/decisions/0021-stack-segment-loads.md) loads SS from a register or memory without changing SP or flags. A push from SP=0 in the entry stack segment overwrites the zero return word. Restoring SS and SP alone won’t restore that word for `RET`.
-- **Next:** test how a guest builds a single argument from the [counted PSP command tail](docs/research/freedos-find.md#tail-argv-and-shell-are-different-layers) without reading past its CR. Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
+- **Next:** test how a guest passes a [program name and argument](docs/research/freedos-find.md#turbo-c-before-and-after-main) to a local routine through a table of offsets. Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
 - **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 
 The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.

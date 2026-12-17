@@ -99,7 +99,7 @@ PROBES = build/test-psp.com build/test-write.com build/test-copy.com \
 	build/test-bios-ticks.com build/test-resize.com build/test-vectors.com build/test-set-vectors.com \
 	build/test-les.com build/test-lds.com build/test-mov-ss.com build/test-startup.com \
 	build/test-startup-time.com build/test-startup-args.com build/test-startup-exit.com \
-	build/test-startup-env.com
+	build/test-startup-env.com build/test-startup-tail.com build/test-startup-quotes.com
 build/test-psp.com: tests/fixtures/psp.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-write.com: tests/fixtures/test-write.asm | build
@@ -177,6 +177,10 @@ build/test-startup-args.com: tests/fixtures/test-startup-args.asm | build
 build/test-startup-exit.com: tests/fixtures/test-startup-exit.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-startup-env.com: tests/fixtures/test-startup-env.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-startup-tail.com: tests/fixtures/test-startup-tail.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-startup-quotes.com: tests/fixtures/test-startup-quotes.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-vectors.com: tests/fixtures/test-vectors.asm | build
 	$(NASM) -f bin -o $@ $<

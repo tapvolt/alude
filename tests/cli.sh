@@ -54,6 +54,35 @@ check_startup_exit() {
     printf 'STARTUP EXIT OK\r\n' | cmp - "$tmp/out"
 }
 
+check_startup_tail() {
+    check_output 'STARTUP TAIL EMPTY OK\r\n' build/test-startup-tail.com
+    check_output 'STARTUP TAIL ARG OK\r\n' build/test-startup-tail.com Amiga
+    check_output 'STARTUP TAIL LIMIT OK\r\n' build/test-startup-tail.com "$limit"
+    check 2 build/test-startup-tail.com AmigX
+    test ! -s "$tmp/out"
+    check 2 build/test-startup-tail.com Amiga OS
+    test ! -s "$tmp/out"
+    check 2 build/test-startup-tail.com ''
+    test ! -s "$tmp/out"
+}
+
+check_startup_quotes() {
+    # Only the third spelling delivers literal double quotes to the guest.
+    check_output 'STARTUP QUOTES TWO OK\r\n' build/test-startup-quotes.com Amiga OS
+    check_output 'STARTUP QUOTES TWO OK\r\n' build/test-startup-quotes.com 'Amiga OS'
+    check_output 'STARTUP QUOTES ONE OK\r\n' build/test-startup-quotes.com '"Amiga OS"'
+    check 2 build/test-startup-quotes.com AmigX OS
+    test ! -s "$tmp/out"
+    check 2 build/test-startup-quotes.com '"Amiga OX"'
+    test ! -s "$tmp/out"
+    check 2 build/test-startup-quotes.com Amiga OS extra
+    test ! -s "$tmp/out"
+    check 2 build/test-startup-quotes.com '"Amiga OS'
+    test ! -s "$tmp/out"
+    check 2 build/test-startup-quotes.com "$limit"
+    test ! -s "$tmp/out"
+}
+
 reject() {
     check 10 "$image"
     grep -F "ALUDE: $1" "$tmp/out" >/dev/null
@@ -150,6 +179,8 @@ check_output 'STARTUP TIME OK\r\n' build/test-startup-time.com
 check_output 'STARTUP ARGS OK\r\n' build/test-startup-args.com
 check_startup_exit
 check_output 'STARTUP ENV OK\r\n' build/test-startup-env.com
+check_startup_tail
+check_startup_quotes
 check_output "\000\r1$launch_end" build/test-psp.com
 check_output "\0013 alpha beta\r1$launch_end" build/test-psp.com alpha beta
 check_output "\0001 \r1$launch_end" build/test-psp.com ''
@@ -194,6 +225,8 @@ check_output 'STARTUP TIME OK\r\n' build/test-startup-time.com
 check_output 'STARTUP ARGS OK\r\n' build/test-startup-args.com
 check_startup_exit
 check_output 'STARTUP ENV OK\r\n' build/test-startup-env.com
+check_startup_tail
+check_startup_quotes
 check_output '\000\r1\0000\0022' build/test-psp.com
 printf 'MinRAM=73\nMaxRAM=73\n' > "$config"
 check_output "$segments\0100\0022$environment" build/test-segments.com # 40 12: 73 KiB

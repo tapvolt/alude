@@ -925,6 +925,224 @@ static void ds_stack_wrap(void)
     check_cpu(&cpu, &expected);
 }
 
+static void pop_mem_modrm(void)
+{
+    /* Four 32-byte windows. Expected backing indices for no displacement
+     * (direct 9), disp8 -2 (except [BP+0]) and disp16 FFFDh (wrap). */
+    enum { D = 32, S = 96 };
+    static const uint8_t dest[3][8] = {
+        {D+20, D+22, S+24, S+26, D+13, D+15, D+9,  D+7},
+        {D+18, D+20, S+22, S+24, D+11, D+13, S+11, D+5},
+        {D+17, D+19, S+21, S+23, D+10, D+12, S+8,  D+4}
+    };
+    const Cpu initial = {
+        {0x1234, 2, 3, 7, 29, 11, 13, 15}, 0x1000, 0x1002, 0x1004, 0x1006, 0, 0xf6d7
+    };
+    uint8_t bytes[128], result[sizeof bytes];
+    GuestMemory map = {bytes, sizeof bytes, 0x10000, sizeof bytes};
+    for (unsigned byte = 0; byte < 256; ++byte) {
+        unsigned mod = byte >> 6, rm = byte & 7;
+        int direct = mod == 0 && rm == 6;
+        Cpu cpu = initial, expected = cpu;
+        memset(bytes, 0xa5, sizeof bytes);
+        bytes[0] = 0x8f;
+        bytes[1] = byte;
+        if (direct)
+            memcpy(bytes + 2, "\x09\x00", 2);
+        else if (mod == 1)
+            bytes[2] = rm == 6 ? 0 : 0xfe;
+        else if (mod == 2)
+            memcpy(bytes + 2, "\xfd\xff", 2);
+        memcpy(bytes + S + 29, "Ss", 2);
+        memcpy(result, bytes, sizeof bytes);
+        size_t budget = 1;
+        uint8_t value = 0;
+        CpuStop stop = cpu_run(&cpu, &map, &budget, &value);
+        assert(!budget);
+        if (mod != 3 && !(byte & 0x38)) {
+            assert(stop == CPU_BUDGET);
+            expected.ip = direct ? 4 : 2 + mod;
+            expected.reg[SP] = 31;
+            memcpy(result + dest[mod][rm], "Ss", 2);
+        } else {
+            assert(stop == CPU_UNSUPPORTED && value == 0x8f);
+        }
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(bytes, result, sizeof bytes));
+    }
+}
+
+static void pop_mem_bounds(void)
+{
+    /* POP [0301]. Swap DS and SS to truncate each word independently. */
+    for (int short_dest = 0; short_dest <= 1; ++short_dest) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        cpu.reg[SP] = 0x301;
+        if (short_dest) {
+            cpu.ds = split_cpu.ss;
+            cpu.ss = split_cpu.ds;
+        }
+        Cpu expected = cpu;
+        memcpy(segment, "\x8f\x06\x01\x03", 4);
+        size_t budget = 3;
+        uint8_t value;
+        for (map.length = 0x3201; map.length < 0x3203; ++map.length) {
+            assert(cpu_run(&cpu, &map, &budget, &value) == CPU_MEMORY);
+            assert(budget == 0x3203 - map.length);
+            check_cpu(&cpu, &expected);
+            check_windows("[Dd]", "[Ee]", "[Ss]");
+        }
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip += 4;
+        expected.reg[SP] = 0x303;
+        check_cpu(&cpu, &expected);
+        const char *result = short_dest ? "[Dd]" : "[Ss]";
+        check_windows(result, "[Ee]", result);
+        assert(!memcmp(segment, "\x8f\x06\x01\x03", 4));
+    }
+
+    /* 26, F2 and F3 have separate exhaustive follower tests. */
+    static const uint8_t prefixes[] = {0x2e, 0x36, 0x3e, 0xf0};
+    GuestMemory map = split_map();
+    for (size_t i = 0; i < sizeof prefixes; ++i) {
+        Cpu cpu = split_cpu;
+        cpu.reg[SP] = 0x301;
+        Cpu expected = cpu;
+        const uint8_t code[] = {prefixes[i], 0x8f, 6, 1, 3};
+        memcpy(segment, code, sizeof code);
+        size_t budget = 2;
+        uint8_t value = 0;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_UNSUPPORTED && budget == 1);
+        assert(value == prefixes[i] && !memcmp(segment, code, sizeof code));
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", "[Ee]", "[Ss]");
+    }
+}
+
+static void pop_mem_aliases(void)
+{
+    /* DS:0201 aliases SS:0301. Check both overlap directions and equality. */
+    static const char *const results[] = {"[ABBy]", "[xABy]", "[xAAB]"};
+    Cpu cpu = copy_cpu;
+    cpu.ds = 0x1010;
+    cpu.reg[SP] = 0x301;
+    Cpu expected = cpu;
+    expected.ip += 4;
+    expected.reg[SP] += 2;
+    for (unsigned i = 0; i < 3; ++i) {
+        Cpu attempt = cpu;
+        const uint8_t code[] = {0x8f, 6, i, 2};
+        memcpy(segment + COM_ENTRY, code, sizeof code);
+        memcpy(segment + 0x2ff, "[xABy]", 6);
+        assert(step(&attempt, com_map) == CPU_BUDGET);
+        check_cpu(&attempt, &expected);
+        assert(!memcmp(segment + 0x2ff, results[i], 6));
+    }
+
+    /* DS:0004 replaces the next instruction at CS:0104 with INT 21h. */
+    memcpy(segment + COM_ENTRY, "\x8f\x06\x04\x00\xf4\xf4", 6);
+    memcpy(segment + 0x300, "[\xcd\x21]", 4);
+    size_t budget = 2;
+    uint8_t value;
+    assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_INT && !budget && value == 0x21);
+    expected.ip += 2;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + COM_ENTRY, "\x8f\x06\x04\x00\xcd\x21", 6));
+    assert(!memcmp(segment + 0x300, "[\xcd\x21]", 4));
+}
+
+static void pop_mem_wrap(void)
+{
+    /* Both offset zero and the linear continuation are mapped. */
+    Cpu cpu = copy_cpu, expected;
+    uint8_t value;
+    size_t budget = 2;
+    cpu.reg[SP] = 0x301;
+    memcpy(wide + 0x300, "[AB]", 4);
+    memcpy(wide + 0x400, "[xy]", 4);
+    memcpy(wide + 0xfffd, "\x8f\x06\x01\x04", 4);
+    wide[0] = 4;
+    cpu.ip = 0xfffd; /* disp16 starts at FFFFh */
+    expected = cpu;
+    assert(cpu_run(&cpu, &wide_map, &budget, &value) == CPU_FETCH && budget == 1);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0x300, "[AB]", 4) && !memcmp(wide + 0x400, "[xy]", 4));
+
+    wide[0xffff] = 0x8f;
+    memcpy(wide, "\x06\x01\x04", 3);
+    cpu.ip = 0xffff; /* ModR/M at 0000h */
+    assert(step(&cpu, wide_map) == CPU_BUDGET);
+    expected.ip = 3;
+    expected.reg[SP] = 0x303;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0x400, "[AB]", 4));
+
+    memcpy(wide + COM_ENTRY, "\x8f\x07", 2); /* POP [BX] */
+    /* Put the source, then the destination, at FFFFh and retry at FFFEh. */
+    static const unsigned edge[] = {SP, BX};
+    for (unsigned i = 0; i < 2; ++i) {
+        cpu = copy_cpu;
+        cpu.reg[SP] = cpu.reg[BX] = 0x301;
+        cpu.reg[edge[i]] = 0xffff;
+        expected = cpu;
+        memcpy(wide + 0x300, "[AB]", 4);
+        memcpy(wide + 0xfffd, "[XY]", 4);
+        budget = 2;
+        assert(cpu_run(&cpu, &wide_map, &budget, &value) == CPU_MEMORY && budget == 1);
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(wide + 0xfffd, "[XY]", 4) && !memcmp(wide + 0x300, "[AB]", 4));
+        assert(!memcmp(wide, "\x06\x01\x04", 3));
+
+        cpu.reg[edge[i]] = 0xfffe;
+        expected = cpu;
+        expected.reg[SP] = edge[i] == SP ? 0 : 0x303;
+        expected.ip += 2;
+        assert(cpu_run(&cpu, &wide_map, &budget, &value) == CPU_BUDGET && !budget);
+        check_cpu(&cpu, &expected);
+        const char *result = edge[i] == SP ? "[XY]" : "[AB]";
+        assert(!memcmp(wide + 0xfffd, result, 4) && !memcmp(wide + 0x300, result, 4));
+    }
+}
+
+static void pop_mem_budget(void)
+{
+    Cpu cpu = copy_cpu;
+    cpu.reg[SP] = 0x81;
+    cpu.flags = 0;
+    Cpu initial = cpu, expected = cpu;
+    GuestMemory map = limited(com_map, 0);
+    size_t budget = 0;
+    uint8_t value;
+    memcpy(segment + COM_ENTRY, "\x8f\x06\x91\x00\x8f\x06\xff\xff", 8);
+    memcpy(segment + 0x80, "[ABCD]", 6);
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_MEMORY && !budget);
+    map.length = COM_ENTRY;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_FETCH && budget == 1);
+    check_cpu(&cpu, &initial);
+
+    /* First POP commits even if the next fetch or the next store fails. */
+    expected.ip += 4;
+    expected.reg[SP] += 2;
+    static const struct { size_t length, units, left; CpuStop stop; } cases[] = {
+        {4, 1, 0, CPU_BUDGET},
+        {4, 2, 1, CPU_FETCH},
+        {8, 3, 1, CPU_MEMORY}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        cpu = initial;
+        budget = cases[i].units;
+        map.length = COM_ENTRY + cases[i].length;
+        memcpy(segment + 0x90, "[xy]", 4);
+        assert(cpu_run(&cpu, &map, &budget, &value) == cases[i].stop);
+        assert(budget == cases[i].left);
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment + 0x80, "[ABCD]", 6) && !memcmp(segment + 0x90, "[AB]", 4));
+    }
+}
+
 static void split_faults(void)
 {
     /* CS:00ff is below the map, but DS/ES/SS:00ff are mapped. Shorten
@@ -945,6 +1163,13 @@ static void split_faults(void)
         {{0x1f}, 1, 0x301, 0x3202, CPU_MEMORY},
         {{0x1e}, 1, 0x303, 0x3201, CPU_MEMORY}, /* SS:0301 unmapped */
         {{0x1f}, 1, 0x301, 0x3201, CPU_MEMORY},
+        {{0x8f, 0x06, 1, 3}, 4, 0x301, 0x3202, CPU_MEMORY}, /* short stack */
+        {{0x8f, 0x46, 0}, 3, 0x2fd, 0x3202, CPU_MEMORY}, /* short SS:[BP] destination */
+        {{0x8f, 0x82, 1, 3}, 4, 0x301, 0x3203, CPU_MEMORY}, /* unmapped SS:[BP+SI+0301] */
+        {{0x8f, 0x0e, 0xff, 0xff}, 4, 0x303, 4, CPU_UNSUPPORTED}, /* /1 before either access */
+        {{0x8f, 0x4e, 0}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x8f, 0x8e, 1, 3}, 4, 0x303, 4, CPU_UNSUPPORTED},
+        {{0x8f, 0xc0}, 2, 0x303, 2, CPU_UNSUPPORTED}, /* not the one-byte POP AX */
         {{0x06}, 1, 0x303, 1, CPU_UNSUPPORTED}, /* no ES, CS or SS stack forms */
         {{0x07}, 1, 0x301, 1, CPU_UNSUPPORTED},
         {{0x0e}, 1, 0x303, 1, CPU_UNSUPPORTED},
@@ -2979,6 +3204,11 @@ int main(void)
     split_stack();
     ds_stack();
     ds_stack_wrap();
+    pop_mem_modrm();
+    pop_mem_bounds();
+    pop_mem_aliases();
+    pop_mem_wrap();
+    pop_mem_budget();
     split_faults();
     alias_overlap();
     alias_fetch();

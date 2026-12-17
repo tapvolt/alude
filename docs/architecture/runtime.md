@@ -142,6 +142,14 @@ The opcode costs one unit. An incomplete offset gives `CPU_FETCH` before any dat
 
 SP wraps between accesses: a push from zero writes at `FFFEh` and a pop there returns SP to zero. A word starting at `FFFFh` or missing either mapped byte gives `CPU_MEMORY` at the original opcode without changing SP, DS or memory. Each fetched opcode costs one unit even on a stack fault. Only the unprefixed DS forms are supported among segment pushes and pops.
 
+## Popping a word into memory
+
+Unprefixed `POP m16` (`8F /0`) computes the 16-bit destination offset from the original registers. BP-based forms use SS; all others, including direct disp16, use DS. Read the entire little-endian word at the old SS:SP before writing either destination byte. Advance SP by two modulo 65,536 only after the checked word store succeeds. The pop does not clear the stack. Exact and partial overlaps work even through different segments, and the next fetch sees any modified code. Only IP, SP and the destination bytes can change; all FLAGS bits are preserved.
+
+Fetching `8F` costs one unit in total. Decode ModR/M and any displacement through CS first: a missing byte or a disp16 starting at `FFFFh` gives `CPU_FETCH` even for an unsupported extension. Reject `/1`–`/7` and all register forms with `CPU_UNSUPPORTED` reporting `8F` before accessing stack or data. Segment overrides, repeat prefixes and `LOCK` on `8F` report `CPU_UNSUPPORTED` at the first prefix. The one-byte register pops (`58`–`5F`) and `POP DS` (`1F`) are separate instructions.
+
+Both words may be odd. A word at `FFFEh` fits (SP wraps to zero if popped there); `FFFFh` or either missing byte gives `CPU_MEMORY`. Faults leave IP at the instruction start, with no SP advance or partial write. Spending the last unit on success stops past the pop before the next fetch. A later fetch or instruction fault does not undo the store or SP change.
+
 ## CS word stores
 
 `MOV [CS:mem],r16` (`2E 89 /r`) uses the normal 8086 effective offset but selects CS instead of DS or BP-based SS for this store alone. The ModR/M reg field selects the source word register. A successful store writes both bytes little-endian, even at an odd offset. Subsequent fetches see the new bytes. Only memory and IP change; there is no pending prefix or segment register update.

@@ -122,6 +122,7 @@ check_output 'REP STOSB OK\r\n' build/test-rep-stosb.com
 check_output 'REPNE SCASB OK\r\n' build/test-repne-scasb.com
 check_output 'C:\\APP.COM\r\n' build/test-environment.com
 check_output 'DS STACK OK\r\n' build/test-ds-stack.com
+check_output 'POP MEM OK\r\n' build/test-pop-mem.com
 check_output 'VECTORS OK\r\n' build/test-vectors.com
 check_output 'SET VECTORS OK\r\n' build/test-set-vectors.com
 check_output 'LES OK\r\n' build/test-les.com
@@ -148,6 +149,7 @@ check_output 'REP STOSB OK\r\n' build/test-rep-stosb.com
 check_output 'REPNE SCASB OK\r\n' build/test-repne-scasb.com
 check_output 'C:\\APP.COM\r\n' build/test-environment.com
 check_output 'DS STACK OK\r\n' build/test-ds-stack.com
+check_output 'POP MEM OK\r\n' build/test-pop-mem.com
 check_output 'VECTORS OK\r\n' build/test-vectors.com
 check_output 'SET VECTORS OK\r\n' build/test-set-vectors.com
 check_output 'LES OK\r\n' build/test-les.com
@@ -302,6 +304,14 @@ printf '\274\000\000\270\270\000\120\351\364\376' > "$image"
 reject 'invalid instruction fetch (IP=FFFE, value=00)'
 printf '\274\001\000\120' > "$image" # MOV SP,1 / PUSH AX
 reject 'invalid guest memory access (IP=0103'
+printf '\217\300' > "$image" # register form of 8F, not the one-byte POP AX
+reject 'unsupported opcode (IP=0100, value=8F)'
+printf '\217\016\377\377' > "$image" # 8F /1 rejected before accessing [FFFFh]
+reject 'unsupported opcode (IP=0100, value=8F)'
+printf '\217\006\377\377' > "$image" # POP word [FFFFh]
+reject 'invalid guest memory access (IP=0100, value=00)'
+printf '\274\377\377\217\006\000\002' > "$image" # MOV SP,FFFFh / POP word [0200h]
+reject 'invalid guest memory access (IP=0103, value=00)'
 # Store INT 20h at PSP:0002h and RET there via PUSH BX.
 printf '\273\002\000\270\315\040\211\007\123\303' > "$image"
 check 0 "$image"

@@ -22,7 +22,8 @@ DS and ES can change, but every offset remains 16 bits.
 | [Directional byte stores](runtime.md#directional-byte-stores) | `STOSB` (`AA`), `REP STOSB` (`F3 AA`), AL to ES:DI only |
 | [Directional byte scans](runtime.md#directional-byte-scans) | `REPNE SCASB` (`F2 AE`, also `REPNZ SCASB`), AL compared with ES:DI only |
 | [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) through DS:SI; `ES:LODSB` (`26 AC`, AL) through ES:SI |
-| Stack and calls | `PUSH r16`, `POP r16`, unprefixed [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL`, near `RET`, `RET imm16` |
+| Stack and calls | `PUSH r16`, `POP r16` (`58`–`5F`), unprefixed [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL`, near `RET`, `RET imm16` |
+| [Memory POP](runtime.md#popping-a-word-into-memory) | Unprefixed `POP m16` (`8F /0`, `mod` ≠ `11b`), DS or BP-based SS destination only |
 | Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 and r/m8 |
 | [Set carry](runtime.md#set-carry) | Unprefixed `STC` (`F9`), one byte and one unit. Sets CF without changing any other FLAGS bit. `CLC`, `CMC`, `CLI` and `STI` remain unsupported. |
 | [Add with carry](runtime.md#add-with-carry) | `ADC r16,r16` (`11 /r`) and `ADC r16,sign-extended imm8` (`83 /2 ib`), both with `mod=11b` only |
@@ -73,6 +74,11 @@ It can therefore produce `FFFFh`; the register-only encoding is unsupported.
 `PUSH SP` stores SP **after** decrement, as on the 8086/8088. `PUSH DS` and
 `POP DS` preserve FLAGS and use SS even when DS is unmapped. Stack forms for
 ES, CS and SS remain unsupported, as does the later immediate `PUSH`.
+
+`8F` decodes the full displacement before rejecting `/1`–`/7` or any
+register form (including `8F C0`–`8F C7`). Only the 24 memory `/0` forms
+read SS:SP. They save the whole word before writing overlapping bytes and
+advance SP only after the checked store succeeds. FLAGS are unchanged.
 
 Instruction fetch, fall-through and near transfers can reach any byte of the
 [COM segment](runtime.md#execution-bounds), including the PSP, stack, copied
@@ -136,6 +142,8 @@ The [environment probe](../../tests/fixtures/test-environment.asm) reads PSP:002
 The [direct AX probe](../../tests/fixtures/test-moffs.asm) places `A3` at `0115h` as in the [static startup trace](../research/freedos-find.md#turbo-c-before-and-after-main). It saves the DOS version at `01FF:0311`, reads the environment string count with `A1`, restores DS and reloads the version from `0200:0301`. CPU tests also check a store that patches the next offset across IP wrap, truncated encodings and data faults without partial writes.
 
 The [DS stack probe](../../tests/fixtures/test-ds-stack.asm) saves DS, loads DS directly from PSP:002Ch and checks the environment string count and `C:` prefix. After `POP DS` it checks DS and SP against their entry values, prints `DS STACK OK` plus CRLF and returns via the PSP. CPU tests also exercise an independent pop from an odd SS word, a subsequent fault through the new DS, SP and IP wrap, and incomplete stack words.
+
+The [memory POP probe](../../tests/fixtures/test-pop-mem.asm) pops `1234h` into DS:016D (`8F 06 6D 01` at `0109h`) and tests CF and ZF before comparing SP or data. With DS loaded from PSP:002Ch, `8F 46 00` at `012Ah` pops `ABCDh` into SS:017D. Using DS instead would overwrite the first word. The probe restores DS, checks SP, both words and their guards, prints `POP MEM OK` plus CRLF and returns via the PSP.
 
 The [vector probe](../../tests/fixtures/test-vectors.asm) saves DS and loads the environment segment, then queries all 256 vectors. It checks carry, AX, DS and both words of ES:BX before restoring DS, writing `VECTORS OK` plus CRLF and returning via the PSP. A `MOVSB` to the default address still faults.
 

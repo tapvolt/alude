@@ -83,6 +83,10 @@ For [STC](architecture/runtime.md#set-carry), both CPU suites compare the entire
 
 Both CLI suites require silent success for `F9 C3` and status 10 for `F3 F9` (unsupported `F3` at `0100h`) and `F9 F4` (unsupported `F4` at `0101h`).
 
+For [memory POP](architecture/runtime.md#popping-a-word-into-memory), both CPU suites compare all registers, FLAGS and the entire test window for all 256 ModR/M bytes (24 accepted, 232 rejected). Tests cover odd and wrapped offsets, IP and SP wrap, truncated encodings including `/1`, rejected prefixes, exact budgets and later faults. Shortening either word to zero or one byte must leave SP and memory intact; retrying with both bytes mapped must succeed. Alias tests cover equality, one-byte overlap in both directions and replacing the next instruction with `INT 21h` in a two-unit run.
+
+Both CLI suites require status 10 for `8F C0` and `8F 0E FF FF` (unsupported `8F` at `0100h`), `POP word [FFFFh]` (invalid memory at `0100h`) and `MOV SP,FFFFh; POP word [0200h]` (invalid memory at `0103h`).
+
 The [CLI tests](../tests/cli.sh) isolate `HOME` and the vamos `S:` volume to avoid using personal settings. Both suites check settings discovery, errors and guest-visible memory sizes. The host-only recording adapter checks that the CLI handles workspace failure before settings discovery, releases the workspace last and clears and releases exactly the successful guest allocation, including after fallback. A set/get program requires no extra host calls.
 
 ## DOS probes
@@ -114,6 +118,7 @@ Both CLI suites run test-only programs in addition to the eleven deployed exampl
 | [test-environment.com](../tests/fixtures/test-environment.asm) | `C:\APP.COM` | At 72 and 640 KiB, loads DS from the PSP environment pointer, checks the layout, prints the path directly and restores DS for CRLF. |
 | [test-moffs.com](../tests/fixtures/test-moffs.asm) | `AX OK` | Stores the DOS version with `A3`, reads the environment string count and reloads the version through a different DS with `A1`. |
 | [test-ds-stack.com](../tests/fixtures/test-ds-stack.asm) | `DS STACK OK` | At 72 and 640 KiB, saves DS on the stack, checks the environment through a new DS, then restores DS and verifies both DS and SP before returning via the PSP. |
+| [test-pop-mem.com](../tests/fixtures/test-pop-mem.asm) | `POP MEM OK` | At 72 and 640 KiB, pops into guarded odd words through DS and BP-based SS with DS changed. Checks CF, ZF and balanced SP, then returns 0 via the PSP. Not run by the ROM smoke tests. |
 | [test-vectors.com](../tests/fixtures/test-vectors.asm) | `VECTORS OK` | At 72 and 640 KiB, checks all 256 ES:BX results, AX, DS and carry before restoring DS and returning via the PSP. Not run by the ROM smoke tests. |
 | [test-set-vectors.com](../tests/fixtures/test-set-vectors.asm) | `SET VECTORS OK` | At 72 and 640 KiB, saves two vectors, replaces `00h`, checks the new value and untouched `01h`, restores and rechecks `00h`, then restores DS and returns via the PSP. Not run by the ROM smoke tests. |
 | [test-les.com](../tests/fixtures/test-les.asm) | `LES OK` | At 72 and 640 KiB, loads ES:DI from an odd pointer using the PSP environment segment, copies a marker through an alias into the image, checks both guards and returns via the PSP. Not run by the ROM smoke tests. |

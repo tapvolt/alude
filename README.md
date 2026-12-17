@@ -120,6 +120,8 @@ At 72 and 640 KiB the host and vamos suites run four test-only string probes:
 
 Both suites also verified that the [STC probe](tests/fixtures/test-stc.asm) sets carry without clearing the zero flag, takes a carry branch and adds the carry to DX. It printed `STC OK` plus CRLF and returned 0.
 
+At 72 and 640 KiB the [memory POP probe](tests/fixtures/test-pop-mem.asm) verified two guarded word stores, preserved carry and zero flags, and a balanced stack. It printed `POP MEM OK` plus CRLF and returned 0 on both host and vamos.
+
 The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and don’t run these probes. See [running the tests](docs/testing.md) for commands and coverage.
 
 ## Roadmap
@@ -131,7 +133,8 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and do
   Bare `STOSB` writes AL to ES:DI and moves DI forward or backward by one. `REP STOSB` repeats that store until CX reaches zero. Like `REP MOVSB`, it costs [one budget unit per byte attempted](docs/architecture/runtime.md#execution-bounds), minimum one. Word stores in this family remain unsupported.
   `REPNE SCASB` (`F2 AE`) compares AL with bytes at ES:DI until a match or CX reaches zero. It charges only for bytes attempted (minimum one) and leaves the last comparison flags visible. Bare `SCASB` and word scans remain unsupported.
   Unprefixed [`STC`](docs/architecture/runtime.md#set-carry) (`F9`) sets the carry flag without changing any other flag. `CLC` and `CMC` remain unsupported.
-- **Next:** consider popping a word from the stack into memory (`POP r/m16`, `8F /0`) for the argument parser in the [static DOS startup trace](docs/research/freedos-find.md#turbo-c-before-and-after-main). Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
+  Unprefixed [`POP m16`](docs/architecture/runtime.md#popping-a-word-into-memory) (`8F /0`) pops a word into memory. If the store fails, the word stays on the stack. Register pops still use `58`–`5F`.
+- **Next:** consider near indirect `JMP r/m16` (`FF /4`) for the argument parser in the [static DOS startup trace](docs/research/freedos-find.md#turbo-c-before-and-after-main). Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
 - **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 
 The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.

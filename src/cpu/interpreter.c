@@ -509,6 +509,22 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
                 goto fault;
             }
             cpu->reg[modrm.reg] = modrm.offset;
+        } else if (op == 0x8f) { /* POP m16 only */
+            CpuModRm modrm;
+            uint16_t word;
+            if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
+                goto fetch_fault;
+            if (modrm.reg != 0 || !modrm.is_memory)
+                goto unsupported;
+            /* Snapshot the stack word even for overlaps; the store can still fail. */
+            if (!guest_read16(memory, cpu->ss, cpu->reg[SP], &word)) {
+                stop = CPU_MEMORY;
+                goto fault;
+            }
+            stop = write_rm(cpu, memory, &modrm, 16, word);
+            if (stop != CPU_OK)
+                goto fault;
+            cpu->reg[SP] = (uint16_t)(cpu->reg[SP] + 2u);
         } else if (op == 0x1e || op == 0x1f) { /* PUSH DS / POP DS */
             stop = op == 0x1e ? push_word(cpu, memory, cpu->ds)
                               : pop_word(cpu, memory, &cpu->ds);

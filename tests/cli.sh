@@ -48,6 +48,12 @@ check_output() {
     printf '%b' "$expected_output" | cmp - "$tmp/out"
 }
 
+check_startup_exit() {
+    check_output 'STARTUP EXIT OK\r\n' build/test-startup-exit.com
+    check 1 build/test-startup-exit.com 1
+    printf 'STARTUP EXIT OK\r\n' | cmp - "$tmp/out"
+}
+
 reject() {
     check 10 "$image"
     grep -F "ALUDE: $1" "$tmp/out" >/dev/null
@@ -142,6 +148,8 @@ check_output 'LDS OK\r\n' build/test-lds.com
 check_output 'BIOS TICKS OK\r\n' build/test-bios-ticks.com
 check_output 'STARTUP TIME OK\r\n' build/test-startup-time.com
 check_output 'STARTUP ARGS OK\r\n' build/test-startup-args.com
+check_startup_exit
+check_output 'STARTUP ENV OK\r\n' build/test-startup-env.com
 check_output "\000\r1$launch_end" build/test-psp.com
 check_output "\0013 alpha beta\r1$launch_end" build/test-psp.com alpha beta
 check_output "\0001 \r1$launch_end" build/test-psp.com ''
@@ -184,6 +192,8 @@ check_output 'LDS OK\r\n' build/test-lds.com
 check_output 'BIOS TICKS OK\r\n' build/test-bios-ticks.com
 check_output 'STARTUP TIME OK\r\n' build/test-startup-time.com
 check_output 'STARTUP ARGS OK\r\n' build/test-startup-args.com
+check_startup_exit
+check_output 'STARTUP ENV OK\r\n' build/test-startup-env.com
 check_output '\000\r1\0000\0022' build/test-psp.com
 printf 'MinRAM=73\nMaxRAM=73\n' > "$config"
 check_output "$segments\0100\0022$environment" build/test-segments.com # 40 12: 73 KiB

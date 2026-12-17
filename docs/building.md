@@ -50,7 +50,8 @@ make build/test-segments.com build/test-cs-store.com build/test-version.com \
      build/test-jmp-indirect.com build/test-call-indirect.com build/test-push-cs.com \
      build/test-retf.com build/test-push-rm.com build/test-dec-mem.com build/test-xchg-mem.com \
      build/test-bios-ticks.com build/test-resize.com build/test-shift-cl.com build/test-mov-ss.com \
-     build/test-startup.com build/test-startup-time.com build/test-startup-args.com
+     build/test-startup.com build/test-startup-time.com build/test-startup-args.com \
+     build/test-startup-exit.com build/test-startup-env.com
 ./build/alude build/test-segments.com | od -An -tx1  # CS, DS, ES, SS, PSP:0002 and PSP:002C
 ./build/alude build/test-cs-store.com               # CS OK
 ./build/alude build/test-version.com                # DOS 3.30
@@ -83,7 +84,12 @@ make build/test-segments.com build/test-cs-store.com build/test-version.com \
 ./build/alude build/test-startup.com                # STARTUP OK
 ./build/alude build/test-startup-time.com           # STARTUP TIME OK
 ./build/alude build/test-startup-args.com           # STARTUP ARGS OK
+./build/alude build/test-startup-env.com            # STARTUP ENV OK, status 0
+./build/alude build/test-startup-exit.com           # STARTUP EXIT OK, status 0
+./build/alude build/test-startup-exit.com 1         # STARTUP EXIT OK, intentional status 1
 ```
+
+The last command tests a nonzero guest exit, so run it outside `set -e` or capture its status explicitly. Both runs must print the same line with CRLF. An invalid selector or failed assertion returns 2 without printing.
 
 ## Arguments and output
 

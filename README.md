@@ -153,6 +153,10 @@ At 72 and 640 KiB the [startup time probe](tests/fixtures/test-startup-time.asm)
 
 At 72 and 640 KiB the [startup arguments probe](tests/fixtures/test-startup-args.asm) checked that an indirect near call returned with the stack balanced. It then pushed two memory words, checked their order in a second callee and popped both in the caller. It printed `STARTUP ARGS OK` plus CRLF and returned 0 on host and vamos.
 
+At 72 and 640 KiB the [startup exit probe](tests/fixtures/test-startup-exit.asm) preserved the selected exit status through three cleanup calls and restoration of four interrupt vectors. On host and vamos it printed `STARTUP EXIT OK` plus CRLF once per run. INT 21h/AH=4Ch returned 0 with no argument and intentionally returned 1 with argument `1`.
+
+At 72 and 640 KiB the [startup environment probe](tests/fixtures/test-startup-env.asm) found `C:\APP.COM` by scanning the environment rather than assuming a path offset. It copied the name and its NUL without touching the pad, then repeated the check with two local variables and a different name. On host and vamos it printed `STARTUP ENV OK` plus CRLF and returned 0 via the PSP.
+
 The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and don’t run these probes. See [running the tests](docs/testing.md) for commands and coverage.
 
 ## Roadmap
@@ -175,7 +179,7 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and do
   [Logical word shifts by CL](docs/architecture/runtime.md#word-shifts-by-cl) support `SHL` and `SHR` on registers only. They use the full eight-bit count and cost one unit even at CL=0.
   Unprefixed [`CLI` and `STI`](docs/architecture/runtime.md#guest-interrupt-flag) clear and set the guest interrupt flag. They never mask software `INT` calls or change host interrupts.
   Unprefixed [`MOV SS,r/m16`](docs/decisions/0021-stack-segment-loads.md) loads SS from a register or memory without changing SP or flags. A push from SP=0 in the entry stack segment overwrites the zero return word. Restoring SS and SP alone won’t restore that word for `RET`.
-- **Next:** test whether exit codes 0 and 1 survive a synthetic cleanup sequence based on the [static termination trace](docs/research/freedos-find.md#turbo-c-before-and-after-main). Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
+- **Next:** test how a guest builds a single argument from the [counted PSP command tail](docs/research/freedos-find.md#tail-argv-and-shell-are-different-layers) without reading past its CR. Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
 - **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 
 The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.

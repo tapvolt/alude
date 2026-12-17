@@ -161,6 +161,8 @@ At 72 and 640 KiB the [startup tail probe](tests/fixtures/test-startup-tail.asm)
 
 The [startup quotes probe](tests/fixtures/test-startup-quotes.asm) built two strings for both `Amiga OS` and `'Amiga OS'` in a POSIX shell. Only `'"Amiga OS"'` put literal double quotes in the tail, so the probe kept the space in one string. At 72 and 640 KiB on host and vamos it printed `STARTUP QUOTES TWO OK` or `STARTUP QUOTES ONE OK` respectively, with CRLF and status 0.
 
+The [startup argv probe](tests/fixtures/test-startup-argv.asm) copied `C:\APP.COM` from the environment and `Amiga` from the command tail. It passed a count and a pointer to a table of offsets on the stack. A near routine followed both offsets and checked the strings. On host and vamos at 72 and 640 KiB it printed `STARTUP ARGV OK` plus CRLF and returned 0. The probe defines its own calling convention.
+
 The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and don’t run these probes. See [running the tests](docs/testing.md) for commands and coverage.
 
 ## Roadmap
@@ -183,7 +185,7 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and do
   [Logical word shifts by CL](docs/architecture/runtime.md#word-shifts-by-cl) support `SHL` and `SHR` on registers only. They use the full eight-bit count and cost one unit even at CL=0.
   Unprefixed [`CLI` and `STI`](docs/architecture/runtime.md#guest-interrupt-flag) clear and set the guest interrupt flag. They never mask software `INT` calls or change host interrupts.
   Unprefixed [`MOV SS,r/m16`](docs/decisions/0021-stack-segment-loads.md) loads SS from a register or memory without changing SP or flags. A push from SP=0 in the entry stack segment overwrites the zero return word. Restoring SS and SP alone won’t restore that word for `RET`.
-- **Next:** test how a guest passes a [program name and argument](docs/research/freedos-find.md#turbo-c-before-and-after-main) to a local routine through a table of offsets. Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
+- **Next:** test a guest [copying the environment](docs/research/freedos-find.md#turbo-c-before-and-after-main) into a small local buffer obtained through a near call. Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
 - **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 
 The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.

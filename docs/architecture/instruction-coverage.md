@@ -29,8 +29,10 @@ DS and ES can change, but every offset remains 16 bits.
 | [Memory POP](runtime.md#popping-a-word-into-memory) | Unprefixed `POP m16` (`8F /0`, `mod` ≠ `11b`), DS or BP-based SS destination only |
 | Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 (`40`–`4F`) and r/m8 (`FE /0`, `/1`) |
 | [Memory word decrement](runtime.md#decrementing-a-memory-word) | Unprefixed `DEC m16` (`FF /1`, all 24 memory forms). Register `FF C8`–`FF CF` and word `INC` via `FF /0` remain unsupported. |
-| [Set carry](runtime.md#set-carry) | Unprefixed `STC` (`F9`), one byte and one unit. Sets CF without changing any other FLAGS bit. `CLC`, `CMC`, `CLI` and `STI` remain unsupported. |
+| [Set carry](runtime.md#set-carry) | Unprefixed `STC` (`F9`), one byte and one unit. Sets CF without changing any other FLAGS bit. `CLC` and `CMC` remain unsupported. |
+| [Guest interrupt flag](runtime.md#guest-interrupt-flag) | Unprefixed `CLI` (`FA`) clears IF and `STI` (`FB`) sets IF. Neither masks software `INT` or affects host interrupts. |
 | [Add with carry](runtime.md#add-with-carry) | `ADC r16,r16` (`11 /r`) and `ADC r16,sign-extended imm8` (`83 /2 ib`), both with `mod=11b` only |
+| [Word shifts by CL](runtime.md#word-shifts-by-cl) | Unprefixed `SHL`/`SAL r16,CL` (`D3 E0`–`D3 E7`) and `SHR r16,CL` (`D3 E8`–`D3 EF`) only |
 | [Register complement](runtime.md#register-complement) | Unprefixed `NOT r16` (`F7 /2` with `mod=11b`, `F7 D0`–`F7 D7`) |
 | [Register negation](runtime.md#register-negation) | Unprefixed `NEG r16` (`F7 /3` with `mod=11b`, `F7 D8`–`F7 DF`) |
 | Relative control flow | Short and near relative `JMP` (`EB`, `E9`), all short `Jcc`, `LOOP`, `LOOPE`, `LOOPNE`, `JCXZ` |
@@ -42,7 +44,7 @@ The model implements CF, PF, AF, ZF, SF and OF with reference-style eager
 updates. `MOV`, `LEA`, `LES`, `LDS`, `XCHG` and `NOT` preserve all flags; `INC` and `DEC` preserve CF.
 `NEG` sets all six flags as for word subtraction from zero, independent of incoming CF.
 `AND`, `OR`, `XOR` and `TEST` deterministically clear AF although Intel specifies it as
-undefined. Arithmetic preserves DF (`0400h`); `STD` sets and `CLD` clears only DF.
+undefined. Arithmetic preserves IF (`0200h`) and DF (`0400h`); `STD` sets and `CLD` clears only DF.
 String copies, stores and loads preserve flags. `MOVSB` wraps SI and DI
 independently. `STOSB` adjusts only DI after the write, wrapping by +1 with
 DF clear or −1 with DF set. `LODSB` preserves AH; `LODSW` reads little-endian even
@@ -78,6 +80,12 @@ Byte `NOT` and `NEG` (`F6 /2` and `/3`) are unsupported. `F7` extensions
 without fetching an immediate. In contrast,
 `81 /3` fetches its immediate and reads r/m before rejecting the extension:
 an invalid data word gives `CPU_MEMORY` rather than `CPU_UNSUPPORTED`.
+
+`D3` uses the full original CL, not just five bits. Zero preserves all flags;
+nonzero counts use the [shift flag policy](../decisions/0019-word-shifts-by-cl.md).
+Reject memory forms, rotates, `/6` and `SAR` after decoding the complete
+ModR/M and displacement but before data access. Byte shifts, implicit-one
+encodings (`D0`/`D1`), immediate counts (`C0`/`C1`) and prefixes remain unsupported.
 
 `LEA` (`8D`) returns the 16-bit effective offset without accessing the operand.
 It can therefore produce `FFFFh`; the register-only encoding is unsupported.
@@ -115,7 +123,7 @@ odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
 byte to `0000h`; this is an intentional safety difference from an 8086.
 
 Unsupported: segment overrides other than `2E 89 /r` to memory and `26 AC`, prefix chains,
-CS and SS loads, far calls and jumps, returns that change CS, `IRET`, guest allocation/free (AH=48h/49h), 80186+ instructions,
+CS and SS loads, far calls and jumps, returns that change CS, `PUSHF`, `POPF`, `IRET`, `HLT`, guest allocation/free (AH=48h/49h), 80186+ instructions,
 guest handler dispatch, other BIOS calls, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
 except repeats cost [one per byte attempted](../decisions/0006-repeat-budget.md)
@@ -150,7 +158,11 @@ The [REPNE SCASB probe](../../tests/fixtures/test-repne-scasb.asm) loads ES from
 
 The [STC probe](../../tests/fixtures/test-stc.asm) starts with `XOR AX,AX`. `F9` at `0102h` sets carry and leaves ZF set, so neither `JNC` nor `JNZ` branches. `F9` at `0107h` keeps carry set for a taken `JC`. After `MOV DX,0`, `ADC DX,0` (`83 D2 00` at `010Fh`) must yield 1 with carry clear. The probe prints `STC OK` plus CRLF and returns via the PSP.
 
+The [CLI/STI probe](../../tests/fixtures/test-cli-sti.asm) executes `CLI` at `010Dh`, queries DOS with `INT 21h` at `010Eh` and executes `STI` at `0114h`. It checks carry and zero before and after `STI`, the version reply and the original stack. Only the C tests inspect IF directly. These offsets are specific to the probe.
+
 The [test-only ADC probe](../../tests/fixtures/test-adc.asm) carries through an odd `LODSW`, `ADC AX,AX` (`11 C0`), `ADC CX,CX` (`11 C9`) and `ADC CX,+1` (`83 D1 01`). It checks CF clear, AX=1 and CX=3 before writing `ADC OK` plus CRLF. CPU tests cover all 64 register pairs and eight immediate destinations with both carry inputs, flag edges, sign extension, fetch wrap, budgets and fault ordering.
+
+The [synthetic shift probe](../../tests/fixtures/test-shift-cl.asm) uses CL=4 for `SHR AX,CL` (`D3 E8` at `010Bh`) and `SHL BX,CL` (`D3 E3` at `011Ah`). It checks the paragraph calculation and a zero word with carry. `SHL CX,CL` (`D3 E1` at `012Eh`) shifts `8001h` to 2 with CF and OF set. These are probe offsets, not observed FIND instructions or 8088 captures.
 
 The [test-only NOT probe](../../tests/fixtures/test-not.asm) checks CF, OF, ZF and SF before comparing the complemented AX with `EDCBh`. A second `F7 D0` restores `1234h` and preserves clear carry. The CLI checks `NOT OK` plus CRLF and status 0. CPU tests cover all eight registers, full FLAGS preservation, a carry branch after wrapping fetch, budgets, truncation and rejected forms.
 

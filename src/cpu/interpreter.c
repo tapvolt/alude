@@ -83,6 +83,31 @@ static void adc_reg(Cpu *cpu, unsigned dest, uint16_t source)
     cpu->reg[dest] = (uint16_t)sum;
 }
 
+static void shift_reg_cl(Cpu *cpu, unsigned dest, int right)
+{
+    uint32_t word = cpu->reg[dest];
+    unsigned count = reg8(cpu, CX); /* Original CL, even for CX; no five-bit mask. */
+    unsigned result = 0, carry = 0;
+    int overflow = 0;
+    if (!count)
+        return;
+
+    /* After 16 shifts only the last bit out remains; after 17 even that is zero. */
+    if (count <= 16) {
+        if (right) {
+            result = word >> count;
+            carry = (word >> (count - 1u)) & 1u;
+            overflow = count == 1 && (word & 0x8000u);
+        } else {
+            result = (uint16_t)(word << count);
+            carry = (word >> (16u - count)) & 1u;
+            overflow = count == 1 && (result >> 15) != carry;
+        }
+    }
+    set_flags(cpu, result, 16, carry, 0, overflow);
+    cpu->reg[dest] = result;
+}
+
 static void flags_sub(Cpu *cpu, unsigned a, unsigned b, unsigned result,
                       unsigned bits, int preserve_cf)
 {
@@ -357,6 +382,10 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
             }
         } else if (op == 0xf9) { /* STC */
             cpu->flags |= CPU_FLAG_CF;
+        } else if (op == 0xfa) { /* CLI */
+            cpu->flags &= ~CPU_FLAG_IF;
+        } else if (op == 0xfb) { /* STI */
+            cpu->flags |= CPU_FLAG_IF;
         } else if (op == 0xfd) { /* STD */
             cpu->flags |= CPU_FLAG_DF;
         } else if (op == 0xfc) { /* CLD */
@@ -445,6 +474,13 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
             } else {
                 exchange_regs(cpu, modrm.reg, modrm.rm, op == 0x86 ? 8u : 16u);
             }
+        } else if (op == 0xd3) { /* SHL / SHR r16, CL */
+            CpuModRm modrm;
+            if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
+                goto fetch_fault;
+            if (modrm.is_memory || (modrm.reg != 4 && modrm.reg != 5))
+                goto unsupported;
+            shift_reg_cl(cpu, modrm.rm, modrm.reg == 5);
         } else if (op == 0xf7) { /* Register-only NOT / NEG */
             CpuModRm modrm;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)

@@ -578,6 +578,24 @@ static void vector_runs(DosVector *pairs)
     }
 }
 
+static void interrupts_after_cli(DosVector *pairs)
+{
+    static const uint8_t image[] = {
+        0xfa, 0xcd, 0x1a,                 /* CLI; INT 1Ah with AH=0 */
+        0x83, 0xfa, 0x58, 0x74, 1, 0xf4, /* CMP DX,58h; JE past HLT */
+        0xb4, 0x30, 0xcd, 0x21,           /* DOS version */
+        0x3d, 3, 0x1e, 0x74, 1, 0xf4,    /* CMP AX,1E03h; JE past HLT */
+        0xc3                              /* PSP INT 20h with IF still clear */
+    };
+    ComResult result = readonly_run(pairs, image, sizeof image);
+    assert(!result.error && !result.ip && !result.value);
+
+    static const uint8_t unknown[] = {0xfa, 0xcd, 0x10};
+    result = readonly_run(pairs, unknown, sizeof unknown);
+    assert(result.error && !strcmp(result.error, "unsupported interrupt"));
+    assert(result.ip == COM_ENTRY + 1 && result.value == 0x10);
+}
+
 static void tick_runs(DosVector *pairs)
 {
     static const uint8_t image[] = {
@@ -830,6 +848,7 @@ int main(void)
     assert(pairs);
     vector_services(pairs);
     vector_runs(pairs);
+    interrupts_after_cli(pairs);
     tick_runs(pairs);
     tick_vector(pairs);
     tick_faults(pairs);

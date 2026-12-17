@@ -294,6 +294,14 @@ static void code_window(void)
     check_cpu(&cpu, &expected);
     assert(!memcmp(wide + 0xfffd, "\xf7\x1e\x01\x03", 4));
 
+    /* Even with CL=0, SHR word [0301],CL needs a complete disp16. */
+    memcpy(wide + 0xfffd, "\xd3\x2e\x01\x03", 4);
+    cpu.reg[CX] = expected.reg[CX] = 0x1200;
+    budget = 2;
+    assert(cpu_run(&cpu, &wide_map, &budget, &value) == CPU_FETCH && budget == 1);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0xfffd, "\xd3\x2e\x01\x03", 4));
+
     /* Both linear bytes exist, but a store at CS:FFFF must not wrap or spill. */
     memcpy(wide + COM_ENTRY, "\x2e\x89\x06\xff\xff", 5);
     cpu.ip = expected.ip = COM_ENTRY;
@@ -2276,6 +2284,11 @@ static void split_faults(void)
         {{0xe2, 0xfd}, 2, 0x303, 0x3203, CPU_FETCH},       /* LOOP to 00ff */
         {{0xa1, 1, 3}, 3, 0x303, 0x1202, CPU_MEMORY}, /* DS:0301 low byte only */
         {{0xa3, 1, 3}, 3, 0x303, 0x1202, CPU_MEMORY},
+        {{0xd0}, 1, 1, 1, CPU_UNSUPPORTED}, /* implicit one, byte or word */
+        {{0xd1}, 1, 1, 1, CPU_UNSUPPORTED},
+        {{0xd2}, 1, 1, 1, CPU_UNSUPPORTED}, /* byte by CL */
+        {{0xc0}, 1, 1, 1, CPU_UNSUPPORTED}, /* immediate counts */
+        {{0xc1}, 1, 1, 1, CPU_UNSUPPORTED},
         {{0xa0}, 1, 0x303, 1, CPU_UNSUPPORTED}, /* no direct AL moves */
         {{0xa2}, 1, 0x303, 1, CPU_UNSUPPORTED},
         {{0x2e, 0xa1}, 2, 0x303, 2, CPU_UNSUPPORTED},
@@ -3865,31 +3878,34 @@ static void adc_edges(void)
     }
 }
 
-static void stc_flags(void)
+static void flag_effect(uint8_t op, uint16_t flag, int set)
 {
     static const uint16_t flags[] = {0, 1, 0xfffe, 0xffff, 0x0202, 0x0440, 0x0801, 0xa5a4};
-    uint8_t code[] = {'[', 0xf9, ']'};
+    uint8_t code[] = {'[', op, ']'};
     GuestMemory map = {code + 1, 2, 0x10100, 1}; /* Only CS:0100 is mapped. */
     for (size_t i = 0; i < sizeof flags / sizeof flags[0]; ++i) {
         Cpu cpu = split_cpu, expected;
         cpu.flags = flags[i];
         expected = cpu;
         ++expected.ip;
-        expected.flags |= CPU_FLAG_CF;
+        if (set)
+            expected.flags |= flag;
+        else
+            expected.flags &= ~flag;
         assert(step(&cpu, map) == CPU_BUDGET);
         check_cpu(&cpu, &expected);
-        assert(!memcmp(code, "[\xf9]", 3));
+        assert(code[0] == '[' && code[1] == op && code[2] == ']');
     }
 }
 
-static void stc_bounds(void)
+static void flag_bounds(uint8_t op, uint16_t before, uint16_t after)
 {
-    uint8_t code[] = {0xf9, 0xf4};
+    uint8_t code[] = {op, 0xf4};
     GuestMemory map = {code, sizeof code, 0x10101, 0};
     Cpu cpu = split_cpu, expected;
     size_t budget = 0;
     uint8_t value;
-    cpu.flags = 0x0202;
+    cpu.flags = before;
     expected = cpu;
     assert(cpu_run(&cpu, &map, &budget, &value) == CPU_MEMORY && !budget);
     check_cpu(&cpu, &expected);
@@ -3903,7 +3919,7 @@ static void stc_bounds(void)
     map.base = 0x10100;
     Cpu initial = cpu;
     expected.ip = 0x101;
-    expected.flags = 0x0203;
+    expected.flags = after;
     assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
     check_cpu(&cpu, &expected);
     cpu = initial;
@@ -3911,13 +3927,20 @@ static void stc_bounds(void)
     assert(cpu_run(&cpu, &map, &budget, &value) == CPU_FETCH && budget == 1);
     check_cpu(&cpu, &expected);
 
+    map.length = 2; /* Retry the missing fetch with HLT now mapped. */
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_UNSUPPORTED && !budget);
+    assert(value == 0xf4);
+    check_cpu(&cpu, &expected);
+
     map.base = 0x1ffff;
+    map.length = 1;
     cpu = initial;
     cpu.ip = 0xffff;
     expected.ip = 0;
+    budget = 1;
     assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
     check_cpu(&cpu, &expected);
-    assert(code[0] == 0xf9 && code[1] == 0xf4);
+    assert(code[0] == op && code[1] == 0xf4);
 }
 
 static void stc_consumers(void)
@@ -3954,21 +3977,76 @@ static void stc_consumers(void)
     check_cpu(&cpu, &expected);
 }
 
-static void unsupported_flags(void)
+static void interrupt_flags(void)
 {
-    /* CMC, CLC, CLI, STI and prefixed STC. F2, F3 and 26 have follower sweeps. */
-    static const uint8_t ops[] = {0xf5, 0xf8, 0xfa, 0xfb, 0x2e, 0x36, 0x3e, 0xf0};
+    /* CLI; INT 21h; STI; INT 1Ah. Only the code is mapped. */
+    uint8_t code[] = {0xfa, 0xcd, 0x21, 0xfb, 0xcd, 0x1a};
+    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    Cpu cpu = split_cpu, expected = cpu;
+    size_t budget = 3;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_INT);
+    assert(value == 0x21 && budget == 1);
+    expected.flags &= ~CPU_FLAG_IF;
+    expected.ip = 0x103;
+    check_cpu(&cpu, &expected);
+
+    Cpu before_sti = cpu;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.flags |= CPU_FLAG_IF;
+    expected.ip = 0x104;
+    check_cpu(&cpu, &expected);
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_INT);
+    assert(value == 0x1a && !budget);
+    expected.ip = 0x106;
+    check_cpu(&cpu, &expected);
+
+    budget = 2; /* Same result without stopping between STI and INT. */
+    assert(cpu_run(&before_sti, &map, &budget, &value) == CPU_INT);
+    assert(value == 0x1a && !budget);
+    check_cpu(&before_sti, &expected);
+    assert(!memcmp(code, "\xfa\xcd\x21\xfb\xcd\x1a", sizeof code));
+}
+
+static void direction_and_interrupt_flags(void)
+{
+    /* STD; CLI; CLI; STI; STI; CLI; CLD; STI */
+    uint8_t code[] = {0xfd, 0xfa, 0xfa, 0xfb, 0xfb, 0xfa, 0xfc, 0xfb};
+    static const uint16_t flags[] = {
+        0x0603, 0x0403, 0x0403, 0x0603, 0x0603, 0x0403, 0x0003, 0x0203
+    };
+    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    Cpu cpu = split_cpu;
+    cpu.flags = 0x0203;
+    Cpu expected = cpu;
+    for (size_t i = 0; i < sizeof code; ++i) {
+        assert(step(&cpu, map) == CPU_BUDGET);
+        ++expected.ip;
+        expected.flags = flags[i];
+        check_cpu(&cpu, &expected);
+    }
+    assert(!memcmp(code, "\xfd\xfa\xfa\xfb\xfb\xfa\xfc\xfb", sizeof code));
+}
+
+static void unsupported_flags(uint8_t follower)
+{
+    /* CMC, CLC and prefixes before STC, CLI or STI. */
+    static const uint8_t ops[] = {0xf5, 0xf8, 0x26, 0x2e, 0x36, 0x3e, 0xf0, 0xf2, 0xf3};
     GuestMemory map = limited(split_map(), 2);
     for (size_t i = 0; i < sizeof ops; ++i) {
         Cpu cpu = split_cpu;
         size_t budget = 2;
         uint8_t value = 0;
+        if (follower == 0xfb)
+            cpu.flags &= ~CPU_FLAG_IF;
+        Cpu expected = cpu;
         segment[0] = ops[i];
-        segment[1] = 0xf9;
+        segment[1] = follower;
         assert(cpu_run(&cpu, &map, &budget, &value) == CPU_UNSUPPORTED);
         assert(budget == 1 && value == ops[i]);
-        check_cpu(&cpu, &split_cpu);
-        assert(segment[0] == ops[i] && segment[1] == 0xf9);
+        check_cpu(&cpu, &expected);
+        assert(segment[0] == ops[i] && segment[1] == follower);
         check_windows("[Dd]", "[Ee]", "[Ss]");
     }
 }
@@ -4171,6 +4249,126 @@ static void neg_wrap(void)
     assert(step(&cpu, com_map) == CPU_BUDGET);
     check_cpu(&cpu, &expected);
     assert(segment[0xffff] == 0xf7 && !memcmp(segment, "\xd9\x70\x01\x40", 4));
+}
+
+/* Independent oracle: move one bit at a time, then count low-byte ones. */
+static void expect_shift(Cpu *cpu, unsigned dest, int right)
+{
+    unsigned count = cpu->reg[CX] & 0xffu;
+    uint16_t word = cpu->reg[dest];
+    unsigned carry = 0, ones = 0;
+    cpu->ip += 2;
+    if (!count)
+        return;
+    for (unsigned i = 0; i < count; ++i) {
+        carry = right ? word & 1u : word / 0x8000u;
+        word = right ? word / 2u : (uint16_t)(word * 2u);
+    }
+    for (unsigned byte = word & 0xffu; byte; byte /= 2)
+        ones += byte & 1u;
+    cpu->flags &= ~0x08d5u;
+    if (carry) cpu->flags |= CPU_FLAG_CF;
+    if (!(ones & 1u)) cpu->flags |= CPU_FLAG_PF;
+    if (!word) cpu->flags |= CPU_FLAG_ZF;
+    if (word & 0x8000) cpu->flags |= CPU_FLAG_SF;
+    if (count == 1 && ((cpu->reg[dest] ^ word) & 0x8000))
+        cpu->flags |= CPU_FLAG_OF;
+    cpu->reg[dest] = word;
+}
+
+static void shift_registers(void)
+{
+    /* Only the encoding is mapped. SP is data; CX supplies its own count. */
+    static const Cpu initial = {
+        {0x8001, 0xc000, 0x4000, 0x9236, 0x1000, 0x0080, 0xffff, 0x0001},
+        0x1000, 0x1100, 0x1200, 0x1300, COM_ENTRY, 0
+    };
+    uint8_t code[2] = {0xd3, 0};
+    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    for (unsigned byte = 0xe0; byte <= 0xef; ++byte) {
+        code[1] = byte;
+        for (unsigned count = 0; count <= 255; ++count) {
+            for (unsigned set = 0; set <= 1; ++set) {
+                Cpu cpu = initial;
+                cpu.reg[CX] |= count;
+                cpu.flags = set ? 0xffff : 0;
+                Cpu expected = cpu;
+                expect_shift(&expected, byte & 7, byte >= 0xe8);
+                size_t budget = 1;
+                uint8_t value;
+                assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+                check_cpu(&cpu, &expected);
+                assert(code[0] == 0xd3 && code[1] == byte);
+            }
+        }
+    }
+}
+
+static void shift_faults(void)
+{
+    /* Odd disp16, unmapped data. Reject only after the last encoding byte. */
+    for (unsigned byte = 0; byte < 256; ++byte) {
+        if (byte >= 0xe0 && byte <= 0xef)
+            continue;
+        unsigned mod = byte >> 6;
+        size_t length = 2;
+        if (mod == 2 || (mod == 0 && (byte & 7) == 6))
+            length += 2;
+        else if (mod == 1)
+            length += 1;
+        const uint8_t original[] = {0xd3, byte, 0xff, 0xff};
+        uint8_t code[sizeof original];
+        memcpy(code, original, sizeof code);
+        GuestMemory map = {code, sizeof code, 0x10101, length};
+        for (unsigned count = 0; count <= 1; ++count) {
+            Cpu cpu = split_cpu;
+            cpu.ip = 0x101;
+            cpu.reg[CX] = 0x1200 | count;
+            Cpu expected = cpu;
+            for (map.length = 1; map.length <= length; ++map.length) {
+                size_t budget = 2;
+                uint8_t value = 0;
+                CpuStop stop = cpu_run(&cpu, &map, &budget, &value);
+                if (map.length < length)
+                    assert(stop == CPU_FETCH);
+                else
+                    assert(stop == CPU_UNSUPPORTED && value == 0xd3);
+                assert(budget == 1);
+                check_cpu(&cpu, &expected);
+                assert(!memcmp(code, original, sizeof code));
+            }
+        }
+    }
+}
+
+static void shift_wrap(void)
+{
+    Cpu cpu = split_cpu;
+    cpu.ip = 0xffff;
+    cpu.reg[CX] = 0x8001;
+    cpu.flags = 0x0612;
+    Cpu expected = cpu;
+    segment[0xffff] = 0xd3;
+    memcpy(segment, "\xe9\x70\x01\x40\xf4", 5); /* SHR CX,CL; JO over INC AX to HLT */
+    GuestMemory map = limited(com_map, 0xffff);
+    size_t budget = 0;
+    uint8_t value = 0;
+    assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_FETCH && budget == 1);
+    check_cpu(&cpu, &expected);
+    assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip = 1;
+    expected.reg[CX] = 0x4000;
+    expected.flags = 0x0e07;
+    check_cpu(&cpu, &expected);
+    budget = 2;
+    assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_UNSUPPORTED && !budget);
+    assert(value == 0xf4);
+    expected.ip = 4;
+    check_cpu(&cpu, &expected);
+    assert(segment[0xffff] == 0xd3 && !memcmp(segment, "\xe9\x70\x01\x40\xf4", 5));
 }
 
 static void f7_faults(void)
@@ -4520,10 +4718,18 @@ int main(void)
     empty_repeat_unmapped(0xf2, 0xae);
     hardware_vectors();
     arithmetic_edges();
-    stc_flags();
-    stc_bounds();
+    flag_effect(0xf9, CPU_FLAG_CF, 1);
+    flag_effect(0xfa, CPU_FLAG_IF, 0);
+    flag_effect(0xfb, CPU_FLAG_IF, 1);
+    flag_bounds(0xf9, 0x0202, 0x0203);
+    flag_bounds(0xfa, 0x0202, 0x0002);
+    flag_bounds(0xfb, 0x0002, 0x0202);
     stc_consumers();
-    unsupported_flags();
+    interrupt_flags();
+    direction_and_interrupt_flags();
+    unsupported_flags(0xf9);
+    unsupported_flags(0xfa);
+    unsupported_flags(0xfb);
     adc_registers();
     adc_edges();
     adc_chain();
@@ -4533,6 +4739,11 @@ int main(void)
     neg_registers();
     neg_wrap();
     f7_faults();
+    shift_registers();
+    shift_faults();
+    shift_wrap();
+    unsupported_word_prefixes(0xd3, 0xe0);
+    unsupported_word_prefixes(0xd3, 0xe9);
     modrm_cases();
     branch_cases();
     stack_edges();

@@ -51,7 +51,8 @@ A malformed map gives `CPU_MEMORY` before execution. Otherwise check budget befo
 
 | Path | Check in order | Commit or failure |
 |---|---|---|
-| Opcode and encoding | CS:IP for each opcode, prefix follower, ModR/M, displacement, immediate and INT vector, byte or whole word as encoded | Advance IP after each successful fetch, wrapping after `FFFFh`. Missing bytes: `CPU_FETCH`. Fall-through checks the next opcode only on the next iteration. INT returns `CPU_INT` after its vector; no vector-table or stack access. |
+| Opcode and encoding | CS:IP for each opcode, prefix follower, ModR/M, displacement, immediate and INT vector, byte or whole word as encoded | Advance IP after each successful fetch, wrapping after `FFFFh`. Missing bytes: `CPU_FETCH`. Fall-through checks the next opcode only on the next iteration. INT returns `CPU_INT` after its vector regardless of IF; no vector-table or stack access. |
+| [CLI / STI](runtime.md#guest-interrupt-flag) | Fetch one opcode byte through CS only. | Clear or set IF and fall through. A later fetch fault leaves the flag change intact. |
 | Relative jump, taken condition, loop | Decode first; check one byte at CS:wrapped target only if taken | `CPU_FETCH` before changing IP or committing a tentative CX decrement. `JCXZ` never decrements. No extra fetch charge for checking a target. |
 | [DEC m16](runtime.md#decrementing-a-memory-word) | For memory `FF /1`, read the entire DS or BP-based SS word, then write the decremented word at the same address. No target or stack check. | `CPU_MEMORY` at `FF` leaves both bytes and FLAGS intact. Only after the checked store update PF, AF, ZF, SF and OF. Preserve CF and fall through. |
 | [Near indirect CALL](runtime.md#near-indirect-calls) and [JMP](runtime.md#near-indirect-jumps) | For `FF /2` and `/4`, read the original register or whole DS or BP-based SS word, then check one byte at CS:operand. CALL then checks the word at SS:(SP−2). | Bad source: `CPU_MEMORY`; unmapped target: `CPU_FETCH` before any push; bad push: `CPU_MEMORY`. All fault at `FF` even on the last unit. JMP changes only IP. CALL also decrements SP and stores the fall-through IP, even over the source or target. |
@@ -72,6 +73,8 @@ A malformed map gives `CPU_MEMORY` before execution. Otherwise check budget befo
 | `MOVSB`, `REP MOVSB` | Per iteration read DS:SI byte then write ES:DI byte | Only after write advance both indices by ±1 and, for REP only, decrement CX. `CPU_MEMORY` keeps earlier iterations, not progress on the failed byte. Never snapshot the range: aliases must see earlier writes. |
 
 Keep existing decode precedence. For `FF`, fetch ModR/M and any displacement through CS first (`CPU_FETCH` if incomplete). Accept memory `/1` and all forms of `/2`, `/4` and `/6`. Reject the rest at `FF` with `CPU_UNSUPPORTED` before reading data or accessing the stack.
+
+For [word shifts by CL](runtime.md#word-shifts-by-cl), fetch the full `D3` encoding through CS, including any displacement, even with CL=0. Truncation gives `CPU_FETCH` before form checks. Only register `/4` and `/5` execute. Reject all other forms with `CPU_UNSUPPORTED` at `D3` without translating a data or stack address.
 
 For memory `86`, `11` and `83 /2`, decode ModR/M and displacement (also the immediate for `83`) before `CPU_UNSUPPORTED`, without touching data. For `F7`, decode ModR/M and any displacement first (`CPU_FETCH` if truncated). Only register `/2` ([NOT](runtime.md#register-complement)) and `/3` ([NEG](runtime.md#register-negation)) execute. Reject every other form at `F7` with `CPU_UNSUPPORTED` before any data access or immediate fetch, even for `/0`. Do not globally reorder group decoding: e.g. existing `81 /3` reads r/m after its immediate before rejecting the extension.
 

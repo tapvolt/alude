@@ -116,6 +116,8 @@ psp_segment='\0000\0002' # 00 02: CS, DS, ES and SS all start at 0200h
 segments="$psp_segment$psp_segment$psp_segment$psp_segment"
 environment='\0377\0001' # FF 01: environment pointer at PSP:002C
 check_output "$segments$launch_end$environment" build/test-segments.com
+check_output 'CLI STI OK\r\n' build/test-cli-sti.com
+check_output 'SHIFT CL OK\r\n' build/test-shift-cl.com
 check_output 'RESIZE OK\r\n' build/test-resize.com
 check_output 'ES LODSB OK\r\n' build/test-es-lodsb.com
 check_output 'STOSB OK\r\n' build/test-stosb.com
@@ -152,6 +154,8 @@ rmdir "$config"
 check_output "\000\r1$launch_end" build/test-psp.com
 printf 'MaxRAM=72' > "$config" # Omitted MinRAM defaults to 72.
 check_output "$segments\0000\0022$environment" build/test-segments.com
+check_output 'CLI STI OK\r\n' build/test-cli-sti.com
+check_output 'SHIFT CL OK\r\n' build/test-shift-cl.com
 check_output 'RESIZE OK\r\n' build/test-resize.com
 check_output 'ES LODSB OK\r\n' build/test-es-lodsb.com
 check_output 'STOSB OK\r\n' build/test-stosb.com
@@ -408,6 +412,26 @@ printf '\367\036\377\377' > "$image" # NEG word [FFFFh]: reject before data acce
 reject 'unsupported opcode (IP=0100, value=F7)'
 printf '\366\330' > "$image" # NEG AL
 reject 'unsupported opcode (IP=0100, value=F6)'
+printf '\323\340\303' > "$image" # SHL AX,CL with CL=0; RET via the PSP
+check_output '' "$image"
+printf '\323' > "$image" # zero-filled ModR/M selects unsupported D3 /0
+reject 'unsupported opcode (IP=0100, value=D3)'
+printf '\323\046\377\377' > "$image" # SHL word [FFFFh],CL even with CL=0
+reject 'unsupported opcode (IP=0100, value=D3)'
+printf '\323\370' > "$image" # SAR AX,CL
+reject 'unsupported opcode (IP=0100, value=D3)'
+printf '\321\343' > "$image" # SHL BX,1 is not D3
+reject 'unsupported opcode (IP=0100, value=D1)'
+printf '\363\323\350' > "$image" # REP SHR AX,CL
+reject 'unsupported opcode (IP=0100, value=F3)'
+printf '\261\004\323\350\364' > "$image" # MOV CL,4; SHR AX,CL; HLT
+reject 'unsupported opcode (IP=0104, value=F4)'
+printf '\363\372' > "$image" # REP CLI
+reject 'unsupported opcode (IP=0100, value=F3)'
+printf '\373\364' > "$image" # STI; HLT
+reject 'unsupported opcode (IP=0101, value=F4)'
+printf '\372\315\020' > "$image" # CLI; INT 10h
+reject 'unsupported interrupt (IP=0101, value=10)'
 printf '\371\303' > "$image" # STC; RET via the PSP
 check_output '' "$image"
 printf '\363\371' > "$image" # REP STC

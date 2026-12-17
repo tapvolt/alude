@@ -12,6 +12,7 @@ enum {
     CPU_FLAG_AF = 0x0010,
     CPU_FLAG_ZF = 0x0040,
     CPU_FLAG_SF = 0x0080,
+    CPU_FLAG_IF = 0x0200,
     CPU_FLAG_DF = 0x0400,
     CPU_FLAG_OF = 0x0800
 };

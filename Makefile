@@ -91,7 +91,7 @@ build/test-ownership: tests/ownership.c build/test-main.o $(CLI_CORE) $(CLI_HEAD
 PROBES = build/test-psp.com build/test-write.com build/test-copy.com \
 	build/test-relocate.com build/test-xchg.com build/test-lods.com build/test-es-lodsb.com \
 	build/test-stosb.com build/test-rep-stosb.com build/test-repne-scasb.com \
-	build/test-stc.com build/test-adc.com build/test-not.com \
+	build/test-stc.com build/test-cli-sti.com build/test-adc.com build/test-shift-cl.com build/test-not.com \
 	build/test-neg.com build/test-unpack.com build/test-segments.com build/test-cs-store.com \
 	build/test-version.com build/test-environment.com build/test-moffs.com build/test-ds-stack.com \
 	build/test-pop-mem.com build/test-jmp-indirect.com build/test-call-indirect.com build/test-push-cs.com \
@@ -120,7 +120,11 @@ build/test-repne-scasb.com: tests/fixtures/test-repne-scasb.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-stc.com: tests/fixtures/test-stc.asm | build
 	$(NASM) -f bin -o $@ $<
+build/test-cli-sti.com: tests/fixtures/test-cli-sti.asm | build
+	$(NASM) -f bin -o $@ $<
 build/test-adc.com: tests/fixtures/test-adc.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-shift-cl.com: tests/fixtures/test-shift-cl.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-not.com: tests/fixtures/test-not.asm | build
 	$(NASM) -f bin -o $@ $<

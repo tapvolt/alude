@@ -141,6 +141,10 @@ The [BIOS tick probe](tests/fixtures/test-bios-ticks.asm) checked two identical 
 
 At 72, 73, 256 and 640 KiB the [resize probe](tests/fixtures/test-resize.asm) requested the launch size and 64 KiB, checked the maximum reported after an oversized request and restored the launch size. It printed `RESIZE OK` plus CRLF and returned 0 on host and vamos.
 
+At 72 and 640 KiB the [shift probe](tests/fixtures/test-shift-cl.asm) checked two synthetic paragraph conversions and a shift of CX by its own low byte. It printed `SHIFT CL OK` plus CRLF and returned 0 on host and vamos.
+
+At both sizes the [CLI/STI probe](tests/fixtures/test-cli-sti.asm) queried the DOS version with IF clear, checked the carry and zero flags and the entry stack, and returned 0 after printing `CLI STI OK` plus CRLF on host and vamos. The CPU tests check IF directly.
+
 The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and don’t run these probes. See [running the tests](docs/testing.md) for commands and coverage.
 
 ## Roadmap
@@ -160,7 +164,9 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and do
   Unprefixed [word `XCHG`](docs/architecture/runtime.md#exchanging-a-register-and-memory) (`87 /r`) swaps a register with another register or a memory word without changing flags. A bad word leaves both operands intact. Byte exchanges are register-only and `LOCK` remains unsupported.
   INT 1Ah/AH=00h returns [fixed ticks](docs/decisions/0017-bios-ticks.md) in CX:DX (`000C:0058`) with AL=0. Programs waiting for the count to change can exhaust the execution budget.
   INT 21h/AH=4Ah can shrink and regrow the [program block](docs/decisions/0018-program-resize.md) without changing the launch word, memory map or stack.
-- **Next:** investigate the `D3` shifts listed in the [static startup trace](docs/research/freedos-find.md#turbo-c-before-and-after-main) alongside stack setup. Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
+  [Logical word shifts by CL](docs/architecture/runtime.md#word-shifts-by-cl) support `SHL` and `SHR` on registers only. They use the full eight-bit count and cost one unit even at CL=0.
+  Unprefixed [`CLI` and `STI`](docs/architecture/runtime.md#guest-interrupt-flag) clear and set the guest interrupt flag. They never mask software `INT` calls or change host interrupts.
+- **Next:** investigate `MOV SS` during stack setup in the [static startup trace](docs/research/freedos-find.md#turbo-c-before-and-after-main). Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
 - **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 
 The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.

@@ -46,10 +46,10 @@ make build/test-segments.com build/test-cs-store.com build/test-version.com \
      build/test-environment.com build/test-moffs.com build/test-ds-stack.com \
      build/test-vectors.com build/test-set-vectors.com build/test-les.com build/test-lds.com \
      build/test-neg.com build/test-es-lodsb.com build/test-stosb.com build/test-rep-stosb.com \
-     build/test-repne-scasb.com build/test-stc.com build/test-pop-mem.com \
+     build/test-repne-scasb.com build/test-stc.com build/test-cli-sti.com build/test-pop-mem.com \
      build/test-jmp-indirect.com build/test-call-indirect.com build/test-push-cs.com \
      build/test-retf.com build/test-push-rm.com build/test-dec-mem.com build/test-xchg-mem.com \
-     build/test-bios-ticks.com build/test-resize.com
+     build/test-bios-ticks.com build/test-resize.com build/test-shift-cl.com
 ./build/alude build/test-segments.com | od -An -tx1  # CS, DS, ES, SS, PSP:0002 and PSP:002C
 ./build/alude build/test-cs-store.com               # CS OK
 ./build/alude build/test-version.com                # DOS 3.30
@@ -66,6 +66,7 @@ make build/test-segments.com build/test-cs-store.com build/test-version.com \
 ./build/alude build/test-xchg-mem.com               # XCHG MEM OK
 ./build/alude build/test-bios-ticks.com             # BIOS TICKS OK
 ./build/alude build/test-resize.com                 # RESIZE OK
+./build/alude build/test-shift-cl.com               # SHIFT CL OK
 ./build/alude build/test-vectors.com                # VECTORS OK
 ./build/alude build/test-set-vectors.com            # SET VECTORS OK
 ./build/alude build/test-les.com                    # LES OK
@@ -76,6 +77,7 @@ make build/test-segments.com build/test-cs-store.com build/test-version.com \
 ./build/alude build/test-rep-stosb.com              # REP STOSB OK
 ./build/alude build/test-repne-scasb.com            # REPNE SCASB OK
 ./build/alude build/test-stc.com                    # STC OK
+./build/alude build/test-cli-sti.com                # CLI STI OK
 ```
 
 ## Arguments and output

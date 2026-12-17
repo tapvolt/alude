@@ -28,7 +28,8 @@ DF1:ALUDE DF1:SUM.COM
 | Programs | 16-bit `.COM` files up to 65,278 bytes. No DOS `.EXE` loader. |
 | CPU | A [subset of the 8086](docs/architecture/instruction-coverage.md), including arithmetic, branches, loops, calls, stack operations, string copies, [directional loads](docs/architecture/runtime.md#directional-loads), [byte stores](docs/architecture/runtime.md#directional-byte-stores) and [byte scans](docs/architecture/runtime.md#directional-byte-scans). |
 | DOS services | Command-line arguments, a [fixed DOS 3.30 version reply](docs/architecture/runtime.md#dos-version), [reading and setting interrupt vectors](docs/architecture/runtime.md#guest-interrupt-vectors), standard output and exit codes. No standard input or file access from DOS programs. |
-| Memory | Configurable conventional RAM. Code and stack stay in the 64 KiB COM segment. Programs can load DS and ES to access data anywhere in mapped guest RAM. |
+| BIOS | Only [INT 1Ah/AH=00h](docs/architecture/runtime.md#fixed-bios-ticks). It always reports nominal noon, not a running clock. |
+| Memory | Configurable conventional RAM. Programs can [resize their own DOS block](docs/architecture/runtime.md#program-block-resize), but cannot allocate or free other blocks. Code and stack stay in the 64 KiB COM segment. Programs can load DS and ES to access data anywhere in mapped guest RAM. |
 | Display and devices | Text output through the host. No PC graphics, sound or direct hardware access. |
 
 ALUDE stops on unsupported instructions and limits execution to catch runaway loops, but programs can still send control sequences to your terminal.
@@ -130,6 +131,16 @@ At both sizes the [PUSH CS probe](tests/fixtures/test-push-cs.asm) checked the r
 
 The [RETF probe](tests/fixtures/test-retf.asm) checked the same two words with DS changed. A single `RETF` restored the entry SP and preserved carry and zero. It printed `RETF OK` plus CRLF and returned 0 on host and vamos at 72 and 640 KiB.
 
+The [word push probe](tests/fixtures/test-push-rm.asm) pushed two guarded words through DS and BP-based SS, then popped them in reverse order. It checked carry, zero and stack balance, printed `PUSH RM OK` plus CRLF and returned 0 on host and vamos at 72 and 640 KiB.
+
+The [memory DEC probe](tests/fixtures/test-dec-mem.asm) checked that decrementing 1 to 0 keeps carry set and decrementing 0 to `FFFFh` keeps it clear. It printed `DEC MEM OK` plus CRLF and returned 0 on host and vamos at 72 and 640 KiB.
+
+The [memory exchange probe](tests/fixtures/test-xchg-mem.asm) swapped AX with an odd word and BP with the word it addressed, checking the original slot and an untouched decoy in another segment. It printed `XCHG MEM OK` plus CRLF and returned 0 on host and vamos at 72 and 640 KiB.
+
+The [BIOS tick probe](tests/fixtures/test-bios-ticks.asm) checked two identical replies with different inputs, saved both words between guards and verified the flags and stack balance. It printed `BIOS TICKS OK` plus CRLF and returned 0 on host and vamos at 72 and 640 KiB.
+
+At 72, 73, 256 and 640 KiB the [resize probe](tests/fixtures/test-resize.asm) requested the launch size and 64 KiB, checked the maximum reported after an oversized request and restored the launch size. It printed `RESIZE OK` plus CRLF and returned 0 on host and vamos.
+
 The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and don’t run these probes. See [running the tests](docs/testing.md) for commands and coverage.
 
 ## Roadmap
@@ -142,9 +153,14 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and do
   `REPNE SCASB` (`F2 AE`) compares AL with bytes at ES:DI until a match or CX reaches zero. It charges only for bytes attempted (minimum one) and leaves the last comparison flags visible. Bare `SCASB` and word scans remain unsupported.
   Unprefixed [`STC`](docs/architecture/runtime.md#set-carry) (`F9`) sets the carry flag without changing any other flag. `CLC` and `CMC` remain unsupported.
   Unprefixed [`POP m16`](docs/architecture/runtime.md#popping-a-word-into-memory) (`8F /0`) pops a word into memory. If the store fails, the word stays on the stack. Register pops still use `58`–`5F`.
-  [Near indirect `CALL r/m16`](docs/architecture/runtime.md#near-indirect-calls) (`FF /2`) and [near indirect `JMP r/m16`](docs/architecture/runtime.md#near-indirect-jumps) (`FF /4`) take an absolute offset from a register or memory. Only the call pushes a return IP, just like relative `CALL` (`E8`). Neither changes flags. Far calls, far jumps and other `FF` forms remain unsupported.
+  [Near indirect `CALL r/m16`](docs/architecture/runtime.md#near-indirect-calls) (`FF /2`) and [near indirect `JMP r/m16`](docs/architecture/runtime.md#near-indirect-jumps) (`FF /4`) take an absolute offset from a register or memory. Only the call pushes a return IP, just like relative `CALL` (`E8`). Neither changes flags. Far calls and far jumps remain unsupported.
   Unprefixed [`PUSH CS`](docs/architecture/runtime.md#saving-cs) (`0E`) saves the code segment without changing it. A following near call still pushes only IP. Unprefixed [same-CS `RETF`](docs/architecture/runtime.md#same-cs-returns) (`CB`) consumes both words only if the saved CS matches the current CS exactly. `RETF imm16`, `POP CS` and CS changes remain unsupported.
-- **Next:** investigate word pushes (`FF /6`) from the [static DOS startup trace](docs/research/freedos-find.md#turbo-c-before-and-after-main). Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
+  Unprefixed [`PUSH r/m16`](docs/architecture/runtime.md#pushing-a-register-or-memory-word) (`FF /6`) saves a register or memory word as data and falls through. Both encodings of `PUSH SP` save the decremented SP.
+  Unprefixed [`DEC m16`](docs/architecture/runtime.md#decrementing-a-memory-word) (`FF /1`) decrements a word in memory without changing carry. A failed access leaves both bytes and all flags intact. Register DEC uses `48`–`4F`, not `FF /1`.
+  Unprefixed [word `XCHG`](docs/architecture/runtime.md#exchanging-a-register-and-memory) (`87 /r`) swaps a register with another register or a memory word without changing flags. A bad word leaves both operands intact. Byte exchanges are register-only and `LOCK` remains unsupported.
+  INT 1Ah/AH=00h returns [fixed ticks](docs/decisions/0017-bios-ticks.md) in CX:DX (`000C:0058`) with AL=0. Programs waiting for the count to change can exhaust the execution budget.
+  INT 21h/AH=4Ah can shrink and regrow the [program block](docs/decisions/0018-program-resize.md) without changing the launch word, memory map or stack.
+- **Next:** investigate the `D3` shifts listed in the [static startup trace](docs/research/freedos-find.md#turbo-c-before-and-after-main) alongside stack setup. Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
 - **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 
 The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.

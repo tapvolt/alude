@@ -48,7 +48,8 @@ make build/test-segments.com build/test-cs-store.com build/test-version.com \
      build/test-neg.com build/test-es-lodsb.com build/test-stosb.com build/test-rep-stosb.com \
      build/test-repne-scasb.com build/test-stc.com build/test-pop-mem.com \
      build/test-jmp-indirect.com build/test-call-indirect.com build/test-push-cs.com \
-     build/test-retf.com
+     build/test-retf.com build/test-push-rm.com build/test-dec-mem.com build/test-xchg-mem.com \
+     build/test-bios-ticks.com build/test-resize.com
 ./build/alude build/test-segments.com | od -An -tx1  # CS, DS, ES, SS, PSP:0002 and PSP:002C
 ./build/alude build/test-cs-store.com               # CS OK
 ./build/alude build/test-version.com                # DOS 3.30
@@ -60,6 +61,11 @@ make build/test-segments.com build/test-cs-store.com build/test-version.com \
 ./build/alude build/test-call-indirect.com          # CALL INDIRECT OK
 ./build/alude build/test-push-cs.com                # PUSH CS OK
 ./build/alude build/test-retf.com                   # RETF OK
+./build/alude build/test-push-rm.com                # PUSH RM OK
+./build/alude build/test-dec-mem.com                # DEC MEM OK
+./build/alude build/test-xchg-mem.com               # XCHG MEM OK
+./build/alude build/test-bios-ticks.com             # BIOS TICKS OK
+./build/alude build/test-resize.com                 # RESIZE OK
 ./build/alude build/test-vectors.com                # VECTORS OK
 ./build/alude build/test-set-vectors.com            # SET VECTORS OK
 ./build/alude build/test-les.com                    # LES OK
@@ -88,6 +94,10 @@ The limit is **126 bytes including separators**: a single 125-byte argument fits
 
 After validating arguments, ALUDE allocates a [1,026-byte workspace](decisions/0014-vector-storage.md) for [optional RAM settings](architecture/conventional-ram.md#discovery) and later reuses it for guest interrupt vectors. This is separate from guest RAM. Workspace allocation failure returns 10 before opening either file. It never creates the file or looks next to the program. Missing files, empty files and omitted keys use the [defaults](../README.md#optional-ram-settings). To require exactly 256 KiB of conventional memory, set both `MinRAM` and `MaxRAM` to `256`. This needs 253,968 contiguous bytes: 248 KiB for the program and 16 bytes for its [DOS environment](architecture/runtime.md#dos-environment). The COM window remains 64 KiB. Every image gets the same guest alias `C:\APP.COM`, not its host path. This does not map a drive.
 
+[Program block resize](architecture/runtime.md#program-block-resize) changes DOS accounting, not the configured RAM bounds or the amount of host memory held. An invalid or excessive request returns carry and an error code to the program, not a CLI diagnostic.
+
 Successful sizing is silent. Unreadable or invalid settings, insufficient memory, loading errors and runtime failures report a diagnostic and return 10. Normal termination via INT 20h returns 0; INT 21h/AH=4Ch returns the guest’s AL value.
+
+INT 1Ah/AH=00h returns [fixed BIOS ticks](architecture/runtime.md#fixed-bios-ticks), not host time. Programs waiting for the count to advance can exhaust the budget. Other INT 1Ah functions return status 10 with the function number in `value`.
 
 Use trusted programs only. The [one-million-unit execution budget](architecture/runtime.md#execution-bounds) spans returning interrupts. Instructions cost one unit except `REP MOVSB`, `REP STOSB` and `REPNE SCASB`, which cost one per byte attempted (minimum one). A scan stops charging at the first match, even if CX is still nonzero. This limits loops, not output bytes or terminal control sequences. Execution can continue beyond the file’s end into zero-filled memory or copied code anywhere in the [COM segment](decisions/0007-whole-segment-execution.md).

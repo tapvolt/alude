@@ -4,6 +4,7 @@
 #include "guest_memory.h"
 
 #define DOS_BLOCK_LIMIT 8u
+#define PSP_PARAGRAPHS 16u
 
 typedef enum { DOS_PROGRAM, DOS_AUXILIARY, DOS_FREE, DOS_RESERVED } DosBlockKind;
 
@@ -24,6 +25,10 @@ typedef struct DosBlocks {
 /* Validate the partition and return the program end if it fits PSP:0002.
  * On failure return zero and leave the output unchanged. */
 int dos_program_end(const DosBlocks *blocks, uint16_t psp, uint16_t *end);
+
+/* Maximum total program paragraphs including adjacent free space above it.
+ * On failed validation return zero and leave the output unchanged. */
+int dos_program_capacity(const DosBlocks *blocks, uint16_t psp, uint16_t *paragraphs);
 
 /* Internal outcomes, not DOS error numbers. Only the host records change;
  * failures leave both the partition and any output unchanged. */

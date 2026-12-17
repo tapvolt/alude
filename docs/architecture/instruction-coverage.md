@@ -18,14 +18,17 @@ DS and ES can change, but every offset remains 16 bits.
 | [LES and LDS](runtime.md#loading-an-offset-and-a-data-segment) | Unprefixed `LES r16,m16:16` (`C4 /r`) and `LDS r16,m16:16` (`C5 /r`), memory only. Load any word register and ES or DS together from four mapped bytes starting at `0000h`–`FFFCh` in the original DS or BP-based SS. |
 | [CS word stores](runtime.md#cs-word-stores) | `MOV [CS:mem],r16` (`2E 89 /r`), memory destinations only, including BP-based addresses |
 | Register exchange | `XCHG r8,r8` (`86 /r`) and `XCHG r16,r16` (`87 /r`) with `mod=11b`; `XCHG AX,r16` (`90`–`97`, including `90` NOP) |
+| [Memory exchange](runtime.md#exchanging-a-register-and-memory) | Unprefixed `XCHG m16,r16` (`87 /r`, all 24 memory forms × 8 registers). No byte memory exchange or `LOCK`. |
 | [Directional byte copies](runtime.md#directional-byte-copies) | `STD` (`FD`), `CLD` (`FC`), `MOVSB` (`A4`), `REP MOVSB` (`F3 A4`) |
 | [Directional byte stores](runtime.md#directional-byte-stores) | `STOSB` (`AA`), `REP STOSB` (`F3 AA`), AL to ES:DI only |
 | [Directional byte scans](runtime.md#directional-byte-scans) | `REPNE SCASB` (`F2 AE`, also `REPNZ SCASB`), AL compared with ES:DI only |
 | [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) through DS:SI; `ES:LODSB` (`26 AC`, AL) through ES:SI |
-| Stack and calls | `PUSH r16`, `POP r16` (`58`–`5F`), unprefixed [PUSH CS (`0E`)](runtime.md#saving-cs), [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL` (`E8`), near `RET`, `RET imm16` |
+| [Word pushes](runtime.md#pushing-a-register-or-memory-word) | Unprefixed `PUSH r16` (`50`–`57`) and `PUSH r/m16` (`FF /6`), all eight registers and all 24 memory forms |
+| Stack and calls | `POP r16` (`58`–`5F`), unprefixed [PUSH CS (`0E`)](runtime.md#saving-cs), [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL` (`E8`), near `RET`, `RET imm16` |
 | [Same-CS return](runtime.md#same-cs-returns) | Unprefixed `RETF` (`CB`) only when the saved CS matches the current CS exactly. Consumes IP and CS without changing CS or FLAGS. |
 | [Memory POP](runtime.md#popping-a-word-into-memory) | Unprefixed `POP m16` (`8F /0`, `mod` ≠ `11b`), DS or BP-based SS destination only |
-| Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 and r/m8 |
+| Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 (`40`–`4F`) and r/m8 (`FE /0`, `/1`) |
+| [Memory word decrement](runtime.md#decrementing-a-memory-word) | Unprefixed `DEC m16` (`FF /1`, all 24 memory forms). Register `FF C8`–`FF CF` and word `INC` via `FF /0` remain unsupported. |
 | [Set carry](runtime.md#set-carry) | Unprefixed `STC` (`F9`), one byte and one unit. Sets CF without changing any other FLAGS bit. `CLC`, `CMC`, `CLI` and `STI` remain unsupported. |
 | [Add with carry](runtime.md#add-with-carry) | `ADC r16,r16` (`11 /r`) and `ADC r16,sign-extended imm8` (`83 /2 ib`), both with `mod=11b` only |
 | [Register complement](runtime.md#register-complement) | Unprefixed `NOT r16` (`F7 /2` with `mod=11b`, `F7 D0`–`F7 D7`) |
@@ -33,7 +36,7 @@ DS and ES can change, but every offset remains 16 bits.
 | Relative control flow | Short and near relative `JMP` (`EB`, `E9`), all short `Jcc`, `LOOP`, `LOOPE`, `LOOPNE`, `JCXZ` |
 | [Near indirect call](runtime.md#near-indirect-calls) | Unprefixed `CALL r/m16` (`FF /2`), absolute offset from a register or a DS or BP-based SS word. Pushes the fall-through IP only. |
 | [Near indirect jump](runtime.md#near-indirect-jumps) | Unprefixed `JMP r/m16` (`FF /4`), absolute offset from a register or a DS or BP-based SS word. Only IP changes. |
-| DOS boundary | `INT imm8`; runtime handles `20h`, `21h/AH=02h`, `09h`, `25h`/`35h` ([set/get interrupt vector](runtime.md#guest-interrupt-vectors)), `30h` ([DOS version](runtime.md#dos-version)), `40h` ([stdout only](runtime.md#counted-stdout)) and `4Ch` |
+| Interrupt boundary | `INT imm8`; runtime handles `1Ah/AH=00h` ([fixed BIOS ticks](runtime.md#fixed-bios-ticks)), `20h`, `21h/AH=02h`, `09h`, `25h`/`35h` ([set/get interrupt vector](runtime.md#guest-interrupt-vectors)), `30h` ([DOS version](runtime.md#dos-version)), `40h` ([stdout only](runtime.md#counted-stdout)), `4Ah` ([program block resize](runtime.md#program-block-resize)) and `4Ch` |
 
 The model implements CF, PF, AF, ZF, SF and OF with reference-style eager
 updates. `MOV`, `LEA`, `LES`, `LDS`, `XCHG` and `NOT` preserve all flags; `INC` and `DEC` preserve CF.
@@ -58,11 +61,15 @@ the prefix before accessing data. Unsupported forms include bare `AE`/`AF`,
 `F2 AF`, `F3 AE`, `CMPS`, `STOSW`, `F2 AA`, `F2 A4`, `MOVSW`, repeated loads
 and segment overrides on stores or scans.
 
-`XCHG` reads both registers before writing either, including when they share a
+Register `XCHG` reads both registers before writing either, including when they share a
 word (`86 DF` swaps BL and BH). SP is an ordinary register, with no stack
 access. Self-exchanges cost one unit like any other register exchange.
 
-Memory forms of `86`/`87`, `11`, `83 /2`, `F7 /2` and `F7 /3` decode the displacement and any
+Memory `87` reads and writes the word at the original effective address
+before replacing the register. A truncated encoding gives `CPU_FETCH`;
+an invalid word gives `CPU_MEMORY` without changing either operand.
+
+Memory forms of `86`, `11`, `83 /2`, `F7 /2` and `F7 /3` decode the displacement and any
 immediate but never access the operand: a truncated encoding gives `CPU_FETCH`,
 a complete one `CPU_UNSUPPORTED` at the original opcode. Other `ADC` encodings
 (`10`, `12`–`15`, `80 /2`, `81 /2`), `LOCK` and `SBB` remain unsupported.
@@ -74,7 +81,7 @@ an invalid data word gives `CPU_MEMORY` rather than `CPU_UNSUPPORTED`.
 
 `LEA` (`8D`) returns the 16-bit effective offset without accessing the operand.
 It can therefore produce `FFFFh`; the register-only encoding is unsupported.
-`PUSH SP` stores SP **after** decrement, as on the 8086/8088. `PUSH CS`,
+[`PUSH SP`](../decisions/0016-push-sp.md) stores SP **after** decrement for both `54` and `FF F4`. `PUSH CS`,
 `PUSH DS` and `POP DS` preserve FLAGS and use SS even when DS is unmapped.
 `PUSH CS` saves the segment value without changing CS. A following near call
 pushes only IP in a separate instruction. `POP CS` (`0F`), ES and SS stack
@@ -89,13 +96,16 @@ register form (including `8F C0`–`8F C7`). Only the 24 memory `/0` forms
 read SS:SP. They save the whole word before writing overlapping bytes and
 advance SP only after the checked store succeeds. FLAGS are unchanged.
 
-`FF` decodes ModR/M and any displacement before rejecting `/0`, `/1`, `/3`
-and `/5`–`/7` (including far transfers and word `PUSH`) without reading the
-operand. For `/2` and `/4`, r/m selects the source. `JMP SP` needs no stack
-access; `CALL SP` targets the original SP. A bad source word gives `CPU_MEMORY`;
-an unmapped CS target byte gives `CPU_FETCH` before the call can push.
-An invalid push gives `CPU_MEMORY` without writing either byte. All three
-faults leave IP at `FF`. Neither instruction changes CS or FLAGS.
+`FF` decodes ModR/M and any displacement before rejecting `/0`, `/3`, `/5`,
+`/7` and register `/1` without accessing data or stack. Memory `/1` writes
+back the decremented word before updating PF, AF, ZF, SF and OF. There is
+no stack or target check for DEC. For `/2` and `/4`, the operand
+is an absolute CS offset. `JMP SP` needs no stack access; `CALL SP` targets
+the original SP. An unmapped target gives `CPU_FETCH` before the call can push.
+For `/6` the operand is data: read the whole source before any overlapping
+stack write, then fall through. A bad source or stack word gives `CPU_MEMORY`
+without writing either byte. All faults leave IP at `FF`. No supported `FF`
+form changes CS, and only DEC changes FLAGS.
 
 Instruction fetch, fall-through and same-segment transfers can reach any byte of the
 [COM segment](runtime.md#execution-bounds), including the PSP, stack, copied
@@ -105,8 +115,8 @@ odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
 byte to `0000h`; this is an intentional safety difference from an 8086.
 
 Unsupported: segment overrides other than `2E 89 /r` to memory and `26 AC`, prefix chains,
-CS and SS loads, far calls and jumps, returns that change CS, `IRET`, guest allocation, 80186+ instructions,
-guest handler dispatch, DOS files and all PC devices. Each run has a fixed
+CS and SS loads, far calls and jumps, returns that change CS, `IRET`, guest allocation/free (AH=48h/49h), 80186+ instructions,
+guest handler dispatch, other BIOS calls, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
 except repeats cost [one per byte attempted](../decisions/0006-repeat-budget.md)
 (minimum one). Exhaustion is a runtime failure. A mid-repeat stop keeps
@@ -124,7 +134,9 @@ The [test-only copy probe](../../tests/fixtures/test-copy.asm) shifts `ABCDE_` r
 
 The [relocation probe](../../tests/fixtures/test-relocate.asm) jumps to a routine copied to `3579h`. It checks the relocated return IP with `CALL`/`POP`, writes `Relocated` plus CRLF and returns via the PSP. CPU tests also call a copied routine, fall through to overwritten code, execute zeros under budget and use short mappings to test genuine truncation and fault ordering.
 
-The [exchange probe](../../tests/fixtures/test-xchg.asm) checks SI/DI, AX/BX and BL/BH, then writes `XCHG OK` plus CRLF. CPU tests exercise all 64 register pairs at each width and all eight short forms, with flags set and clear, plus IP wrap, truncated decodes and rejected memory forms.
+The [register exchange probe](../../tests/fixtures/test-xchg.asm) checks SI/DI, AX/BX and BL/BH, then writes `XCHG OK` plus CRLF. CPU tests exercise all 64 register pairs at each width, all eight short forms and all 192 memory forms of `87` with FLAGS set and clear. The memory exchanges use synthetic cases, not 8088 captures.
+
+The [memory exchange probe](../../tests/fixtures/test-xchg-mem.asm) swaps AX=`1234h` with `ABCDh` at DS:016F (`87 06 6F 01` at `010Ah`) and checks carry and zero before comparing the results. With DS one paragraph below SS, `87 6E 00` at `0126h` loads BP=`5678h` and leaves the old BP at SS:0183. After restoring DS it checks the original slot, the decoy at DS:0173, guards and SP, prints `XCHG MEM OK` plus CRLF and returns via the PSP.
 
 The [test-only load probe](../../tests/fixtures/test-lods.asm) checks SI, AH preservation and odd little-endian words in both directions, then writes `LODS OK` plus CRLF. CPU tests also check flags, zero and nonzero CX, budget limits, independent SI and IP wrap, rejected prefixes and unchanged state on failed reads.
 
@@ -154,6 +166,10 @@ The [CS store probe](../../tests/fixtures/test-cs-store.asm) uses `MOV DX,CS` th
 
 The [version probe](../../tests/fixtures/test-version.asm) saves CS in DX and at `CS:0145h` before INT 21h/AH=30h at `0109h`. It checks both version bytes and the saved segment, then repeats the query with AL=`FFh`, nonzero BX and CX and carry set. Only after checking AX=`1E03h`, BX=CX=0 and preserved carry does it print `DOS 3.30` plus CRLF via AH=09h and return via the PSP.
 
+The [BIOS tick probe](../../tests/fixtures/test-bios-ticks.asm) executes `CD 1A` at `0110h` and `0137h`, first with CF and ZF set, then both clear. It checks AX=0 and CX:DX=`000C:0058` both times. Guest `MOV` instructions save DX at DS:018B and CX at DS:018F after the first query. The probe checks those odd words, their guards, BX and SP, prints `BIOS TICKS OK` plus CRLF and returns via the PSP.
+
+The [resize probe](../../tests/fixtures/test-resize.asm) saves the launch end and subtracts ES to get the program size. It calls INT 21h/AH=4Ah at `0112h` with that size, at `0126h` with `1000h`, at `0139h` with one paragraph too many and at `014Ah` to restore the original size. It checks carry immediately, AX/BX on failure, the unchanged launch word, SP and the zero return word before printing `RESIZE OK` plus CRLF and returning via the PSP.
+
 The [environment probe](../../tests/fixtures/test-environment.asm) reads PSP:002Ch into DX, executes `MOV DS,DX` (`8E DA`), checks the empty list and terminator, and writes ten bytes from DS:0004 via AH=40h. It checks the string count after the call, restores DS and prints a local CRLF via AH=09h. CPU tests cover all 64 register encodings of `8E` (16 supported), odd memory sources, rejected destinations and a `MOVSB` through newly loaded segments that patches the next opcode via an alias.
 
 The [direct AX probe](../../tests/fixtures/test-moffs.asm) places `A3` at `0115h` as in the [static startup trace](../research/freedos-find.md#turbo-c-before-and-after-main). It saves the DOS version at `01FF:0311`, reads the environment string count with `A1`, restores DS and reloads the version from `0200:0301`. CPU tests also check a store that patches the next offset across IP wrap, truncated encodings and data faults without partial writes.
@@ -170,6 +186,10 @@ The [PUSH CS probe](../../tests/fixtures/test-push-cs.asm) loads DS from PSP:002
 
 The [RETF probe](../../tests/fixtures/test-retf.asm) changes DS, then executes `PUSH CS` at `010Fh` and `CALL AX` at `0110h`. The callee checks the return IP `0112h` and saved CS through SS:BP, sets a marker, ZF and CF, then executes `CB` at `013Dh`. The caller tests both flags before comparing the marker and entry SP. It restores DS, prints `RETF OK` plus CRLF and returns via the PSP with near `RET`.
 
+The [word push probe](../../tests/fixtures/test-push-rm.asm) pushes `1234h` from DS:0163 (`FF 36 63 01` at `0107h`), then changes DS and pushes `ABCDh` from SS:0173 (`FF 76 00` at `0112h`). DS:BP would read the first word again. After `POP DX; POP AX` it restores DS, checks CF, ZF, both values, SP and the guarded sources, prints `PUSH RM OK` plus CRLF and returns via the PSP.
+
+The [memory DEC probe](../../tests/fixtures/test-dec-mem.asm) decrements DS:0165 from 1 to 0 (`FF 0E 65 01` at `0105h`) with carry set. With DS one paragraph below SS and carry clear, `FF 4E 00` at `0116h` decrements SS:0179 from 0 to `FFFFh`. DS:BP would instead select the `1234h` decoy at the original DS:0169. The probe checks carry and zero after each decrement and sign after the second, restores DS, verifies both guarded words, the decoy and SP, prints `DEC MEM OK` plus CRLF and returns via the PSP.
+
 The [vector probe](../../tests/fixtures/test-vectors.asm) saves DS and loads the environment segment, then queries all 256 vectors. It checks carry, AX, DS and both words of ES:BX before restoring DS, writing `VECTORS OK` plus CRLF and returning via the PSP. A `MOVSB` to the default address still faults.
 
 The [set-vector probe](../../tests/fixtures/test-set-vectors.asm) saves vectors `00h` and `01h`, sets `00h` to CS:`0236h`, changes DS and DX, then checks both pairs. It restores `00h` from the saved words, queries again, pops DS and prints `SET VECTORS OK` plus CRLF before returning via the PSP. Separate CLI cases verify that setting `21h` does not redirect DOS, setting or querying `06h` does not enable `INT 06h`, and AH=26h is still rejected after set/get.
@@ -178,4 +198,4 @@ The [LES probe](../../tests/fixtures/test-les.asm) fills the segment word of an 
 
 The [LDS probe](../../tests/fixtures/test-lds.asm) saves vector `06h` at DS:0169h, replaces it and verifies the change. `C5 16 69 01` at `012Eh` loads the saved offset and segment into DX and DS. AH=25h restores the unmapped pair without reading through it. After `POP DS`, the probe checks SP, DS and both words returned by AH=35h before printing `LDS OK` plus CRLF and returning via the PSP.
 
-`tests/cpu.c` uses a one-unit budget to replay [selected 8088 captures](../research/engines.md#test-only-data-singlesteptests8088) at `0100h`. It checks general registers, instruction length, flags (except undefined AF on `TEST`) and the word stored by `PUSH SP`. These replays use a base-zero map, not the captured segment layout. Separate tests use distinct CS, DS, ES and SS values to check segment selection, truncated accesses and fault ordering. Neither suite validates prefetch, bus timing or every supported opcode.
+`tests/cpu.c` uses a one-unit budget to replay [selected 8088 captures](../research/engines.md#test-only-data-singlesteptests8088) at `0100h`. It checks general registers, instruction length, flags (except undefined AF on `TEST`) and the word stored by `PUSH SP` (`54` only, not `FF F4`). The DEC captures cover `48` and `FE /1`, not `FF /1`. These replays use a base-zero map, not the captured segment layout. Separate tests use distinct CS, DS, ES and SS values to check segment selection, truncated accesses and fault ordering. Neither suite validates prefetch, bus timing or every supported opcode.

@@ -6,6 +6,12 @@
 static uint8_t bytes[1 + 16 + 65536 + 1];
 static GuestMemory memory = {bytes, sizeof bytes, 0xffff, sizeof bytes};
 
+static void check_capacity(const DosBlocks *blocks, uint16_t psp, uint16_t expected)
+{
+    uint16_t count = 0;
+    assert(dos_program_capacity(blocks, psp, &count) && count == expected);
+}
+
 static void launch_end(void)
 {
     DosBlocks blocks = {&memory, 0x1000, 0x1040, 3, {
@@ -16,15 +22,21 @@ static void launch_end(void)
     uint16_t end = 0;
     assert(dos_program_end(&blocks, 0x1002, &end) && end == 0x1023);
 
+    check_capacity(&blocks, 0x1002, 0x3e);
+    assert(!dos_program_capacity(&blocks, 0x1000, &end) && end == 0x1023);
+    assert(!dos_program_capacity(&blocks, 0x1002, NULL));
+
     /* The last paragraph is mapped, but its exclusive end is not a word. */
     GuestMemory high = {bytes, sizeof bytes, 0xffe00, 512};
     DosBlocks top = {&high, 0xffe0, 0x10000, 2, {
         {0xffe0, 31, DOS_PROGRAM, 0xffe0}, {0xffff, 1, DOS_FREE, 0}
     }};
     assert(dos_program_end(&top, 0xffe0, &end) && end == 0xffff);
+    check_capacity(&top, 0xffe0, 32);
     assert(dos_resize(&top, 0xffe0, 0xffe0, 32) == DOS_BLOCK_OK);
     assert(top.used == 1 && top.records[0].count == 32);
     assert(!dos_program_end(&top, 0xffe0, &end) && end == 0xffff);
+    check_capacity(&top, 0xffe0, 32); /* Count fits even when the end does not. */
 }
 
 static DosBlocks before;
@@ -71,6 +83,7 @@ static void first_fit(void)
         {0x1018, 4, DOS_RESERVED, 0}, {0x101c, 4, DOS_FREE, 0}
     }};
     uint16_t start;
+    check_capacity(&blocks, 0x1000, 17); /* Stop at the first reservation. */
     reject_allocate(&blocks, 0, 1, DOS_BLOCK_INVALID);
     reject_allocate(&blocks, 0x1001, 1, DOS_BLOCK_INVALID);
     reject_allocate(&blocks, 0x1000, 0, DOS_BLOCK_INVALID);
@@ -162,6 +175,7 @@ static void auxiliary_resize(void)
         {0x1000, 16, DOS_PROGRAM, 0x1000}, {0x1010, 2, DOS_AUXILIARY, 0x1000},
         {0x1012, 2, DOS_FREE, 0}, {0x1014, 1, DOS_RESERVED, 0}, {0x1015, 11, DOS_FREE, 0}
     }};
+    check_capacity(&blocks, 0x1000, 16); /* Owned auxiliary blocks growth too. */
     reject_resize(&blocks, 0x1000, 0x1000, 17, DOS_BLOCK_NO_MEMORY);
     reject_resize(&blocks, 0x1000, 0x1010, 5, DOS_BLOCK_NO_MEMORY);
     reject_resize(&blocks, 0x1000, 0x1010, 0, DOS_BLOCK_INVALID);
@@ -230,6 +244,7 @@ static void record_limit(void)
     }};
     uint16_t start;
     assert(blocks.used == DOS_BLOCK_LIMIT);
+    check_capacity(&blocks, 0x1000, 17); /* Full table, reserved successor. */
     /* No room to split the first fit. Do not skip ahead to an exact fit. */
     reject_allocate(&blocks, 0x1000, 1, DOS_BLOCK_NO_MEMORY);
     reject_resize(&blocks, 0x1000, 0x1000, 16, DOS_BLOCK_NO_MEMORY);
@@ -249,6 +264,7 @@ static void reject_partition(DosBlocks *blocks)
     uint16_t end = 0xdead;
     snapshot(blocks);
     assert(!dos_program_end(blocks, 0x1000, &end) && end == 0xdead);
+    assert(!dos_program_capacity(blocks, 0x1000, &end) && end == 0xdead);
     unchanged(blocks);
     reject_allocate(blocks, 0x1000, 1, DOS_BLOCK_INVALID);
     reject_resize(blocks, 0x1000, 0x1000, 16, DOS_BLOCK_INVALID);

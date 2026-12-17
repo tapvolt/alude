@@ -69,6 +69,14 @@ const char *com_start(Cpu *cpu, DosBlocks *blocks, GuestMemory *memory,
     return NULL;
 }
 
+void bios_ticks(Cpu *cpu)
+{
+    /* Nominal noon, half of 001800B0h ticks per day. */
+    cpu->reg[CX] = 0x000c;
+    cpu->reg[DX] = 0x0058;
+    cpu->reg[AX] = 0; /* AH is already zero; AL reports no rollover. */
+}
+
 void dos_version(Cpu *cpu)
 {
     /* DOS 3.30: AL is not a selector. Return the minor version in binary. */
@@ -92,6 +100,30 @@ void dos_get_vector(Cpu *cpu, const DosVectors *vectors)
         pair = vectors->pairs[number];
     cpu->es = pair.segment;
     cpu->reg[BX] = pair.offset;
+}
+
+const char *dos_resize_program(Cpu *cpu, DosBlocks *blocks)
+{
+    uint16_t maximum;
+    if (!dos_program_capacity(blocks, PSP_SEGMENT, &maximum))
+        return "invalid DOS program block";
+
+    /* ES identifies the block, not its owner. Exclude owned auxiliaries. */
+    uint16_t count = cpu->reg[BX];
+    if (cpu->es != PSP_SEGMENT || count < PSP_PARAGRAPHS) {
+        cpu->reg[AX] = 9; /* Invalid block */
+        cpu->flags |= CPU_FLAG_CF;
+    } else if (count > maximum) {
+        cpu->reg[AX] = 8; /* Insufficient contiguous space */
+        cpu->reg[BX] = maximum;
+        cpu->flags |= CPU_FLAG_CF;
+    } else {
+        /* The launch layout needs at most one additional free record. */
+        if (dos_resize(blocks, PSP_SEGMENT, cpu->es, count) != DOS_BLOCK_OK)
+            return "DOS program resize failed";
+        cpu->flags &= ~CPU_FLAG_CF;
+    }
+    return NULL;
 }
 
 ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
@@ -140,12 +172,21 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
             result.value = 0;
             return result;
         }
-        if (vector != 0x21) {
+        if (vector != 0x1a && vector != 0x21) {
             result.error = "unsupported interrupt";
             return result;
         }
 
         result.value = (uint8_t)(cpu.reg[AX] >> 8);
+        if (vector == 0x1a) {
+            if (result.value != 0) {
+                result.error = "unsupported INT 1Ah function";
+                return result;
+            }
+            bios_ticks(&cpu);
+            continue;
+        }
+
         if (result.value == 0x4c) {
             result.value = (uint8_t)cpu.reg[AX];
             return result;
@@ -162,7 +203,10 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
             dos_get_vector(&cpu, &vectors);
             continue;
         }
-        result.error = dos_output(&cpu, memory);
+        if (result.value == 0x4a)
+            result.error = dos_resize_program(&cpu, &blocks);
+        else
+            result.error = dos_output(&cpu, memory);
         if (result.error)
             return result;
     }

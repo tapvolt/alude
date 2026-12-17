@@ -306,6 +306,12 @@ static CpuStop push_word(Cpu *cpu, GuestMemory *memory, uint16_t value)
     return CPU_OK;
 }
 
+static CpuStop push_operand(Cpu *cpu, GuestMemory *memory, uint16_t word, int is_sp)
+{
+    /* Both encodings of 8086 PUSH SP save the decremented value. */
+    return push_word(cpu, memory, is_sp ? (uint16_t)(word - 2u) : word);
+}
+
 static CpuStop pop_word(Cpu *cpu, const GuestMemory *memory, uint16_t *value)
 {
     uint16_t offset = cpu->reg[SP];
@@ -417,19 +423,28 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
             }
         } else if (op >= 0x90u && op <= 0x97u) { /* XCHG AX, r16 (90h: NOP) */
             exchange_regs(cpu, AX, op & 7u, 16);
-        } else if (op == 0x11 || op == 0x86 || op == 0x87) { /* Register-only ADC / XCHG */
+        } else if (op == 0x11 || op == 0x86 || op == 0x87) { /* ADC r16,r16 or XCHG */
             CpuModRm modrm;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
                 goto fetch_fault;
             if (modrm.is_memory) {
-                *value = op;
-                stop = CPU_UNSUPPORTED;
-                goto fault;
-            }
-            if (op == 0x11)
+                if (op != 0x87)
+                    goto unsupported;
+                /* The exchanged register may itself address the word. */
+                uint16_t reg = cpu->reg[modrm.reg];
+                unsigned word;
+                stop = read_rm(cpu, memory, &modrm, 16, &word);
+                if (stop != CPU_OK)
+                    goto fault;
+                stop = write_rm(cpu, memory, &modrm, 16, reg);
+                if (stop != CPU_OK)
+                    goto fault;
+                cpu->reg[modrm.reg] = (uint16_t)word;
+            } else if (op == 0x11) {
                 adc_reg(cpu, modrm.rm, cpu->reg[modrm.reg]);
-            else
+            } else {
                 exchange_regs(cpu, modrm.reg, modrm.rm, op == 0x86 ? 8u : 16u);
+            }
         } else if (op == 0xf7) { /* Register-only NOT / NEG */
             CpuModRm modrm;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
@@ -534,9 +549,7 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
             if (stop != CPU_OK)
                 goto fault;
         } else if (op >= 0x50u && op <= 0x57u) {
-            /* 8086/8088 PUSH SP stores the already decremented SP. */
-            uint16_t word = op == 0x54 ? (uint16_t)(cpu->reg[SP] - 2u) : cpu->reg[op & 7u];
-            stop = push_word(cpu, memory, word);
+            stop = push_operand(cpu, memory, cpu->reg[op & 7u], op == 0x54);
             if (stop != CPU_OK)
                 goto fault;
         } else if (op >= 0x58u && op <= 0x5fu) {
@@ -597,18 +610,34 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
             if (!set_target(memory, cpu,
                             (uint16_t)(cpu->ip + (uint16_t)(int16_t)displacement)))
                 goto fetch_fault;
-        } else if (op == 0xff) { /* Near indirect CALL /2 or JMP /4 */
+        } else if (op == 0xff) { /* DEC m16 /1, near CALL /2, near JMP /4, PUSH /6 */
             CpuModRm modrm;
-            unsigned target;
+            unsigned operand;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
                 goto fetch_fault;
-            if (modrm.reg != 2 && modrm.reg != 4)
+            int dec = modrm.reg == 1 && modrm.is_memory;
+            if (!dec && modrm.reg != 2 && modrm.reg != 4 && modrm.reg != 6)
                 goto unsupported;
-            stop = read_rm(cpu, memory, &modrm, 16, &target);
+            /* Snapshot the entire operand before any overlapping stack write. */
+            stop = read_rm(cpu, memory, &modrm, 16, &operand);
             if (stop != CPU_OK)
                 goto fault;
+            if (dec) {
+                unsigned result = (operand - 1u) & 0xffffu;
+                stop = write_rm(cpu, memory, &modrm, 16, result);
+                if (stop != CPU_OK)
+                    goto fault;
+                flags_sub(cpu, operand, 1, result, 16, 1);
+                continue;
+            }
+            if (modrm.reg == 6) { /* Data, not a CS target. */
+                stop = push_operand(cpu, memory, (uint16_t)operand, !modrm.is_memory && modrm.rm == SP);
+                if (stop != CPU_OK)
+                    goto fault;
+                continue;
+            }
             uint16_t return_ip = cpu->ip;
-            if (!set_target(memory, cpu, (uint16_t)target))
+            if (!set_target(memory, cpu, (uint16_t)operand))
                 goto fetch_fault;
             if (modrm.reg == 2) {
                 stop = push_word(cpu, memory, return_ip);

@@ -28,6 +28,9 @@ struct DosBlocks;
 const char *com_start(Cpu *cpu, struct DosBlocks *blocks, GuestMemory *memory,
                       size_t program_bytes, size_t size, const uint8_t *tail, size_t length);
 
+/* INT 1Ah/AH=00h: return fixed ticks in CX:DX and clear AL. */
+void bios_ticks(Cpu *cpu);
+
 /* INT 21h/AH=30h: report the guest DOS version in AX, BX and CX only. */
 void dos_version(Cpu *cpu);
 
@@ -45,6 +48,10 @@ typedef struct {
 /* AL selects the vector. AH=25h saves DS:DX; AH=35h returns ES:BX only. */
 void dos_set_vector(DosVectors *vectors, const Cpu *cpu);
 void dos_get_vector(Cpu *cpu, const DosVectors *vectors);
+
+/* INT 21h/AH=4Ah: resize only the launch PSP's program block. NULL resumes
+ * execution (including guest errors in CF); a diagnostic leaves state intact. */
+const char *dos_resize_program(Cpu *cpu, struct DosBlocks *blocks);
 
 /* Returning INT 21h output services. NULL resumes execution; on error the
  * CPU is unchanged, but the host may have written a prefix. */

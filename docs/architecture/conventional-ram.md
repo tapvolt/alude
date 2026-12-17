@@ -6,7 +6,7 @@
 
 Require `72 <= MinRAM <= MaxRAM <= 640` in whole KiB before scaling. For each conventional total `T`, the program gets `P = (T − 8) × 1024` bytes. Request `B = T × 1024 − 01FF0h = P + 16` host bytes, using at least 32-bit unsigned arithmetic. The first 8,176 bytes are unmapped. The host executable, runtime, [startup workspace](../decisions/0014-vector-storage.md) and reserve are outside this calculation. The workspace is already allocated when the first reserve check runs.
 
-The table shows successful candidates, with exclusive ends. The arena includes one auxiliary paragraph `[01FFh,0200h)` for the [environment](runtime.md#dos-environment) **in addition to** the program. Both belong to PSP `0200h`; there is no free run.
+The table shows successful candidates **at launch**, with exclusive ends. The arena includes one auxiliary paragraph `[01FFh,0200h)` for the [environment](runtime.md#dos-environment) **in addition to** the program. Both belong to PSP `0200h`; there is no free run.
 
 | Total | Host bytes B | Linear map | Arena (paragraphs) | Program (paragraphs) | Program bytes P | PSP:0002 |
 |---|---:|---|---|---|---:|---|
@@ -22,6 +22,19 @@ Clear the entire owned allocation before mapping it with `base=01FF0h`, `length=
 Before writing anything in `com_start`, validate the image and tail, borrow the exact environment and full COM window separately, require `P` to be a whole number of paragraphs in the range 65,536–647,168 bytes before narrowing or adding, and validate both records together with `dos_program_end`. A missing first environment byte or last arena byte must fail even with spare capacity. Leave guest bytes, CPU and blocks unchanged on error. On success initialise the [environment bytes](../decisions/0011-dos-environment.md#guest-bytes) and the usual window around the image, set both PSP words little-endian, then publish the table and CPU. Guest edits to either word never determine ownership or cleanup. Release the original pointer and exact byte count once on every exit after acquisition, not the displaced PSP pointer.
 
 [COM startup](runtime.md) still sets CS=DS=ES=SS=`0200h`, IP=`0100h`, SP=`FFFEh`, FLAGS=`0202h`. Preserve the PSP stub, 126-byte tail with CR, checked 65,279-byte read including the probe, 1–65,278-byte image gate, MZ/ZM rejection and zero return word. [DS and ES loads](runtime.md#loading-data-segments) make extra RAM accessible as data without widening offsets. For example, `1200:0000` is unmapped at 72 KiB but usable at 73 KiB. Neither size permits a word at `0200:FFFF`.
+
+## After launch
+
+[INT 21h/AH=4Ah](runtime.md#program-block-resize) changes paragraph ownership within the acquired arena, not the host allocation. Subtract `0200h` from the initial PSP:0002 to get the program count. Requesting that count at entry changes nothing. A request for `1000h` paragraphs (64 KiB) instead has these effects:
+
+| Conventional total | Launch count | Paragraphs released | Current exclusive end | PSP:0002 (unchanged) |
+|---|---|---|---|---|
+| 72 KiB | `1000h` | `0000h` | `1200h` | `1200h` |
+| 73 KiB | `1040h` | `0040h` | `1200h` | `1240h` |
+| 256 KiB | `3E00h` | `2E00h` | `1200h` | `4000h` |
+| 640 KiB | `9E00h` | `8E00h` | `1200h` | `A000h` |
+
+These are [synthetic cases](../decisions/0018-program-resize.md), not predictions of which count a particular program will supply. With no other guest allocation calls, the released suffix stays available for regrowth. The CLI releases all `B` bytes on exit regardless of the last request.
 
 ## Allocation under pressure
 
@@ -73,4 +86,4 @@ The fixed CLI was retained through step 5. Step 6 replaced it without adding a s
 5. **Parser — complete.** [Public parser tests](../../tests/ram_config.c) run in `make test` and `make test-amiga`. They check raw spans, defaults, grammar, numeric limits, line diagnostics and failure without mutation. The grammar is unchanged at integration.
 6. **CLI integration — complete.** [CLI tests](../../tests/cli.sh) isolate POSIX `HOME` and vamos `S:`. Both verify missing and empty settings at 640 KiB with sufficient memory, partial and complete overrides, binary boundaries, unreadable and malformed files, argument precedence and all prior probes. The [recording host](../../tests/ownership.c) verifies silent fallback from 288 to 256 KiB, rejection one byte below the configured minimum backing, and exact cleanup across exits. Both [Kickstart profiles](../../tests/kick13.sh) run ten finite fixtures with no file and a separate 73 KiB PSP probe on fresh drives. `1240h` cannot result from default fallback.
 
-Banked memory, low-memory structures, guest MCBs, INT 21h/AH=48h, 49h and 4Ah, the environment and real application acceptance remain outside 2I.
+Phase 2J added the environment and program-only resize after 2I. Banked memory, low-memory structures, guest MCBs, INT 21h/AH=48h and 49h and real application acceptance remain out of scope.

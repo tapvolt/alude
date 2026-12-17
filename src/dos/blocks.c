@@ -1,7 +1,6 @@
 #include "dos_blocks.h"
 #include <string.h>
 
-#define PSP_PARAGRAPHS 16u
 #define PARAGRAPH_LIMIT 0x10000ul
 
 /* Validate the caller and every record, not just the requested block.
@@ -51,6 +50,19 @@ int dos_program_end(const DosBlocks *blocks, uint16_t psp, uint16_t *end)
     if (!block || !end || block->start + block->count > UINT16_MAX)
         return 0;
     *end = (uint16_t)(block->start + block->count);
+    return 1;
+}
+
+int dos_program_capacity(const DosBlocks *blocks, uint16_t psp, uint16_t *paragraphs)
+{
+    const DosBlock *block = validated_program(blocks, psp);
+    if (!block || !paragraphs)
+        return 0;
+    uint32_t count = block->count;
+    if (block + 1 < blocks->records + blocks->used && block[1].kind == DOS_FREE)
+        count += block[1].count;
+    /* The validated run starts at a nonzero PSP and ends at most at 10000h. */
+    *paragraphs = (uint16_t)count;
     return 1;
 }
 

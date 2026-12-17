@@ -334,6 +334,126 @@ static void version_query(void)
     check_output(NULL, 0);
 }
 
+static void tick_query(void)
+{
+    for (unsigned al = 0; al < 256; ++al) {
+        for (unsigned set = 0; set <= 1; ++set) {
+            Cpu cpu = sentinel;
+            cpu.reg[AX] = al;
+            cpu.flags = set ? 0xffff : 0;
+            Cpu expected = cpu;
+            expected.reg[AX] = 0;
+            expected.reg[CX] = 0x000c;
+            expected.reg[DX] = 0x0058;
+            bios_ticks(&cpu);
+            check_cpu(&cpu, &expected);
+        }
+    }
+    check_output(NULL, 0);
+}
+
+static void check_resize(DosBlocks *blocks, uint16_t es, uint16_t count, uint16_t error)
+{
+    DosBlocks before;
+    memcpy(&before, blocks, sizeof before);
+    Cpu cpu = sentinel;
+    cpu.es = es;
+    cpu.reg[AX] = 0x4aab;
+    cpu.reg[BX] = count;
+    if (error)
+        cpu.flags &= ~CPU_FLAG_CF;
+    Cpu expected = cpu;
+    if (error) {
+        expected.flags |= CPU_FLAG_CF;
+        expected.reg[AX] = error;
+        if (error == 8)
+            expected.reg[BX] = before.limit - PSP_SEGMENT;
+    } else {
+        expected.flags &= ~CPU_FLAG_CF;
+    }
+    assert(!dos_resize_program(&cpu, blocks));
+    check_cpu(&cpu, &expected);
+    check_output(NULL, 0);
+    if (error || count == before.records[1].count)
+        assert(!memcmp(&before, blocks, sizeof before));
+
+    uint16_t end;
+    assert(dos_program_end(blocks, PSP_SEGMENT, &end));
+    assert(end == PSP_SEGMENT + (error ? before.records[1].count : count));
+    assert(blocks->memory == before.memory && blocks->limit == before.limit);
+    assert(blocks->first == ENV_SEGMENT && blocks->records[0].kind == DOS_AUXILIARY);
+    assert(blocks->used == (end == before.limit ? 2u : 3u));
+    if (blocks->used == 3) {
+        const DosBlock *suffix = &blocks->records[2];
+        assert(suffix->kind == DOS_FREE && suffix->start == end);
+        assert(suffix->count == before.limit - end && !suffix->owner);
+    }
+    check_environment(blocks->memory);
+}
+
+static void resize_service(size_t program_bytes, uint16_t maximum)
+{
+    GuestMemory map = {bytes, sizeof bytes, 0x1ff0, 16 + program_bytes};
+    Cpu cpu;
+    DosBlocks blocks;
+    memset(bytes, 0xa5, map.length + 1);
+    assert(guest_write8(&map, PSP_SEGMENT, COM_ENTRY, 0xc3));
+    assert(!com_start(&cpu, &blocks, &map, program_bytes, 1, NULL, 0));
+    uint16_t word;
+    assert(guest_read16(&map, PSP_SEGMENT, 2, &word) && word - PSP_SEGMENT == maximum);
+    check_resize(&blocks, PSP_SEGMENT, maximum, 0);
+    check_resize(&blocks, PSP_SEGMENT, 0x1000, 0);
+    check_resize(&blocks, PSP_SEGMENT, 0x0924, 0);
+    assert(guest_read16(&map, PSP_SEGMENT, 2, &word) && word == PSP_SEGMENT + maximum);
+
+    /* Neither a forged launch end nor spare backing grants extra paragraphs. */
+    assert(guest_write16(&map, PSP_SEGMENT, 2, 0xffff));
+    check_resize(&blocks, PSP_SEGMENT, 16, 0);
+    check_resize(&blocks, PSP_SEGMENT, 15, 9);
+    check_resize(&blocks, PSP_SEGMENT, 0, 9);
+    check_resize(&blocks, ENV_SEGMENT, 1, 9);
+    check_resize(&blocks, ENV_SEGMENT, 16, 9);
+    check_resize(&blocks, PSP_SEGMENT + 1, 16, 9);
+    check_resize(&blocks, 0xffff, 0xffff, 9);
+    check_resize(&blocks, PSP_SEGMENT, maximum + 1, 8);
+    check_resize(&blocks, PSP_SEGMENT, 0xffff, 8);
+    check_resize(&blocks, PSP_SEGMENT, 0x0110, 0);
+    check_resize(&blocks, PSP_SEGMENT, maximum, 0);
+    assert(guest_read16(&map, PSP_SEGMENT, 2, &word) && word == 0xffff);
+    assert(guest_read16(&map, PSP_SEGMENT, COM_ENTRY, &word) && word == 0xc3);
+    assert(guest_read16(&map, PSP_SEGMENT, 0xfffe, &word) && !word);
+    assert(map.length == 16 + program_bytes && map.capacity == sizeof bytes);
+    for (size_t i = 16 + SEGMENT_SIZE; i <= map.length; ++i)
+        assert(bytes[i] == 0xa5);
+}
+
+static void resize_internal_errors(void)
+{
+    /* A full synthetic table cannot split the program. This is not a guest
+     * request for too many paragraphs. Then invalidate the partition. */
+    DosBlocks blocks = {&memory, 0x0200, 0x0218, 8, {
+        {0x0200, 17, DOS_PROGRAM, 0x0200}, {0x0211, 1, DOS_RESERVED, 0},
+        {0x0212, 1, DOS_FREE, 0}, {0x0213, 1, DOS_RESERVED, 0},
+        {0x0214, 1, DOS_FREE, 0}, {0x0215, 1, DOS_RESERVED, 0},
+        {0x0216, 1, DOS_FREE, 0}, {0x0217, 1, DOS_RESERVED, 0}
+    }};
+    Cpu cpu = sentinel;
+    cpu.es = PSP_SEGMENT;
+    cpu.reg[AX] = 0x4aff;
+    cpu.reg[BX] = 16;
+    Cpu expected = cpu;
+    for (unsigned invalid = 0; invalid <= 1; ++invalid) {
+        blocks.records[0].owner = invalid ? 0 : PSP_SEGMENT;
+        DosBlocks before;
+        memcpy(&before, &blocks, sizeof before);
+        const char *error = dos_resize_program(&cpu, &blocks);
+        assert(error && !strcmp(error, invalid ? "invalid DOS program block" : "DOS program resize failed"));
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(&before, &blocks, sizeof before));
+        check_output(NULL, 0);
+    }
+}
+
 static DosVector check_vector(const DosVectors *vectors, uint8_t number,
                               uint16_t segment, uint16_t offset)
 {
@@ -401,7 +521,7 @@ static void vector_services(DosVector *pairs)
     check_output(NULL, 0);
 }
 
-static ComResult vector_run(DosVector *pairs, const uint8_t *image, size_t size)
+static ComResult readonly_run(DosVector *pairs, const uint8_t *image, size_t size)
 {
     /* Reuse the backing across runs; snapshot the launch state in spare space. */
     assert(memory.length <= sizeof bytes / 2);
@@ -428,7 +548,7 @@ static void fresh_vector(DosVector *pairs, uint8_t number)
         0x81, 0xfb, number, 0,  /* CMP BX,00nn */
         0x74, 1, 0xf4, 0xcd, 0x20
     };
-    ComResult result = vector_run(pairs, image, sizeof image);
+    ComResult result = readonly_run(pairs, image, sizeof image);
     assert(!result.error && !result.value && result.ip == COM_ENTRY + sizeof image - 2);
 }
 
@@ -448,7 +568,7 @@ static void vector_runs(DosVector *pairs)
             0x74, 1, 0xf4,
             0xcd, numbers[i] == 6 ? 6 : 0x20
         };
-        ComResult result = vector_run(pairs, change, sizeof change);
+        ComResult result = readonly_run(pairs, change, sizeof change);
         assert(result.ip == COM_ENTRY + sizeof change - 2);
         if (numbers[i] == 6)
             assert(result.error && !strcmp(result.error, "unsupported interrupt") && result.value == 6);
@@ -458,7 +578,66 @@ static void vector_runs(DosVector *pairs)
     }
 }
 
-static void interrupt_budget(DosVector *pairs, uint8_t first, uint8_t last)
+static void tick_runs(DosVector *pairs)
+{
+    static const uint8_t image[] = {
+        0xbc, 1, 0,                    /* MOV SP,1: no usable stack */
+        0xba, 0xff, 0xff, 0x8e, 0xda, 0x8e, 0xc2, /* DS=ES=FFFFh */
+        0xbd, 2, 0,                    /* MOV BP,2 */
+        0xb9, 0x34, 0x12, 0xba, 0xcd, 0xab, /* 010D: clobber CX and DX */
+        0x31, 0xc0, 0x89, 0xe8, 0xf9, /* XOR AX,AX / MOV AX,BP / STC */
+        0xcd, 0x1a,
+        0x72, 1, 0xf4, 0x74, 1, 0xf4, /* JC and JZ must each skip HLT */
+        0x85, 0xc0, 0x74, 1, 0xf4,    /* TEST AX,AX */
+        0x83, 0xf9, 0x0c, 0x74, 1, 0xf4, /* CMP CX,0Ch */
+        0x83, 0xfa, 0x58, 0x74, 1, 0xf4, /* CMP DX,58h */
+        0x4d, 0x75, 0xd9,              /* DEC BP / JNZ 010Dh */
+        0xcd, 0x20
+    };
+    for (unsigned run = 0; run < 2; ++run) {
+        ComResult result = readonly_run(pairs, image, sizeof image);
+        assert(!result.error && !result.value && result.ip == COM_ENTRY + sizeof image - 2);
+    }
+}
+
+static void tick_vector(DosVector *pairs)
+{
+    static const uint8_t image[] = {
+        0xba, 0, 0xa0, 0x8e, 0xda,      /* MOV DX,A000h / MOV DS,DX */
+        0xba, 0x35, 0x12,               /* unmapped A000:1235 */
+        0xb8, 0x1a, 0x25, 0xcd, 0x21,   /* Set vector 1Ah */
+        0xb4, 0, 0xcd, 0x1a,            /* Query with AL=1Ah */
+        0x83, 0xfa, 0x58, 0x74, 1, 0xf4, /* CMP DX,58h */
+        0xb8, 0x1a, 0x35, 0xcd, 0x21,   /* Get vector 1Ah */
+        0x81, 0xfb, 0x35, 0x12, 0x74, 1, 0xf4, /* CMP BX,1235h */
+        0x8c, 0xc0, 0x3d, 0, 0xa0, 0x74, 1, 0xf4, /* MOV AX,ES / CMP AX,A000h */
+        0xb4, 0x4c, 0xcd, 0x1a          /* Not DOS exit, even with a saved vector */
+    };
+    ComResult result = readonly_run(pairs, image, sizeof image);
+    assert(result.error && !strcmp(result.error, "unsupported INT 1Ah function"));
+    assert(result.ip == COM_ENTRY + sizeof image - 2 && result.value == 0x4c);
+    fresh_vector(pairs, 0x1a);
+}
+
+static void tick_faults(DosVector *pairs)
+{
+    static const struct {
+        uint8_t image[6], size, value;
+        const char *error;
+    } cases[] = {
+        {{0xb4, 1, 0xcd, 0x1a}, 4, 1, "unsupported INT 1Ah function"},
+        {{0xcd, 0x1a, 0xb4, 0xff, 0xcd, 0x1a}, 6, 0xff, "unsupported INT 1Ah function"},
+        {{0xb4, 0x4c, 0xcd, 0x10}, 4, 0x10, "unsupported interrupt"},
+        {{0xcd, 0x1a, 0xcd, 0x21}, 4, 0, "unsupported INT 21h function"}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        ComResult result = readonly_run(pairs, cases[i].image, cases[i].size);
+        assert(result.error && !strcmp(result.error, cases[i].error));
+        assert(result.ip == COM_ENTRY + cases[i].size - 2 && result.value == cases[i].value);
+    }
+}
+
+static void interrupt_budget(DosVector *pairs, uint8_t first, uint8_t last, uint8_t last_vector)
 {
     /* One setup instruction, then 16 rounds of 62,500 units each. The last
      * INT spends unit 1,000,000. Resetting the budget would reach INT 20h. */
@@ -468,13 +647,73 @@ static void interrupt_budget(DosVector *pairs, uint8_t first, uint8_t last)
         0xe2, 0xfe,        /* LOOP $ */
         0x4d,              /* DEC BP */
         0xb4, first, 0xcd, 0x21, /* MOV AH,first / INT 21h */
-        0xb4, last, 0xcd, 0x21,  /* MOV AH,last / INT 21h */
+        0xb4, last, 0xcd, last_vector, /* MOV AH,last / INT last_vector */
         0x75, 0xf0,        /* 0111: JNZ 0103h */
         0xcd, 0x20
     };
-    ComResult result = vector_run(pairs, image, sizeof image);
+    ComResult result = readonly_run(pairs, image, sizeof image);
     assert(result.error && !strcmp(result.error, "execution budget exhausted"));
     assert(result.ip == 0x0111 && !result.value);
+}
+
+static void resize_runs(DosVector *pairs)
+{
+    static const uint8_t shrink[] = {
+        0xbc, 1, 0,                    /* SP=1: no interrupt frame */
+        0x8e, 0x1e, 0x2c, 0,          /* DS=environment, ES still PSP */
+        0xbb, 16, 0, 0xb8, 0xff, 0x4a, 0xf9, 0xcd, 0x21,
+        0x73, 1, 0xf4,                /* JNC past HLT, executing in free space */
+        0x8e, 0xc0,                   /* MOV ES,AX (4AFFh, not PSP) */
+        0xcd, 0x21, 0x72, 1, 0xf4,    /* JC past HLT */
+        0x3d, 9, 0, 0x74, 1, 0xf4,    /* CMP AX,9 */
+        0xcd, 0x20
+    };
+    ComResult result = readonly_run(pairs, shrink, sizeof shrink);
+    assert(!result.error && !result.value && result.ip == COM_ENTRY + sizeof shrink - 2);
+
+    /* A fresh launch on the same backing. Shrink to the PSP, then use an odd
+     * word above the COM window. The map, not the free suffix, bounds it. */
+    static const uint8_t image[] = {
+        0xbb, 16, 0, 0xb4, 0x4a, 0xcd, 0x21, 0x73, 1, 0xf4,
+        0xba, 0, 0x12, 0x8e, 0xda,    /* DS=1200h */
+        0x89, 0x16, 1, 0,             /* 010F: MOV [0001],DX */
+        0xbb, 0xff, 0xff, 0xcd, 0x21, 0x72, 1, 0xf4,
+        0x81, 0xfb, 0x40, 0x10, 0x74, 1, 0xf4, /* CMP BX,1040h */
+        0xc3                          /* RET via the released stack word */
+    };
+    GuestMemory map = memory;
+    map.length = 16 + 65536;
+    memcpy(bytes + 16 + COM_ENTRY, image, sizeof image);
+    memset(bytes + map.length, 0xa5, 1024);
+    result = run_image(&map, 65536, sizeof image);
+    assert(result.error && !strcmp(result.error, "invalid guest memory access"));
+    assert(result.ip == 0x10f && !result.value);
+    assert(!memcmp(bytes + map.length, "\xa5\xa5\xa5\xa5", 4));
+    check_output(NULL, 0);
+    map.length += 1024;
+    result = run_image(&map, 66560, sizeof image);
+    assert(!result.error && !result.ip && !result.value);
+    assert(!memcmp(bytes + 16 + 65536, "\xa5\x00\x12\xa5", 4));
+    check_environment(&map);
+    check_output(NULL, 0);
+}
+
+static void resize_budget(DosVector *pairs)
+{
+    /* One setup unit, then 16 rounds of 62,500 minus the final JNZ.
+     * Both same-size calls preserve AX, BX and the ZF from DEC BP. */
+    static const uint8_t image[] = {
+        0xbd, 16, 0,       /* MOV BP,16 */
+        0xbb, 0, 0x10,     /* 0103: MOV BX,1000h */
+        0xb9, 0x1d, 0xf4,  /* MOV CX,62493 */
+        0xe2, 0xfe, 0x4d,  /* LOOP $ / DEC BP */
+        0xb4, 0x4a, 0xcd, 0x21, 0xcd, 0x21,
+        0x75, 0xef,        /* 0112: JNZ 0103h */
+        0xcd, 0x20
+    };
+    ComResult result = readonly_run(pairs, image, sizeof image);
+    assert(result.error && !strcmp(result.error, "execution budget exhausted"));
+    assert(result.ip == 0x0112 && !result.value);
 }
 
 static void dollar_strings(void)
@@ -581,13 +820,25 @@ int main(void)
     missing_cpu();
     check_output(NULL, 0);
     version_query();
+    tick_query();
+    resize_service(65536, 0x1000);
+    resize_service(66560, 0x1040);
+    resize_service(253952, 0x3e00);
+    resize_service(647168, 0x9e00);
+    resize_internal_errors();
     DosVector *pairs = malloc(DOS_VECTOR_COUNT * sizeof *pairs);
     assert(pairs);
     vector_services(pairs);
     vector_runs(pairs);
-    interrupt_budget(pairs, 0x35, 0x30);
-    interrupt_budget(pairs, 0x25, 0x35);
-    interrupt_budget(pairs, 0x35, 0x25);
+    tick_runs(pairs);
+    tick_vector(pairs);
+    tick_faults(pairs);
+    resize_runs(pairs);
+    resize_budget(pairs);
+    interrupt_budget(pairs, 0x30, 0x00, 0x1a);
+    interrupt_budget(pairs, 0x35, 0x30, 0x21);
+    interrupt_budget(pairs, 0x25, 0x35, 0x21);
+    interrupt_budget(pairs, 0x35, 0x25, 0x21);
     fresh_vector(pairs, 0);
     free(pairs);
     dollar_strings();

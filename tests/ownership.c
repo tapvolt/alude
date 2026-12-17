@@ -156,6 +156,11 @@ int main(void)
     image = "\xb8\x21\x25\xcd\x21\xb4\x35\xcd\x21\xc3"; /* set/get 21h */
     check(args, 0, "SCAARFs");
 
+    /* Shrink to 0101h paragraphs, then request FFFFh. Return maximum BH
+     * after fallback, still releasing the entire original allocation. */
+    image = "\xbb\x01\x01\xb4\x4a\xcd\x21\xbb\xff\xff\xb4\x4a\xcd\x21\x88\xf8\xb4\x4c\xcd\x21";
+    check(args, 0x3e, "SCAARFs");
+
     /* MOV AL,[BX+3] / MOV AH,4Ch / INT 21h: return the launch word's high byte. */
     image = "\x8a\x47\x03\xb4\x4c\xcd\x21";
     check(args, 0x40, "SCAARFs");

@@ -116,6 +116,7 @@ psp_segment='\0000\0002' # 00 02: CS, DS, ES and SS all start at 0200h
 segments="$psp_segment$psp_segment$psp_segment$psp_segment"
 environment='\0377\0001' # FF 01: environment pointer at PSP:002C
 check_output "$segments$launch_end$environment" build/test-segments.com
+check_output 'RESIZE OK\r\n' build/test-resize.com
 check_output 'ES LODSB OK\r\n' build/test-es-lodsb.com
 check_output 'STOSB OK\r\n' build/test-stosb.com
 check_output 'REP STOSB OK\r\n' build/test-rep-stosb.com
@@ -127,10 +128,14 @@ check_output 'JMP INDIRECT OK\r\n' build/test-jmp-indirect.com
 check_output 'CALL INDIRECT OK\r\n' build/test-call-indirect.com
 check_output 'PUSH CS OK\r\n' build/test-push-cs.com
 check_output 'RETF OK\r\n' build/test-retf.com
+check_output 'PUSH RM OK\r\n' build/test-push-rm.com
+check_output 'DEC MEM OK\r\n' build/test-dec-mem.com
+check_output 'XCHG MEM OK\r\n' build/test-xchg-mem.com
 check_output 'VECTORS OK\r\n' build/test-vectors.com
 check_output 'SET VECTORS OK\r\n' build/test-set-vectors.com
 check_output 'LES OK\r\n' build/test-les.com
 check_output 'LDS OK\r\n' build/test-lds.com
+check_output 'BIOS TICKS OK\r\n' build/test-bios-ticks.com
 check_output "\000\r1$launch_end" build/test-psp.com
 check_output "\0013 alpha beta\r1$launch_end" build/test-psp.com alpha beta
 check_output "\0001 \r1$launch_end" build/test-psp.com ''
@@ -147,6 +152,7 @@ rmdir "$config"
 check_output "\000\r1$launch_end" build/test-psp.com
 printf 'MaxRAM=72' > "$config" # Omitted MinRAM defaults to 72.
 check_output "$segments\0000\0022$environment" build/test-segments.com
+check_output 'RESIZE OK\r\n' build/test-resize.com
 check_output 'ES LODSB OK\r\n' build/test-es-lodsb.com
 check_output 'STOSB OK\r\n' build/test-stosb.com
 check_output 'REP STOSB OK\r\n' build/test-rep-stosb.com
@@ -158,15 +164,21 @@ check_output 'JMP INDIRECT OK\r\n' build/test-jmp-indirect.com
 check_output 'CALL INDIRECT OK\r\n' build/test-call-indirect.com
 check_output 'PUSH CS OK\r\n' build/test-push-cs.com
 check_output 'RETF OK\r\n' build/test-retf.com
+check_output 'PUSH RM OK\r\n' build/test-push-rm.com
+check_output 'DEC MEM OK\r\n' build/test-dec-mem.com
+check_output 'XCHG MEM OK\r\n' build/test-xchg-mem.com
 check_output 'VECTORS OK\r\n' build/test-vectors.com
 check_output 'SET VECTORS OK\r\n' build/test-set-vectors.com
 check_output 'LES OK\r\n' build/test-les.com
 check_output 'LDS OK\r\n' build/test-lds.com
+check_output 'BIOS TICKS OK\r\n' build/test-bios-ticks.com
 check_output '\000\r1\0000\0022' build/test-psp.com
 printf 'MinRAM=73\nMaxRAM=73\n' > "$config"
 check_output "$segments\0100\0022$environment" build/test-segments.com # 40 12: 73 KiB
+check_output 'RESIZE OK\r\n' build/test-resize.com
 printf 'MinRAM=256\nMaxRAM=256\nPreferFastRAM=No\nSystemReserve=0\n' > "$config"
 check_output "$segments\0000\0100$environment" build/test-segments.com
+check_output 'RESIZE OK\r\n' build/test-resize.com
 check_output '\000\r1\0000\0100' build/test-psp.com # 00 40: 256 KiB
 check_output '--ram=72 DF0:missing\r\n' "$args" --ram=72 DF0:missing
 
@@ -342,6 +354,22 @@ printf '\274\001\000\377\320' > "$image" # CALL AX with SP=1 cannot push the ret
 reject 'invalid guest memory access (IP=0103, value=00)'
 printf '\270\006\001\377\320\220\364' > "$image" # CALL AX skips NOP and lands on HLT
 reject 'unsupported opcode (IP=0106, value=F4)'
+printf '\377\360\303' > "$image" # PUSH AX (AX=0); RET to PSP:0000
+check_output '' "$image"
+printf '\377\066\377\377' > "$image" # PUSH word [FFFFh]
+reject 'invalid guest memory access (IP=0100, value=00)'
+printf '\274\001\000\377\360' > "$image" # MOV SP,1; PUSH AX (FF /6)
+reject 'invalid guest memory access (IP=0103, value=00)'
+printf '\377\076\377\377' > "$image" # FF /7 rejected before accessing [FFFFh]
+reject 'unsupported opcode (IP=0100, value=FF)'
+printf '\377\016\000\002\303' > "$image" # DEC word [0200h] in zero-filled RAM; RET
+check_output '' "$image"
+printf '\377\016\377\377' > "$image" # DEC word [FFFFh]
+reject 'invalid guest memory access (IP=0100, value=00)'
+printf '\377\310' > "$image" # FF /1 register form, not 48
+reject 'unsupported opcode (IP=0100, value=FF)'
+printf '\377\006\377\377' > "$image" # FF /0 rejected before accessing [FFFFh]
+reject 'unsupported opcode (IP=0100, value=FF)'
 printf '\016\130\303' > "$image" # PUSH CS; POP AX; RET via the PSP
 check_output '' "$image"
 printf '\274\001\000\016' > "$image" # MOV SP,1 / PUSH CS
@@ -386,12 +414,28 @@ printf '\363\371' > "$image" # REP STC
 reject 'unsupported opcode (IP=0100, value=F3)'
 printf '\371\364' > "$image" # STC; HLT
 reject 'unsupported opcode (IP=0101, value=F4)'
-printf '\207' > "$image" # zero-filled ModR/M selects unsupported XCHG [BX+SI],AX
-reject 'unsupported opcode (IP=0100, value=87)'
+printf '\206' > "$image" # zero-filled ModR/M selects unsupported XCHG [BX+SI],AL
+reject 'unsupported opcode (IP=0100, value=86)'
+printf '\207\006\001\002\303' > "$image" # XCHG AX,[0201h] in zero-filled RAM; RET
+check_output '' "$image"
+printf '\207\006\377\377' > "$image" # XCHG AX,[FFFFh]
+reject 'invalid guest memory access (IP=0100, value=00)'
+printf '\206\006\377\377' > "$image" # byte exchange rejected before data access
+reject 'unsupported opcode (IP=0100, value=86)'
+printf '\360\207\006\001\002' > "$image" # LOCK XCHG AX,[0201h]
+reject 'unsupported opcode (IP=0100, value=F0)'
 printf '\364' > "$image"
 reject 'unsupported opcode (IP=0100, value=F4)'
 printf '\315\020' > "$image"
 reject 'unsupported interrupt (IP=0100, value=10)'
+printf '\315\032\303' > "$image" # INT 1Ah with initial AH=0; RET via the PSP
+check_output '' "$image"
+printf '\264\001\315\032' > "$image"
+reject 'unsupported INT 1Ah function (IP=0102, value=01)'
+printf '\315\032\364' > "$image" # Successful query followed by HLT
+reject 'unsupported opcode (IP=0102, value=F4)'
+printf '\315\032\264\377\315\032' > "$image"
+reject 'unsupported INT 1Ah function (IP=0104, value=FF)'
 printf '\264\077\315\041' > "$image"
 reject 'unsupported INT 21h function (IP=0102, value=3F)'
 # A second INT uses the returned minor version as AH, not the original 30h.
@@ -412,13 +456,19 @@ reject 'unsupported INT 21h function (IP=010B, value=26)'
 # MOV DI,BX / MOVSB: only the access through the returned ES:DI faults.
 printf '\270\006\065\315\041\211\337\244' > "$image"
 reject 'invalid guest memory access (IP=0107'
-# Block accounting is internal: no guest allocation, free or resize yet.
+# Program resize does not enable allocation or free.
 printf '\264\110\315\041' > "$image"
 reject 'unsupported INT 21h function (IP=0102, value=48)'
 printf '\264\111\315\041' > "$image"
 reject 'unsupported INT 21h function (IP=0102, value=49)'
-printf '\264\112\315\041' > "$image"
-reject 'unsupported INT 21h function (IP=0102, value=4A)'
+# BX=0: JC skips HLT, then AH=4Ch returns the guest error in AL.
+printf '\264\112\315\041\162\001\364\264\114\315\041' > "$image"
+check 9 "$image"
+test ! -s "$tmp/out"
+printf '\273\020\000\264\112\315\041\364' > "$image" # shrink to PSP, then HLT
+reject 'unsupported opcode (IP=0107, value=F4)'
+printf '\264\112\315\032' > "$image"
+reject 'unsupported INT 1Ah function (IP=0102, value=4A)'
 printf '\272\377\377\264\011\315\041' > "$image" # DS:FFFF, no delimiter
 check 10 "$image"
 printf 'ALUDE: unterminated DOS string (IP=0105, value=09)\n' | cmp - "$tmp/out"

@@ -149,6 +149,10 @@ The [MOV SS probe](tests/fixtures/test-mov-ss.asm) switched stacks, pushed a mar
 
 At 72, 73, 256 and 640 KiB the [synthetic startup probe](tests/fixtures/test-startup.asm) requested a 64 KiB program block, set up a stack at SP=0 and cleared 19,662 bytes. It checked every byte, both guards and a live stack marker, then restored the return word. It printed `STARTUP OK` plus CRLF and returned 0 on host and vamos.
 
+At 72 and 640 KiB the [startup time probe](tests/fixtures/test-startup-time.asm) checked that `PUSH CS` and a near call through memory built the two-word frame consumed by `RETF`. It verified the stack stayed balanced and the fixed BIOS ticks were stored as `58 00 0C 00` between guards. It printed `STARTUP TIME OK` plus CRLF and returned 0 on host and vamos.
+
+At 72 and 640 KiB the [startup arguments probe](tests/fixtures/test-startup-args.asm) checked that an indirect near call returned with the stack balanced. It then pushed two memory words, checked their order in a second callee and popped both in the caller. It printed `STARTUP ARGS OK` plus CRLF and returned 0 on host and vamos.
+
 The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and don’t run these probes. See [running the tests](docs/testing.md) for commands and coverage.
 
 ## Roadmap
@@ -171,7 +175,7 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and do
   [Logical word shifts by CL](docs/architecture/runtime.md#word-shifts-by-cl) support `SHL` and `SHR` on registers only. They use the full eight-bit count and cost one unit even at CL=0.
   Unprefixed [`CLI` and `STI`](docs/architecture/runtime.md#guest-interrupt-flag) clear and set the guest interrupt flag. They never mask software `INT` calls or change host interrupts.
   Unprefixed [`MOV SS,r/m16`](docs/decisions/0021-stack-segment-loads.md) loads SS from a register or memory without changing SP or flags. A push from SP=0 in the entry stack segment overwrites the zero return word. Restoring SS and SP alone won’t restore that word for `RET`.
-- **Next:** test an indirect startup call, same-CS return and BIOS tick storage together, guided by the [static trace](docs/research/freedos-find.md#turbo-c-before-and-after-main). Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
+- **Next:** test whether exit codes 0 and 1 survive a synthetic cleanup sequence based on the [static termination trace](docs/research/freedos-find.md#turbo-c-before-and-after-main). Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
 - **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 
 The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.

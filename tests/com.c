@@ -170,6 +170,41 @@ static void beyond_com_window(void)
     check_output("OK", 2);
 }
 
+static void switched_stack(void)
+{
+    /* The DOS query needs no stack. At either size 1200:FFFE is unmapped;
+     * only at 73 KiB does the subsequent push to 1200:0000 fit. */
+    static const uint8_t image[] = {
+        0x8c, 0xd7, 0x89, 0xe6, /* MOV DI,SS; MOV SI,SP */
+        0xba, 0, 0x12,          /* MOV DX,1200h */
+        0xb4, 0x30, 0xfa,       /* MOV AH,30h; CLI */
+        0x8e, 0xd2, 0xcd, 0x21, /* MOV SS,DX; INT 21h */
+        0xbc, 2, 0,             /* MOV SP,2 */
+        0x50, 0x5b,             /* PUSH AX; POP BX */
+        0x8e, 0xd7, 0x89, 0xf4, /* MOV SS,DI; MOV SP,SI */
+        0xfb, 0xc3              /* STI; RET to PSP */
+    };
+    GuestMemory map = memory;
+    map.length = 16 + SEGMENT_SIZE;
+    uint8_t *extra = bytes + map.length;
+    memset(extra, 0xa5, 1024 + 1);
+    memcpy(bytes + 16 + COM_ENTRY, image, sizeof image);
+    ComResult result = run_image(&map, SEGMENT_SIZE, sizeof image);
+    assert(result.error && !strcmp(result.error, "invalid guest memory access"));
+    assert(result.ip == 0x111 && !result.value);
+    assert(!memcmp(extra - 2, "\0\0\xa5\xa5\xa5", 5));
+    check_environment(&map);
+    check_output(NULL, 0);
+
+    map.length += 1024;
+    result = run_image(&map, SEGMENT_SIZE + 1024, sizeof image);
+    assert(!result.error && !result.ip && !result.value);
+    assert(!memcmp(extra - 2, "\0\0\x03\x1e\xa5", 5)); /* DOS version between guards */
+    assert(extra[1024] == 0xa5);
+    check_environment(&map);
+    check_output(NULL, 0);
+}
+
 static void maximum_image_and_tail(size_t program_bytes, size_t mapped, uint16_t limit)
 {
     GuestMemory map = memory;
@@ -831,6 +866,7 @@ int main(void)
     startup(647168, 40448, 0xa000);
     expanded_run();
     beyond_com_window();
+    switched_stack();
     maximum_image_and_tail(65536, 16 + 65536, 0x1200); /* no mapped suffix */
     maximum_image_and_tail(253952, sizeof bytes, 0x4000);
     invalid_arenas();

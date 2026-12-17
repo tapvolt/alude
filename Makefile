@@ -97,7 +97,7 @@ PROBES = build/test-psp.com build/test-write.com build/test-copy.com \
 	build/test-pop-mem.com build/test-jmp-indirect.com build/test-call-indirect.com build/test-push-cs.com \
 	build/test-retf.com build/test-push-rm.com build/test-dec-mem.com build/test-xchg-mem.com \
 	build/test-bios-ticks.com build/test-resize.com build/test-vectors.com build/test-set-vectors.com \
-	build/test-les.com build/test-lds.com
+	build/test-les.com build/test-lds.com build/test-mov-ss.com build/test-startup.com
 build/test-psp.com: tests/fixtures/psp.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-write.com: tests/fixtures/test-write.asm | build
@@ -121,6 +121,8 @@ build/test-repne-scasb.com: tests/fixtures/test-repne-scasb.asm | build
 build/test-stc.com: tests/fixtures/test-stc.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-cli-sti.com: tests/fixtures/test-cli-sti.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-mov-ss.com: tests/fixtures/test-mov-ss.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-adc.com: tests/fixtures/test-adc.asm | build
 	$(NASM) -f bin -o $@ $<
@@ -163,6 +165,8 @@ build/test-xchg-mem.com: tests/fixtures/test-xchg-mem.asm | build
 build/test-bios-ticks.com: tests/fixtures/test-bios-ticks.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-resize.com: tests/fixtures/test-resize.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-startup.com: tests/fixtures/test-startup.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-vectors.com: tests/fixtures/test-vectors.asm | build
 	$(NASM) -f bin -o $@ $<

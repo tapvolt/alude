@@ -6,15 +6,15 @@ for ModR/M operands unless a CS word store overrides them. `MOVSB` and bare
 `LODSB`/`LODSW` read DS:SI; `ES:LODSB` reads ES:SI once. `MOVSB` writes the
 copied byte to ES:DI, while `STOSB` writes AL there without a source read.
 `REPNE SCASB` reads ES:DI without writing memory.
-COM startup sets all four segment registers to `0200h`. CS and SS stay fixed.
-DS and ES can change, but every offset remains 16 bits.
+COM startup sets all four segment registers to `0200h`. Only CS stays fixed.
+DS, ES and SS can change, but every offset remains 16 bits.
 
 | Family | Supported forms |
 |---|---|
 | Data movement | `MOV r8/r16, imm`, `MOV r/m8/r16, r8/r16`, `MOV r8/r16, r/m8/r16`, `LEA r16,m` |
 | [Direct AX moves](runtime.md#direct-ax-moves) | Unprefixed `MOV moffs16,AX` (`A3`) and `MOV AX,moffs16` (`A1`), DS only. Direct AL forms `A0` and `A2` are unsupported. |
 | [Segment reads](runtime.md#reading-segment-registers) | `MOV r/m16,Sreg` (`8C /r`), source ES, CS, SS or DS only |
-| [Data segment loads](runtime.md#loading-data-segments) | Unprefixed `MOV Sreg,r/m16` (`8E /r`), destination ES or DS only |
+| [Segment loads](runtime.md#loading-data-segments) | Unprefixed `MOV Sreg,r/m16` (`8E /r`), destination ES (`/0`), [SS](runtime.md#loading-the-stack-segment) (`/2`) or DS (`/3`) only |
 | [LES and LDS](runtime.md#loading-an-offset-and-a-data-segment) | Unprefixed `LES r16,m16:16` (`C4 /r`) and `LDS r16,m16:16` (`C5 /r`), memory only. Load any word register and ES or DS together from four mapped bytes starting at `0000h`–`FFFCh` in the original DS or BP-based SS. |
 | [CS word stores](runtime.md#cs-word-stores) | `MOV [CS:mem],r16` (`2E 89 /r`), memory destinations only, including BP-based addresses |
 | Register exchange | `XCHG r8,r8` (`86 /r`) and `XCHG r16,r16` (`87 /r`) with `mod=11b`; `XCHG AX,r16` (`90`–`97`, including `90` NOP) |
@@ -87,6 +87,11 @@ Reject memory forms, rotates, `/6` and `SAR` after decoding the complete
 ModR/M and displacement but before data access. Byte shifts, implicit-one
 encodings (`D0`/`D1`), immediate counts (`C0`/`C1`) and prefixes remain unsupported.
 
+`8E` decodes the complete displacement before rejecting CS and fields 4–7.
+`MOV SS` accepts `8E D0`–`8E D7` (including SP) and 24 memory forms.
+Read through the original registers before replacing SS. No SP adjustment,
+stack preflight, IF change or extra instruction is part of the load.
+
 `LEA` (`8D`) returns the 16-bit effective offset without accessing the operand.
 It can therefore produce `FFFFh`; the register-only encoding is unsupported.
 [`PUSH SP`](../decisions/0016-push-sp.md) stores SP **after** decrement for both `54` and `FF F4`. `PUSH CS`,
@@ -116,14 +121,14 @@ without writing either byte. All faults leave IP at `FF`. No supported `FF`
 form changes CS, and only DEC changes FLAGS.
 
 Instruction fetch, fall-through and same-segment transfers can reach any byte of the
-[COM segment](runtime.md#execution-bounds), including the PSP, stack, copied
+[COM segment](runtime.md#execution-bounds), including the PSP, initial stack, copied
 code and zero-filled space past EOF. A byte fetch at `FFFFh` advances IP to
 `0000h`. Word operations use explicit little-endian byte accesses, accept
 odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
 byte to `0000h`; this is an intentional safety difference from an 8086.
 
 Unsupported: segment overrides other than `2E 89 /r` to memory and `26 AC`, prefix chains,
-CS and SS loads, far calls and jumps, returns that change CS, `PUSHF`, `POPF`, `IRET`, `HLT`, guest allocation/free (AH=48h/49h), 80186+ instructions,
+CS loads, `PUSH SS`, `POP SS`, far calls and jumps, returns that change CS, `PUSHF`, `POPF`, `IRET`, `HLT`, guest allocation/free (AH=48h/49h), 80186+ instructions,
 guest handler dispatch, other BIOS calls, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
 except repeats cost [one per byte attempted](../decisions/0006-repeat-budget.md)
@@ -182,7 +187,13 @@ The [BIOS tick probe](../../tests/fixtures/test-bios-ticks.asm) executes `CD 1A`
 
 The [resize probe](../../tests/fixtures/test-resize.asm) saves the launch end and subtracts ES to get the program size. It calls INT 21h/AH=4Ah at `0112h` with that size, at `0126h` with `1000h`, at `0139h` with one paragraph too many and at `014Ah` to restore the original size. It checks carry immediately, AX/BX on failure, the unchanged launch word, SP and the zero return word before printing `RESIZE OK` plus CRLF and returning via the PSP.
 
-The [environment probe](../../tests/fixtures/test-environment.asm) reads PSP:002Ch into DX, executes `MOV DS,DX` (`8E DA`), checks the empty list and terminator, and writes ten bytes from DS:0004 via AH=40h. It checks the string count after the call, restores DS and prints a local CRLF via AH=09h. CPU tests cover all 64 register encodings of `8E` (16 supported), odd memory sources, rejected destinations and a `MOVSB` through newly loaded segments that patches the next opcode via an alias.
+The [startup probe](../../tests/fixtures/test-startup.asm) derives the launch count from PSP:0002 minus ES. It checks the `0924h` minimum calculation separately from the `1000h` request at `0138h` (same size at 72 KiB, shrink at 73, 256 and 640 KiB). It checks CF immediately, then uses the preserved BX and CL to compute SP=0. `CLI; MOV SS,SI; MOV SP,AX; STI` reloads the same SS with SI=DS. The first push replaces the zero return word at `0200:FFFE` with `A55Ah`.
+
+With that marker live, `REP STOSB` fills `3568h`–`8235h` with `CCh` at `0199h` and clears it at `01B6h`. Independent `LODSB` loops check all `4CCEh` bytes after each pass. The probe checks CX=0, DI=`8236h`, guards at `3567h` and `8236h`, and the marker through SS:BP. After popping back to SP=0 it explicitly restores the zero word and entry SS:SP before returning via the PSP. These instruction offsets, carry checks and register choices belong to the probe, not the [historical trace](../research/freedos-find.md#turbo-c-before-and-after-main). Passing it does not establish FIND compatibility or budget fit.
+
+The [environment probe](../../tests/fixtures/test-environment.asm) reads PSP:002Ch into DX, executes `MOV DS,DX` (`8E DA`), checks the empty list and terminator, and writes ten bytes from DS:0004 via AH=40h. It checks the string count after the call, restores DS and prints a local CRLF via AH=09h. CPU tests cover all 256 `8E` ModR/M bytes (24 register and 72 memory forms supported, 160 rejected), odd memory sources and a `MOVSB` through newly loaded segments that patches the next opcode via an alias.
+
+The [MOV SS probe](../../tests/fixtures/test-mov-ss.asm) switches to SS=`01FFh` with `8E D2` at `0112h`, sets SP=0 and pushes `A55Ah`. It checks CF and ZF, verifies the marker through DS:`FFEEh` and the untouched return word at DS:`FFFEh`, then pops back to SP=0. `8E 16 63 01` at `013Fh` restores SS from DS:`0163h`. After restoring SP it prints `MOV SS OK` plus CRLF and returns via the PSP. These are synthetic offsets, not FIND sites or hardware captures.
 
 The [direct AX probe](../../tests/fixtures/test-moffs.asm) places `A3` at `0115h` as in the [static startup trace](../research/freedos-find.md#turbo-c-before-and-after-main). It saves the DOS version at `01FF:0311`, reads the environment string count with `A1`, restores DS and reloads the version from `0200:0301`. CPU tests also check a store that patches the next offset across IP wrap, truncated encodings and data faults without partial writes.
 

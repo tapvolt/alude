@@ -49,7 +49,8 @@ make build/test-segments.com build/test-cs-store.com build/test-version.com \
      build/test-repne-scasb.com build/test-stc.com build/test-cli-sti.com build/test-pop-mem.com \
      build/test-jmp-indirect.com build/test-call-indirect.com build/test-push-cs.com \
      build/test-retf.com build/test-push-rm.com build/test-dec-mem.com build/test-xchg-mem.com \
-     build/test-bios-ticks.com build/test-resize.com build/test-shift-cl.com
+     build/test-bios-ticks.com build/test-resize.com build/test-shift-cl.com build/test-mov-ss.com \
+     build/test-startup.com
 ./build/alude build/test-segments.com | od -An -tx1  # CS, DS, ES, SS, PSP:0002 and PSP:002C
 ./build/alude build/test-cs-store.com               # CS OK
 ./build/alude build/test-version.com                # DOS 3.30
@@ -78,6 +79,8 @@ make build/test-segments.com build/test-cs-store.com build/test-version.com \
 ./build/alude build/test-repne-scasb.com            # REPNE SCASB OK
 ./build/alude build/test-stc.com                    # STC OK
 ./build/alude build/test-cli-sti.com                # CLI STI OK
+./build/alude build/test-mov-ss.com                 # MOV SS OK
+./build/alude build/test-startup.com                # STARTUP OK
 ```
 
 ## Arguments and output

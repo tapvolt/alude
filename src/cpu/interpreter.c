@@ -515,21 +515,23 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
             stop = write_rm(cpu, memory, &modrm, 16, source);
             if (stop != CPU_OK)
                 goto fault;
-        } else if (op == 0x8e) { /* MOV ES/DS, r/m16 */
+        } else if (op == 0x8e) { /* MOV ES/SS/DS, r/m16 */
             CpuModRm modrm;
+            uint16_t *destination;
             unsigned source;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
                 goto fetch_fault;
-            if (modrm.reg != 0 && modrm.reg != 3)
-                goto unsupported;
+            switch (modrm.reg) {
+            case 0: destination = &cpu->es; break;
+            case 2: destination = &cpu->ss; break;
+            case 3: destination = &cpu->ds; break;
+            default: goto unsupported;
+            }
             /* Read through the old registers. The new value isn't an access. */
             stop = read_rm(cpu, memory, &modrm, 16, &source);
             if (stop != CPU_OK)
                 goto fault;
-            if (modrm.reg == 0)
-                cpu->es = (uint16_t)source;
-            else
-                cpu->ds = (uint16_t)source;
+            *destination = (uint16_t)source;
         } else if (op == 0xc4 || op == 0xc5) { /* LES / LDS r16, m16:16 */
             CpuModRm modrm;
             uint16_t offset, segment;

@@ -29,7 +29,7 @@ DF1:ALUDE DF1:SUM.COM
 | CPU | A [subset of the 8086](docs/architecture/instruction-coverage.md), including arithmetic, branches, loops, calls, stack operations, string copies, [directional loads](docs/architecture/runtime.md#directional-loads), [byte stores](docs/architecture/runtime.md#directional-byte-stores) and [byte scans](docs/architecture/runtime.md#directional-byte-scans). |
 | DOS services | Command-line arguments, a [fixed DOS 3.30 version reply](docs/architecture/runtime.md#dos-version), [reading and setting interrupt vectors](docs/architecture/runtime.md#guest-interrupt-vectors), standard output and exit codes. No standard input or file access from DOS programs. |
 | BIOS | Only [INT 1Ah/AH=00h](docs/architecture/runtime.md#fixed-bios-ticks). It always reports nominal noon, not a running clock. |
-| Memory | Configurable conventional RAM. Programs can [resize their own DOS block](docs/architecture/runtime.md#program-block-resize), but cannot allocate or free other blocks. Code and stack stay in the 64 KiB COM segment. Programs can load DS and ES to access data anywhere in mapped guest RAM. |
+| Memory | Configurable conventional RAM. Programs can [resize their own DOS block](docs/architecture/runtime.md#program-block-resize), but cannot allocate or free other blocks. Code stays in the 64 KiB COM segment. Programs can load DS and ES for data and [switch SS](docs/architecture/runtime.md#loading-the-stack-segment) for the stack. Each access must fit in mapped guest RAM. |
 | Display and devices | Text output through the host. No PC graphics, sound or direct hardware access. |
 
 ALUDE stops on unsupported instructions and limits execution to catch runaway loops, but programs can still send control sequences to your terminal.
@@ -145,6 +145,10 @@ At 72 and 640 KiB the [shift probe](tests/fixtures/test-shift-cl.asm) checked tw
 
 At both sizes the [CLI/STI probe](tests/fixtures/test-cli-sti.asm) queried the DOS version with IF clear, checked the carry and zero flags and the entry stack, and returned 0 after printing `CLI STI OK` plus CRLF on host and vamos. The CPU tests check IF directly.
 
+The [MOV SS probe](tests/fixtures/test-mov-ss.asm) switched stacks, pushed a marker from SP=0, checked it through DS and restored the entry stack. It printed `MOV SS OK` plus CRLF and returned 0 via the PSP on host and vamos at 72 and 640 KiB.
+
+At 72, 73, 256 and 640 KiB the [synthetic startup probe](tests/fixtures/test-startup.asm) requested a 64 KiB program block, set up a stack at SP=0 and cleared 19,662 bytes. It checked every byte, both guards and a live stack marker, then restored the return word. It printed `STARTUP OK` plus CRLF and returned 0 on host and vamos.
+
 The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and don’t run these probes. See [running the tests](docs/testing.md) for commands and coverage.
 
 ## Roadmap
@@ -166,7 +170,8 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and do
   INT 21h/AH=4Ah can shrink and regrow the [program block](docs/decisions/0018-program-resize.md) without changing the launch word, memory map or stack.
   [Logical word shifts by CL](docs/architecture/runtime.md#word-shifts-by-cl) support `SHL` and `SHR` on registers only. They use the full eight-bit count and cost one unit even at CL=0.
   Unprefixed [`CLI` and `STI`](docs/architecture/runtime.md#guest-interrupt-flag) clear and set the guest interrupt flag. They never mask software `INT` calls or change host interrupts.
-- **Next:** investigate `MOV SS` during stack setup in the [static startup trace](docs/research/freedos-find.md#turbo-c-before-and-after-main). Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
+  Unprefixed [`MOV SS,r/m16`](docs/decisions/0021-stack-segment-loads.md) loads SS from a register or memory without changing SP or flags. A push from SP=0 in the entry stack segment overwrites the zero return word. Restoring SS and SP alone won’t restore that word for `RET`.
+- **Next:** test an indirect startup call, same-CS return and BIOS tick storage together, guided by the [static trace](docs/research/freedos-find.md#turbo-c-before-and-after-main). Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
 - **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 
 The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.

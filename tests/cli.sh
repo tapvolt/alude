@@ -116,9 +116,11 @@ psp_segment='\0000\0002' # 00 02: CS, DS, ES and SS all start at 0200h
 segments="$psp_segment$psp_segment$psp_segment$psp_segment"
 environment='\0377\0001' # FF 01: environment pointer at PSP:002C
 check_output "$segments$launch_end$environment" build/test-segments.com
+check_output 'MOV SS OK\r\n' build/test-mov-ss.com
 check_output 'CLI STI OK\r\n' build/test-cli-sti.com
 check_output 'SHIFT CL OK\r\n' build/test-shift-cl.com
 check_output 'RESIZE OK\r\n' build/test-resize.com
+check_output 'STARTUP OK\r\n' build/test-startup.com
 check_output 'ES LODSB OK\r\n' build/test-es-lodsb.com
 check_output 'STOSB OK\r\n' build/test-stosb.com
 check_output 'REP STOSB OK\r\n' build/test-rep-stosb.com
@@ -154,9 +156,11 @@ rmdir "$config"
 check_output "\000\r1$launch_end" build/test-psp.com
 printf 'MaxRAM=72' > "$config" # Omitted MinRAM defaults to 72.
 check_output "$segments\0000\0022$environment" build/test-segments.com
+check_output 'MOV SS OK\r\n' build/test-mov-ss.com
 check_output 'CLI STI OK\r\n' build/test-cli-sti.com
 check_output 'SHIFT CL OK\r\n' build/test-shift-cl.com
 check_output 'RESIZE OK\r\n' build/test-resize.com
+check_output 'STARTUP OK\r\n' build/test-startup.com
 check_output 'ES LODSB OK\r\n' build/test-es-lodsb.com
 check_output 'STOSB OK\r\n' build/test-stosb.com
 check_output 'REP STOSB OK\r\n' build/test-rep-stosb.com
@@ -180,9 +184,11 @@ check_output '\000\r1\0000\0022' build/test-psp.com
 printf 'MinRAM=73\nMaxRAM=73\n' > "$config"
 check_output "$segments\0100\0022$environment" build/test-segments.com # 40 12: 73 KiB
 check_output 'RESIZE OK\r\n' build/test-resize.com
+check_output 'STARTUP OK\r\n' build/test-startup.com
 printf 'MinRAM=256\nMaxRAM=256\nPreferFastRAM=No\nSystemReserve=0\n' > "$config"
 check_output "$segments\0000\0100$environment" build/test-segments.com
 check_output 'RESIZE OK\r\n' build/test-resize.com
+check_output 'STARTUP OK\r\n' build/test-startup.com
 check_output '\000\r1\0000\0100' build/test-psp.com # 00 40: 256 KiB
 check_output '--ram=72 DF0:missing\r\n' "$args" --ram=72 DF0:missing
 
@@ -400,6 +406,14 @@ check 0 "$image"
 test ! -s "$tmp/out"
 printf '\215\300' > "$image" # LEA requires a memory addressing form
 reject 'unsupported opcode (IP=0100, value=8D)'
+printf '\216\310' > "$image" # MOV CS,AX
+reject 'unsupported opcode (IP=0100, value=8E)'
+printf '\216\026\377\377' > "$image" # MOV SS,[FFFFh]
+reject 'invalid guest memory access (IP=0100, value=00)'
+printf '\270\377\377\216\320\120' > "$image" # MOV AX,FFFFh; MOV SS,AX; PUSH AX
+reject 'invalid guest memory access (IP=0105, value=00)'
+printf '\216\320\364' > "$image" # MOV SS,AX; HLT
+reject 'unsupported opcode (IP=0102, value=F4)'
 printf '\304\300' > "$image" # LES requires memory, not AX
 reject 'unsupported opcode (IP=0100, value=C4)'
 printf '\304\076\376\377' > "$image" # LES DI,[FFFE]: second word cannot wrap

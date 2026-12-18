@@ -171,6 +171,8 @@ The [startup version probe](tests/fixtures/test-startup-version.asm) used the ma
 
 The [startup name boundary probe](tests/fixtures/test-startup-name-boundary.asm) copied `C:\EDGE.COM` and its NUL when the NUL was byte 16 of a local record. When the first name terminator was byte 17, it left the entire destination untouched. On host and vamos at 72 and 640 KiB it printed `STARTUP NAME BOUNDARY OK` plus CRLF once and returned 0.
 
+The [quoted argv probe](tests/fixtures/test-startup-quoted-argv.asm) passed a table of offsets to a guest routine that checked each string, including `C:\APP.COM`. On host and vamos at 72 and 640 KiB, `Amiga OS` and `'Amiga OS'` both produced `STARTUP QUOTED ARGV THREE OK`. Only `'"Amiga OS"'` supplied literal quotes, giving `STARTUP QUOTED ARGV TWO OK`. Each run printed one line with CRLF and returned 0. The probe parses the tail, not ALUDE.
+
 The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and don’t run these probes. See [running the tests](docs/testing.md) for commands and coverage.
 
 ## Roadmap
@@ -193,7 +195,7 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and do
   [Logical word shifts by CL](docs/architecture/runtime.md#word-shifts-by-cl) support `SHL` and `SHR` on registers only. They use the full eight-bit count and cost one unit even at CL=0.
   Unprefixed [`CLI` and `STI`](docs/architecture/runtime.md#guest-interrupt-flag) clear and set the guest interrupt flag. They never mask software `INT` calls or change host interrupts.
   Unprefixed [`MOV SS,r/m16`](docs/decisions/0021-stack-segment-loads.md) loads SS from a register or memory without changing SP or flags. A push from SP=0 in the entry stack segment overwrites the zero return word. Restoring SS and SP alone won’t restore that word for `RET`.
-- **Next:** test how [literal quotes in the command tail](docs/research/freedos-find.md#tail-argv-and-shell-are-different-layers) affect the argument table passed to a guest routine. With the program name included, `Amiga OS` should give three entries and `"Amiga OS"` two. Redirected input and remaining instructions come later. Comparing FreeDOS `FIND` still requires trust review and an independent DOS reference capture.
+- **Next:** test whether a guest parser splits two unquoted words the same way at a [tab or a space](docs/research/freedos-find.md#tail-argv-and-shell-are-different-layers). Use local tails so the test doesn’t depend on how a shell passes tabs. Redirected input and remaining instructions come later. Comparing FreeDOS `FIND` still requires trust review and an independent DOS reference capture.
 - **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 
 The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.

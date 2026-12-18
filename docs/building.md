@@ -54,7 +54,7 @@ make build/test-segments.com build/test-cs-store.com build/test-version.com \
      build/test-startup-exit.com build/test-startup-env.com build/test-startup-tail.com \
      build/test-startup-quotes.com build/test-startup-argv.com build/test-startup-env-copy.com \
      build/test-startup-alloc.com build/test-startup-version.com build/test-startup-name-boundary.com \
-     build/test-startup-quoted-argv.com
+     build/test-startup-quoted-argv.com build/test-startup-separators.com
 ./build/alude build/test-segments.com | od -An -tx1  # CS, DS, ES, SS, PSP:0002 and PSP:002C
 ./build/alude build/test-cs-store.com               # CS OK
 ./build/alude build/test-version.com                # DOS 3.30
@@ -102,6 +102,7 @@ make build/test-segments.com build/test-cs-store.com build/test-version.com \
 ./build/alude build/test-startup-quoted-argv.com Amiga OS      # STARTUP QUOTED ARGV THREE OK
 ./build/alude build/test-startup-quoted-argv.com 'Amiga OS'    # STARTUP QUOTED ARGV THREE OK
 ./build/alude build/test-startup-quoted-argv.com '"Amiga OS"'  # STARTUP QUOTED ARGV TWO OK
+./build/alude build/test-startup-separators.com     # STARTUP SEPARATORS OK, status 0
 ./build/alude build/test-startup-exit.com           # STARTUP EXIT OK, status 0
 ./build/alude build/test-startup-exit.com 1         # STARTUP EXIT OK, intentional status 1
 ```
@@ -115,6 +116,8 @@ The quotes and quoted argv probe examples use POSIX shell syntax. The first two 
 The argv probe expects exactly `Amiga`. It gets its program name from the guest environment, so don’t supply `C:\APP.COM` as an argument. Try `AmigX` to check that a same-length mismatch returns 2 without output.
 
 The quoted argv probe counts `C:\APP.COM` as well as the strings built from the tail. Its guest routine follows three offsets for the plain tail and two for the literal quotes. Each success prints one line with CRLF and returns 0. Try `AmigX OS` or `'"Amiga OX"'` for silent status 2.
+
+Run the separators probe without arguments. It reads a space and a numeric `09h` tab from two local records, not from the PSP. One run checks both results and prints one line with CRLF, or returns 2 silently on failure.
 
 Run the environment copy probe without arguments. One run checks both exact fits, both expected shortages and a missing terminator. The allocator is part of the probe, not a DOS service. A failed assertion returns 2 without output.
 

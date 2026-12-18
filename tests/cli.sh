@@ -224,6 +224,7 @@ check_output 'STARTUP ALLOC OK\r\n' build/test-startup-alloc.com
 check_output 'STARTUP VERSION OK\r\n' build/test-startup-version.com
 check_output 'STARTUP NAME BOUNDARY OK\r\n' build/test-startup-name-boundary.com
 check_startup_quoted_argv
+check_output 'STARTUP SEPARATORS OK\r\n' build/test-startup-separators.com
 check_output "\000\r1$launch_end" build/test-psp.com
 check_output "\0013 alpha beta\r1$launch_end" build/test-psp.com alpha beta
 check_output "\0001 \r1$launch_end" build/test-psp.com ''
@@ -276,6 +277,7 @@ check_output 'STARTUP ALLOC OK\r\n' build/test-startup-alloc.com
 check_output 'STARTUP VERSION OK\r\n' build/test-startup-version.com
 check_output 'STARTUP NAME BOUNDARY OK\r\n' build/test-startup-name-boundary.com
 check_startup_quoted_argv
+check_output 'STARTUP SEPARATORS OK\r\n' build/test-startup-separators.com
 check_output '\000\r1\0000\0022' build/test-psp.com
 printf 'MinRAM=73\nMaxRAM=73\n' > "$config"
 check_output "$segments\0100\0022$environment" build/test-segments.com # 40 12: 73 KiB

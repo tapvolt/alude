@@ -53,7 +53,7 @@ make build/test-segments.com build/test-cs-store.com build/test-version.com \
      build/test-startup.com build/test-startup-time.com build/test-startup-args.com \
      build/test-startup-exit.com build/test-startup-env.com build/test-startup-tail.com \
      build/test-startup-quotes.com build/test-startup-argv.com build/test-startup-env-copy.com \
-     build/test-startup-alloc.com
+     build/test-startup-alloc.com build/test-startup-version.com build/test-startup-name-boundary.com
 ./build/alude build/test-segments.com | od -An -tx1  # CS, DS, ES, SS, PSP:0002 and PSP:002C
 ./build/alude build/test-cs-store.com               # CS OK
 ./build/alude build/test-version.com                # DOS 3.30
@@ -96,6 +96,8 @@ make build/test-segments.com build/test-cs-store.com build/test-version.com \
 ./build/alude build/test-startup-argv.com Amiga     # STARTUP ARGV OK, status 0
 ./build/alude build/test-startup-env-copy.com       # STARTUP ENV COPY OK, status 0
 ./build/alude build/test-startup-alloc.com          # STARTUP ALLOC OK, status 0
+./build/alude build/test-startup-version.com        # STARTUP VERSION OK, status 0
+./build/alude build/test-startup-name-boundary.com  # STARTUP NAME BOUNDARY OK, status 0
 ./build/alude build/test-startup-exit.com           # STARTUP EXIT OK, status 0
 ./build/alude build/test-startup-exit.com 1         # STARTUP EXIT OK, intentional status 1
 ```
@@ -111,6 +113,10 @@ The argv probe expects exactly `Amiga`. It gets its program name from the guest 
 Run the environment copy probe without arguments. One run checks both exact fits, both expected shortages and a missing terminator. The allocator is part of the probe, not a DOS service. A failed assertion returns 2 without output.
 
 The startup allocator probe also takes no arguments. It makes six requests against one eight-byte pool. Four refusals are expected; only a failed assertion returns 2 silently.
+
+Run the startup version probe without arguments. It passes synthetic majors 2 and 4 directly to its own routine and gets major 3 from INT 21h/AH=30h. There is no DOS version setting. A failed assertion returns 2 without output.
+
+The name boundary probe takes no arguments. One run checks both local records: refusal at byte 17 and a successful copy through byte 16. Only a failed assertion returns 2 without output.
 
 ## Arguments and output
 

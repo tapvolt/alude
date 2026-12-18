@@ -163,6 +163,10 @@ The [startup quotes probe](tests/fixtures/test-startup-quotes.asm) built two str
 
 The [startup argv probe](tests/fixtures/test-startup-argv.asm) copied `C:\APP.COM` from the environment and `Amiga` from the command tail. It passed a count and a pointer to a table of offsets on the stack. A near routine followed both offsets and checked the strings. On host and vamos at 72 and 640 KiB it printed `STARTUP ARGV OK` plus CRLF and returned 0. The probe defines its own calling convention.
 
+The [startup environment copy probe](tests/fixtures/test-startup-env-copy.asm) copied just the variable list, including both terminating zeros. Its local allocator accepted exact fits of 2 bytes for the launch environment and 9 for a two-variable sample. With one byte less, it left each buffer and its capacity untouched. On host and vamos at 72 and 640 KiB the probe printed `STARTUP ENV COPY OK` plus CRLF once and returned 0.
+
+The [startup allocator probe](tests/fixtures/test-startup-alloc.asm) filled an eight-byte pool in two requests. It checked that a wrapped offset and three requests beyond the limit left the saved offset and all eight bytes unchanged. On host and vamos at 72 and 640 KiB it printed `STARTUP ALLOC OK` plus CRLF once and returned 0. The pool belongs to the probe, not DOS.
+
 The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and don’t run these probes. See [running the tests](docs/testing.md) for commands and coverage.
 
 ## Roadmap
@@ -185,7 +189,7 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and do
   [Logical word shifts by CL](docs/architecture/runtime.md#word-shifts-by-cl) support `SHL` and `SHR` on registers only. They use the full eight-bit count and cost one unit even at CL=0.
   Unprefixed [`CLI` and `STI`](docs/architecture/runtime.md#guest-interrupt-flag) clear and set the guest interrupt flag. They never mask software `INT` calls or change host interrupts.
   Unprefixed [`MOV SS,r/m16`](docs/decisions/0021-stack-segment-loads.md) loads SS from a register or memory without changing SP or flags. A push from SP=0 in the entry stack segment overwrites the zero return word. Restoring SS and SP alone won’t restore that word for `RET`.
-- **Next:** test a guest [copying the environment](docs/research/freedos-find.md#turbo-c-before-and-after-main) into a small local buffer obtained through a near call. Redirected input, remaining instructions and a comparison with FreeDOS `FIND` under DOS come later.
+- **Next:** test a guest that checks the [DOS major version](docs/research/freedos-find.md#turbo-c-before-and-after-main) before reading the program name from the environment. Redirected input and remaining instructions come later. Comparing FreeDOS `FIND` still requires trust review and an independent DOS reference capture.
 - **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 
 The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.

@@ -52,7 +52,8 @@ make build/test-segments.com build/test-cs-store.com build/test-version.com \
      build/test-bios-ticks.com build/test-resize.com build/test-shift-cl.com build/test-mov-ss.com \
      build/test-startup.com build/test-startup-time.com build/test-startup-args.com \
      build/test-startup-exit.com build/test-startup-env.com build/test-startup-tail.com \
-     build/test-startup-quotes.com build/test-startup-argv.com
+     build/test-startup-quotes.com build/test-startup-argv.com build/test-startup-env-copy.com \
+     build/test-startup-alloc.com
 ./build/alude build/test-segments.com | od -An -tx1  # CS, DS, ES, SS, PSP:0002 and PSP:002C
 ./build/alude build/test-cs-store.com               # CS OK
 ./build/alude build/test-version.com                # DOS 3.30
@@ -93,6 +94,8 @@ make build/test-segments.com build/test-cs-store.com build/test-version.com \
 ./build/alude build/test-startup-quotes.com 'Amiga OS'    # STARTUP QUOTES TWO OK
 ./build/alude build/test-startup-quotes.com '"Amiga OS"'  # STARTUP QUOTES ONE OK
 ./build/alude build/test-startup-argv.com Amiga     # STARTUP ARGV OK, status 0
+./build/alude build/test-startup-env-copy.com       # STARTUP ENV COPY OK, status 0
+./build/alude build/test-startup-alloc.com          # STARTUP ALLOC OK, status 0
 ./build/alude build/test-startup-exit.com           # STARTUP EXIT OK, status 0
 ./build/alude build/test-startup-exit.com 1         # STARTUP EXIT OK, intentional status 1
 ```
@@ -104,6 +107,10 @@ The tail probe accepts only the three inputs shown, each with status 0. Passing 
 The quotes probe examples use POSIX shell syntax. The first two spellings give the guest the same nine bytes (` Amiga OS`). The third passes two literal `22h` bytes as well (` "Amiga OS"`), so the probe keeps the inner space instead of replacing it with NUL. All three return 0. These spellings were tested on the host and through vamos/nix13, not the Kickstart Shell.
 
 The argv probe expects exactly `Amiga`. It gets its program name from the guest environment, so don’t supply `C:\APP.COM` as an argument. Try `AmigX` to check that a same-length mismatch returns 2 without output.
+
+Run the environment copy probe without arguments. One run checks both exact fits, both expected shortages and a missing terminator. The allocator is part of the probe, not a DOS service. A failed assertion returns 2 without output.
+
+The startup allocator probe also takes no arguments. It makes six requests against one eight-byte pool. Four refusals are expected; only a failed assertion returns 2 silently.
 
 ## Arguments and output
 

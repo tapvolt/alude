@@ -175,6 +175,8 @@ The [quoted argv probe](tests/fixtures/test-startup-quoted-argv.asm) passed a ta
 
 The [startup separators probe](tests/fixtures/test-startup-separators.asm) parsed two local command tails, one with a space between `Amiga` and `OS`, the other with a tab. Both produced `Amiga\0OS\0` with two strings starting at offsets 0 and 6. On host and vamos at 72 and 640 KiB, each run printed `STARTUP SEPARATORS OK` once with CRLF and returned 0. No shell had to pass a tab.
 
+The [quoted tab probe](tests/fixtures/test-startup-quoted-tab.asm) split `Amiga` and `OS` at an unquoted tab but kept the same `09h` byte inside one string when literal double quotes surrounded the words. Both tails are local to the probe. On host and vamos at 72 and 640 KiB, each run printed `STARTUP QUOTED TAB OK` once with CRLF and returned 0.
+
 The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and don’t run these probes. See [running the tests](docs/testing.md) for commands and coverage.
 
 ## Roadmap
@@ -197,7 +199,7 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and do
   [Logical word shifts by CL](docs/architecture/runtime.md#word-shifts-by-cl) support `SHL` and `SHR` on registers only. They use the full eight-bit count and cost one unit even at CL=0.
   Unprefixed [`CLI` and `STI`](docs/architecture/runtime.md#guest-interrupt-flag) clear and set the guest interrupt flag. They never mask software `INT` calls or change host interrupts.
   Unprefixed [`MOV SS,r/m16`](docs/decisions/0021-stack-segment-loads.md) loads SS from a register or memory without changing SP or flags. A push from SP=0 in the entry stack segment overwrites the zero return word. Restoring SS and SP alone won’t restore that word for `RET`.
-- **Next:** test whether [literal double quotes](docs/research/freedos-find.md#tail-argv-and-shell-are-different-layers) make a guest parser keep a tab inside one string instead of splitting two words. Use local tails again. Redirected input and remaining instructions come later. Comparing FreeDOS `FIND` still requires trust review and an independent DOS reference capture.
+- **Next:** test [quote grouping](docs/research/freedos-find.md#tail-argv-and-shell-are-different-layers) within a single local tail. Keep a tab inside a quoted argument, then split at the tab immediately after the closing quote. Redirected input and remaining instructions come later. Comparing FreeDOS `FIND` still requires trust review and an independent DOS reference capture.
 - **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 
 The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.

@@ -67,6 +67,14 @@ HostConfig host_read_config(uint8_t *buffer, size_t capacity)
     return (HostConfig){path, read_file(file, buffer, capacity)};
 }
 
+long host_read_stdin(uint8_t *buffer, size_t capacity)
+{
+    BPTR input = Input();
+    if (!input)
+        return -1;
+    return Read(input, buffer, (LONG)capacity);
+}
+
 int host_write(const uint8_t *buffer, size_t size)
 {
     return Write(Output(), (APTR)buffer, size) == (LONG)size;

@@ -6,7 +6,7 @@ AMIGA_CC ?= $(or $(wildcard build/tools/m68k-amigaos-gcc-16.2/bin/m68k-amigaos-g
 AMIGA_FLAGS = -m68000 -msoft-float -mcrt=nix13 -Os -s
 VAMOS ?= $(or $(wildcard build/vamos/bin/vamos),vamos)
 CPU = src/cpu/interpreter.c src/guest_memory.c
-CORE = $(CPU) src/dos/com.c src/dos/output.c src/dos/blocks.c
+CORE = $(CPU) src/dos/com.c src/dos/input.c src/dos/output.c src/dos/blocks.c
 ALLOC_TEST_SRC = tests/host_alloc.c src/ram.c
 RAM_HEADERS = include/ram.h include/host.h include/dos_layout.h
 ALLOC_TEST_DEPS = $(ALLOC_TEST_SRC) $(RAM_HEADERS) Makefile
@@ -88,12 +88,13 @@ build/test-ownership: tests/ownership.c build/test-main.o $(CLI_CORE) $(CLI_HEAD
 	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude $< build/test-main.o $(CLI_CORE) -o $@
 
 # Binary probes for tests only, not part of the Amiga deployment.
-PROBES = build/test-psp.com build/test-write.com build/test-copy.com \
+PROBES = build/test-psp.com build/test-write.com build/test-stdin.com build/test-copy.com \
 	build/test-relocate.com build/test-xchg.com build/test-lods.com build/test-es-lodsb.com \
 	build/test-stosb.com build/test-rep-stosb.com build/test-repne-scasb.com \
 	build/test-stc.com build/test-cli-sti.com build/test-adc.com build/test-shift-cl.com build/test-not.com \
 	build/test-neg.com build/test-unpack.com build/test-segments.com build/test-cs-store.com \
-	build/test-version.com build/test-environment.com build/test-moffs.com build/test-ds-stack.com \
+	build/test-version.com build/test-environment.com build/test-moffs.com \
+	build/test-mov-imm-mem.com build/test-es-cmp.com build/test-ds-stack.com \
 	build/test-pop-mem.com build/test-jmp-indirect.com build/test-call-indirect.com build/test-push-cs.com \
 	build/test-retf.com build/test-push-rm.com build/test-dec-mem.com build/test-xchg-mem.com \
 	build/test-bios-ticks.com build/test-resize.com build/test-vectors.com build/test-set-vectors.com \
@@ -103,10 +104,15 @@ PROBES = build/test-psp.com build/test-write.com build/test-copy.com \
 	build/test-startup-argv.com build/test-startup-env-copy.com build/test-startup-alloc.com \
 	build/test-startup-version.com build/test-startup-name-boundary.com \
 	build/test-startup-quoted-argv.com build/test-startup-separators.com \
-	build/test-startup-quoted-tab.com
+	build/test-startup-quoted-tab.com build/test-startup-quote-transition.com \
+	build/test-startup-single-word.com build/test-startup-quoted-limit.com \
+	build/test-startup-quoted-second.com build/test-startup-quoted-middle.com \
+	build/test-startup-quoted-pair.com
 build/test-psp.com: tests/fixtures/psp.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-write.com: tests/fixtures/test-write.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-stdin.com: tests/fixtures/test-stdin.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-copy.com: tests/fixtures/test-copy.asm | build
 	$(NASM) -f bin -o $@ $<
@@ -149,6 +155,10 @@ build/test-version.com: tests/fixtures/test-version.asm | build
 build/test-environment.com: tests/fixtures/test-environment.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-moffs.com: tests/fixtures/test-moffs.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-mov-imm-mem.com: tests/fixtures/test-mov-imm-mem.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-es-cmp.com: tests/fixtures/test-es-cmp.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-ds-stack.com: tests/fixtures/test-ds-stack.asm | build
 	$(NASM) -f bin -o $@ $<
@@ -202,6 +212,18 @@ build/test-startup-separators.com: tests/fixtures/test-startup-separators.asm | 
 	$(NASM) -f bin -o $@ $<
 build/test-startup-quoted-tab.com: tests/fixtures/test-startup-quoted-tab.asm | build
 	$(NASM) -f bin -o $@ $<
+build/test-startup-quote-transition.com: tests/fixtures/test-startup-quote-transition.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-startup-single-word.com: tests/fixtures/test-startup-single-word.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-startup-quoted-limit.com: tests/fixtures/test-startup-quoted-limit.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-startup-quoted-second.com: tests/fixtures/test-startup-quoted-second.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-startup-quoted-middle.com: tests/fixtures/test-startup-quoted-middle.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-startup-quoted-pair.com: tests/fixtures/test-startup-quoted-pair.asm | build
+	$(NASM) -f bin -o $@ $<
 build/test-vectors.com: tests/fixtures/test-vectors.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-set-vectors.com: tests/fixtures/test-set-vectors.asm | build
@@ -254,9 +276,14 @@ build/test-alloc-68k: $(ALLOC_TEST_DEPS) src/platform/amiga.c | build
 		-DAllocMem=record_alloc_mem -DFreeMem=record_free_mem -DAvailMem=record_avail_mem \
 		$(ALLOC_TEST_SRC) src/platform/amiga.c -o $@
 
+build/test-stdin-68k: tests/amiga_stdin.c src/platform/amiga.c $(RAM_HEADERS) Makefile | build
+	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude -D_NO_INLINE \
+		-DInput=record_input -DRead=record_read $< src/platform/amiga.c -o $@
+
 test-amiga: amiga build/test-memory-68k build/test-blocks-68k build/test-com-68k build/test-cpu-68k \
-		build/test-alloc-68k build/test-ram-68k build/test-ram-config-68k $(PROBES)
+		build/test-alloc-68k build/test-stdin-68k build/test-ram-68k build/test-ram-config-68k $(PROBES)
 	$(VAMOS) -S -C 68000 build/test-alloc-68k
+	$(VAMOS) -S -C 68000 build/test-stdin-68k
 	$(VAMOS) -S -C 68000 build/test-ram-68k
 	$(VAMOS) -S -C 68000 build/test-ram-config-68k
 	$(VAMOS) -S -C 68000 build/test-memory-68k
@@ -265,7 +292,7 @@ test-amiga: amiga build/test-memory-68k build/test-blocks-68k build/test-com-68k
 	$(VAMOS) -S -C 68000 build/test-cpu-68k
 	VAMOS="$(VAMOS)" sh tests/cli.sh amiga
 
-test-kick13: amiga build/test-psp.com
+test-kick13: amiga build/test-psp.com build/test-stdin.com
 	sh tests/kick13.sh
 
 verify-amiga-hunk: build/amiga/ALUDE
@@ -282,7 +309,7 @@ deploy: amiga verify-amiga-hunk
 clean:
 	rm -f build/alude build/test-memory build/test-memory-68k build/test-cpu build/test-cpu-68k \
 		build/test-blocks build/test-blocks-68k build/test-com build/test-com-68k \
-		build/test-alloc build/test-alloc-68k build/test-main.o build/test-ownership \
+		build/test-alloc build/test-alloc-68k build/test-stdin-68k build/test-main.o build/test-ownership \
 		build/test-ram build/test-ram-68k build/test-ram-config build/test-ram-config-68k \
 		$(PROBES) $(HOST_FIXTURES) \
 		build/amiga/ALUDE $(AMIGA_FIXTURES)

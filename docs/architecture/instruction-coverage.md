@@ -2,7 +2,7 @@
 
 ALUDE interprets a bounded real-mode subset. [Checked translation](guest-memory.md#access-and-commit-order) uses
 the current CS for fetch and all targets, SS for the stack and the 8086 DS/SS defaults
-for ModR/M operands unless a CS word store overrides them. `MOVSB` and bare
+for ModR/M operands except for CS word stores and ES comparisons. `MOVSB` and bare
 `LODSB`/`LODSW` read DS:SI; `ES:LODSB` reads ES:SI once. `MOVSB` writes the
 copied byte to ES:DI, while `STOSB` writes AL there without a source read.
 `REPNE SCASB` reads ES:DI without writing memory.
@@ -12,6 +12,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | Family | Supported forms |
 |---|---|
 | Data movement | `MOV r8/r16, imm`, `MOV r/m8/r16, r8/r16`, `MOV r8/r16, r/m8/r16`, `LEA r16,m` |
+| [Immediate word stores](runtime.md#immediate-word-stores) | Unprefixed `MOV m16,imm16` (`C7 /0`, all 24 memory forms). No register `C7`, other extensions or `C6`. |
 | [Direct AX moves](runtime.md#direct-ax-moves) | Unprefixed `MOV moffs16,AX` (`A3`) and `MOV AX,moffs16` (`A1`), DS only. Direct AL forms `A0` and `A2` are unsupported. |
 | [Segment reads](runtime.md#reading-segment-registers) | `MOV r/m16,Sreg` (`8C /r`), source ES, CS, SS or DS only |
 | [Segment loads](runtime.md#loading-data-segments) | Unprefixed `MOV Sreg,r/m16` (`8E /r`), destination ES (`/0`), [SS](runtime.md#loading-the-stack-segment) (`/2`) or DS (`/3`) only |
@@ -28,6 +29,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Same-CS return](runtime.md#same-cs-returns) | Unprefixed `RETF` (`CB`) only when the saved CS matches the current CS exactly. Consumes IP and CS without changing CS or FLAGS. |
 | [Memory POP](runtime.md#popping-a-word-into-memory) | Unprefixed `POP m16` (`8F /0`, `mod` ≠ `11b`), DS or BP-based SS destination only |
 | Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 (`40`–`4F`) and r/m8 (`FE /0`, `/1`) |
+| [ES comparisons](runtime.md#es-comparisons) | `CMP m16,imm16` (`26 81 /7 iw`, 24 forms) and `CMP m8,r8` (`26 38 /r`, 24 forms × 8 registers). ES memory first, no write. |
 | [Memory word decrement](runtime.md#decrementing-a-memory-word) | Unprefixed `DEC m16` (`FF /1`, all 24 memory forms). Register `FF C8`–`FF CF` and word `INC` via `FF /0` remain unsupported. |
 | [Set carry](runtime.md#set-carry) | Unprefixed `STC` (`F9`), one byte and one unit. Sets CF without changing any other FLAGS bit. `CLC` and `CMC` remain unsupported. |
 | [Guest interrupt flag](runtime.md#guest-interrupt-flag) | Unprefixed `CLI` (`FA`) clears IF and `STI` (`FB`) sets IF. Neither masks software `INT` or affects host interrupts. |
@@ -38,7 +40,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | Relative control flow | Short and near relative `JMP` (`EB`, `E9`), all short `Jcc`, `LOOP`, `LOOPE`, `LOOPNE`, `JCXZ` |
 | [Near indirect call](runtime.md#near-indirect-calls) | Unprefixed `CALL r/m16` (`FF /2`), absolute offset from a register or a DS or BP-based SS word. Pushes the fall-through IP only. |
 | [Near indirect jump](runtime.md#near-indirect-jumps) | Unprefixed `JMP r/m16` (`FF /4`), absolute offset from a register or a DS or BP-based SS word. Only IP changes. |
-| Interrupt boundary | `INT imm8`; runtime handles `1Ah/AH=00h` ([fixed BIOS ticks](runtime.md#fixed-bios-ticks)), `20h`, `21h/AH=02h`, `09h`, `25h`/`35h` ([set/get interrupt vector](runtime.md#guest-interrupt-vectors)), `30h` ([DOS version](runtime.md#dos-version)), `40h` ([stdout only](runtime.md#counted-stdout)), `4Ah` ([program block resize](runtime.md#program-block-resize)) and `4Ch` |
+| Interrupt boundary | `INT imm8`; runtime handles `1Ah/AH=00h` ([fixed BIOS ticks](runtime.md#fixed-bios-ticks)), `20h`, `21h/AH=02h`, `09h`, `25h`/`35h` ([set/get interrupt vector](runtime.md#guest-interrupt-vectors)), `30h` ([DOS version](runtime.md#dos-version)), `3Fh` ([stdin only](runtime.md#counted-stdin)), `40h` ([stdout only](runtime.md#counted-stdout)), `4Ah` ([program block resize](runtime.md#program-block-resize)) and `4Ch` |
 
 The model implements CF, PF, AF, ZF, SF and OF with reference-style eager
 updates. `MOV`, `LEA`, `LES`, `LDS`, `XCHG` and `NOT` preserve all flags; `INC` and `DEC` preserve CF.
@@ -57,11 +59,12 @@ ignores incoming ZF. Each successful read sets the six arithmetic flags as
 for AL minus the byte, moves DI by ±1 according to DF with 16-bit wrap and
 decrements CX. Stop on a match or CX=0, retaining the last comparison flags.
 
-`F2` accepts only `AE`, `F3` only `A4` or `AA`, and `26` only `AC`. A missing
+`F2` accepts only `AE`, `F3` only `A4` or `AA`, and `26` only `AC` or the
+memory comparisons above (`81 /7` and `38 /r`). A missing
 follower gives `CPU_FETCH`; any other follower gives `CPU_UNSUPPORTED` at
 the prefix before accessing data. Unsupported forms include bare `AE`/`AF`,
 `F2 AF`, `F3 AE`, `CMPS`, `STOSW`, `F2 AA`, `F2 A4`, `MOVSW`, repeated loads
-and segment overrides on stores or scans.
+and segment overrides on string stores or scans.
 
 Register `XCHG` reads both registers before writing either, including when they share a
 word (`86 DF` swaps BL and BH). SP is an ordinary register, with no stack
@@ -78,7 +81,7 @@ a complete one `CPU_UNSUPPORTED` at the original opcode. Other `ADC` encodings
 Byte `NOT` and `NEG` (`F6 /2` and `/3`) are unsupported. `F7` extensions
 `/0`, `/1` and `/4`–`/7` are rejected after ModR/M and displacement decode,
 without fetching an immediate. In contrast,
-`81 /3` fetches its immediate and reads r/m before rejecting the extension:
+unprefixed `81 /3` fetches its immediate and reads r/m before rejecting the extension:
 an invalid data word gives `CPU_MEMORY` rather than `CPU_UNSUPPORTED`.
 
 `D3` uses the full original CL, not just five bits. Zero preserves all flags;
@@ -127,7 +130,7 @@ code and zero-filled space past EOF. A byte fetch at `FFFFh` advances IP to
 odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
 byte to `0000h`; this is an intentional safety difference from an 8086.
 
-Unsupported: segment overrides other than `2E 89 /r` to memory and `26 AC`, prefix chains,
+Unsupported: segment overrides other than the CS store, ES comparisons and `26 AC`, prefix chains,
 CS loads, `PUSH SS`, `POP SS`, far calls and jumps, returns that change CS, `PUSHF`, `POPF`, `IRET`, `HLT`, guest allocation/free (AH=48h/49h), 80186+ instructions,
 guest handler dispatch, other BIOS calls, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
@@ -143,6 +146,8 @@ prefix and CX counting the bytes left. A match on the last unit completes
 
 `WRITE.COM` writes the same payload and CRLF in two counted DOS calls, checking CF and AX after each. The [test-only write probe](../../tests/fixtures/test-write.asm) exercises invalid handles, flag preservation, zero and one byte at `FFFFh`, 257 bytes from odd offset `FEFFh`, and a buffer containing NUL and `$`. The CLI also checks that a two-byte request at `FFFFh` emits only the diagnostic.
 
+The [stdin echo probe](../../tests/fixtures/test-stdin.asm) issues INT 21h/AH=3Fh at `010Ah` with BX=0, CX=256 and DX=`012Dh`. It checks carry, returns via the PSP at `0127h` on AX=0 and rejects counts above CX. `MOV CX,AX` at `0116h` passes the actual count to AH=40h (BX=1) at `011Dh`. Only CF clear and AX=CX allow another read. A failed assertion exits with status 2. The POSIX and 68000 vamos CLI suites check binary echo through EOF from files and pipes. Both [Kickstart 1.3 profiles](../testing.md#kickstart-13-in-fs-uae) check the same files and use the PSP probe separately to verify the tail under combined redirection. No new CPU instructions or guest file operations.
+
 The [test-only copy probe](../../tests/fixtures/test-copy.asm) shifts `ABCDE_` right to `AABCDE` with DF set, then clears DF and expands `A_____` to `AAAAAA` by reading earlier writes. The CLI checks both CRLF-terminated lines and status 0. CPU tests cover index wrap, a synthetic large backward overlap, invalid prefixes, fetch bounds and partial repeats across budget limits.
 
 The [relocation probe](../../tests/fixtures/test-relocate.asm) jumps to a routine copied to `3579h`. It checks the relocated return IP with `CALL`/`POP`, writes `Relocated` plus CRLF and returns via the PSP. CPU tests also call a copied routine, fall through to overwritten code, execute zeros under budget and use short mappings to test genuine truncation and fault ordering.
@@ -154,6 +159,8 @@ The [memory exchange probe](../../tests/fixtures/test-xchg-mem.asm) swaps AX=`12
 The [test-only load probe](../../tests/fixtures/test-lods.asm) checks SI, AH preservation and odd little-endian words in both directions, then writes `LODS OK` plus CRLF. CPU tests also check flags, zero and nonzero CX, budget limits, independent SI and IP wrap, rejected prefixes and unchanged state on failed reads.
 
 The [ES:LODSB probe](../../tests/fixtures/test-es-lodsb.asm) loads ES from PSP:002Ch. With CX=0, `26 AC` at `010Eh` reads `C` from ES:0004, then `AC` at `011Ah` reads zero from DS:0005 rather than `:` from the environment. The probe checks AX and SI after each load, writes `ES LODSB OK` plus CRLF and returns via the PSP.
+
+The [ES comparison probe](../../tests/fixtures/test-es-cmp.asm) loads ES one paragraph below DS and SS. `26 81 3D 01 00` at `0107h` compares the odd word at ES:0165 (`8000h`) with 1 and checks overflow without borrow. `26 38 66 FF` at `0120h` compares its low byte with AH=1 and checks borrow. The following bare comparisons see 1 through DS and SS respectively. `26 38 05` at `012Dh` checks equality with AL=0. The probe verifies AX and both words before printing `ES CMP OK` plus CRLF and returning via the PSP.
 
 The [test-only STOSB probe](../../tests/fixtures/test-stosb.asm) loads ES from PSP:002Ch. With CX=0, `AA` at `010Dh` stores `O` at `01FF:0158` and advances DI. With DF set, `AA` at `0117h` stores `K` at `01FF:0159` and restores DI. The probe checks `[OK]` through DS (the `O` is at `0200:0148`), prints `STOSB OK` plus CRLF and returns via the PSP.
 
@@ -270,9 +277,39 @@ The [quoted tab probe](../../tests/fixtures/test-startup-quoted-tab.asm) calls `
 
 With CX=0 and SI=BP, `LODSB` at `01F9h` consumes one CR. The caller requires SI/DI=`02A6h`/`02BFh` or `02B4h`/`02D4h`, pointing at the outside input guard and output spare. The probe counts each completed string after its NUL. The tables must contain `02B6h, 02BCh, 0000h` and `02CBh, 0000h, A5A5h`. The checker validates each start before comparing six and three bytes or nine bytes at `0292h`. It checks the plain result twice, compares both records including guards, and verifies the entry stack before INT 21h/AH=09h at `0165h` and `RET` at `0167h`. Failure uses AX=`4C02h` at `0168h`. Retaining `09h` inside quotes is an inference from the [static trace](../research/freedos-find.md#tail-argv-and-shell-are-different-layers), not a DOS capture or a recovered Turbo C grammar or ABI.
 
+The [quote transition probe](../../tests/fixtures/test-startup-quote-transition.asm) calls `01C0h` once at `010Eh`. Data begins at `026Ch` with count 15, a leading space, `"Amiga\tOS"\tDOS`, CR and guard `5Ah`. The zero-extended count must equal 15 at `01C6h` before adding it to the payload address. The opening `22h` test at `01DCh` gates setting AH=1. `JCXZ` at `01EDh` bounds the loop’s `LODSB`. Both tabs (`0274h`, `0278h`) reach `CMP AL,09h` at `01F1h` and `TEST AH,AH` at `0221h`. The quoted path appends AL unchanged at `022Fh`. The closing quote clears AH at `021Dh` with four counted bytes left and no store. The next tab triggers the NUL append at `023Ch` and the second DI store at `0240h`.
+
+With quotes closed, CX=0 and SI=BP=`027Ch`, `LODSB` at `0259h` consumes CR. The final NUL call at `0260h` uses the same bounded `STOSB` at `01BEh` as all other appends. The caller requires SI=`027Dh`, DI=`028Ch`, CX=0 and DX=2. The table at `028Fh` must contain `027Fh, 0288h, 0000h, A5A5h`. The loads at `0127h` and `013Ch` each precede a base check and a comparison through NUL (nine and four bytes). After checking guards, spare storage, all 18 input bytes and the entry stack, INT 21h/AH=09h at `01AFh` prints once and `RET` at `01B1h` reaches the PSP. Failure uses AX=`4C02h` at `0183h`. Resuming splitting after the quote is an inference from the [static trace](../research/freedos-find.md#tail-argv-and-shell-are-different-layers), not a DOS capture or a recovered grammar or ABI.
+
+The [single-word probe](../../tests/fixtures/test-startup-single-word.asm) calls `0179h` at `010Eh` in both launches. It zero-extends PSP:0080h into CX and checks the 126-byte limit before computing BX=`0081h`+CX. `JCXZ` guards the leading space, the opening quote test at `019Dh` and the shared `ES:LODSB` at `01AAh`. Only an opening `22h` advances SI past the lookahead and sets both AH (inside quotes) and DH (observed form). The first plain letter stays in place. `STOSB` at `01BFh` copies up to five live bytes, reserving room for NUL. A closing quote requires AH set and clears it at `01C6h`. With CX=0, AH=0, a nonempty word and SI=BX, `ES:LODSB` at `01DBh` consumes CR. The bounded NUL store at `01E9h` precedes `INC DL`.
+
+The caller requires CX=0, DI=`01F4h`, DL=1 and SI=`0088h` (plain) or `008Ah` (quoted). Calls at `014Dh` and `0159h` compare the original eight or ten PSP bytes through CR and the same guarded `Amiga\0` including two spare `A5h` bytes. After checking SP and the zero return word, INT 21h/AH=09h at `0168h` prints the form-specific message and `RET` at `016Ah` reaches the PSP. Failure uses AX=`4C02h` at `016Bh`. Data starts at `01EDh`. The [two spellings](../research/freedos-find.md#tail-argv-and-shell-are-different-layers) test a static inference, not a DOS capture or a recovered parser or ABI.
+
+The [quoted limit probe](../../tests/fixtures/test-startup-quoted-limit.asm) checks all four entry segments and the stack, then zero-extends PSP:0080h into CX. It requires 126 at `012Dh` before computing BX=`0081h`+CX and checking `00FFh`. `JCXZ` guards the space, opening quote and loop loads at `0141h`, `014Ah` and `016Bh`. AH holds the opening `22h` for `CMP AL,AH` at `016Eh`. Only `30h` reaches `STOSB` at `017Ch`, with DI below the reserved NUL slot `0252h`. A match clears AH at `017Fh`. The parser requires AH=CX=0 and SI=BX, so only a quote at `00FEh` can precede the uncounted `ES:LODSB` at `018Dh`. It checks CR, SI=`0100h` and CX=0 before storing NUL at `01A5h` and counting the completed string.
+
+With DX=1 and DI=`0253h`, the calls at `01B8h` and `01C1h` each compare 128 bytes: the guarded result including two spare bytes, then PSP:`0080h`–`00FFh` through CR. Neither comparison includes the entry opcode. After rechecking SP and the zero return word, INT 21h/AH=09h at `01D3h` prints once and `RET` at `01D5h` reaches the PSP. Data starts at `01D6h`. Failure uses AX=`4C02h` at `0151h`. The [static trace](../research/freedos-find.md#tail-argv-and-shell-are-different-layers) motivates the counted read and quote grouping. The exact boundary is ALUDE’s, not a DOS capture or evidence of Turbo C behaviour at that limit.
+
+The [quoted second word probe](../../tests/fixtures/test-startup-quoted-second.asm) checks the entry segments and stack, zero-extends PSP:0080h into CX and requires 13 at `012Dh` before computing BX=`008Eh`. All counted reads use `JCXZ; ES:LODSB; DEC CX` at `015Ah`–`015Eh`. After the leading space, both spaces reach `CMP AL,20h` at `0171h` and `TEST AH,AH` at `0188h`. With AH clear the probe stores NUL at `018Eh`, increments DL and records the new DI at `0191h`. Only an opening `22h` at the start of the second word sets AH. The quoted space reaches `STOSB` unchanged at `01A8h`. The bounds reserve two NULs for plain data and one for quoted data.
+
+The closing quote clears AH at `01B1h` and must exhaust CX. With SI=BX, `ES:LODSB` at `01C4h` consumes CR. The probe requires SI=`008Fh` and CX=0 before the final NUL at `01DCh`. It checks DL=2 and DI=`027Ch`, validates each recorded start (`0271h`, `0277h`) before use and compares six and five bytes through the NULs. It checks guards, spares, all 15 original PSP bytes through CR and the entry stack before INT 21h/AH=09h at `026Dh` and `RET` at `026Fh`. Data starts at `0270h`. Failure uses AX=`4C02h` at `0155h`. The [static trace](../research/freedos-find.md#tail-argv-and-shell-are-different-layers) motivates the counted read and quote handling, not this synthetic input or acceptance policy. This is not a DOS capture or a recovered grammar or ABI.
+
+The [quoted middle argument probe](../../tests/fixtures/test-startup-quoted-middle.asm) checks all four entry segments and the stack. It requires the zero-extended PSP count to equal 17 at `012Dh` before computing BP=`0092h`. Every counted load uses `JCXZ; ES:LODSB; DEC CX` at `015Bh`–`015Fh`. After the leading space, all spaces reach `CMP AL,20h` at `017Bh` and `TEST AH,AH` at `0190h`. The first split calls `0161h` at `01A2h`. The opening quote test at `01AFh` gates setting AH. Inside quotes the live space reaches the same bounded `STOSB` at `018Dh` as the letters and digit. BX reserves each word’s NUL slot.
+
+The closing quote at PSP:008Dh leaves CX=4. Clearing AH at `01C9h` leaves DI, DL and the table alone. Only the next outside space reaches the second split call at `01DFh`, with CX=3, DL=1 and the third slot still `A5A5h`. Each split writes NUL at `0172h`, increments DL and returns before the caller records the next DI. After `DOS` exhausts CX with SI=BP, `ES:LODSB` at `01FFh` consumes CR. SI must be `0093h` and CX zero before the final NUL call at `020Fh`.
+
+The probe requires DL=3 and DI=`02C2h`, then validates each start (`02B3h`, `02B9h`, `02BEh`) before comparing six, five and four bytes through the NULs. It checks guards, spares, all 19 original PSP bytes through CR and the entry stack before INT 21h/AH=09h at `02AFh` and `RET` at `02B1h`. Data starts at `02B2h`. Failure uses AX=`4C02h` at `0156h`. The [static trace](../research/freedos-find.md#tail-argv-and-shell-are-different-layers) motivates the quote transitions, not this synthetic input or layout. This is not a DOS capture or a recovered grammar or ABI.
+
+The [quoted pair probe](../../tests/fixtures/test-startup-quoted-pair.asm) checks the entry segments and stack and requires the zero-extended PSP count to equal 19 at `012Dh` before computing BP=`0094h`. All counted reads use `JCXZ; ES:LODSB; DEC CX` at `0158h`–`015Ch`. Both opening quotes pass the `22h` test at `0172h`, set AH and reset DH at `0178h`. BX tracks the start of each nonempty fragment. After the leading space, `CMP AL,20h` at `017Fh` and `TEST AH,AH` at `01A5h` distinguish the two quoted spaces from the outside separator. Both internal spaces reach the bounded data store at `01A2h` unchanged.
+
+Both closes clear AH at `01C1h` without completing a string. The first leaves CX=8. Only the outside space with CX=7, DL=0 and the second offset still `A5A5h` reaches the split call at `01E5h`. The routine checks that the NUL slot is untouched, writes NUL at `016Bh` and increments DL. The probe records DI at `01E8h` and returns to `016Fh` for the second opening quote at PSP:008Dh. The final close requires DL=1, CX=0 and SI=BP. `ES:LODSB` at `0202h` consumes one CR. SI must be `0095h` and CX zero before the second termination call at `0212h`.
+
+With DL=2 and DI=`02B2h`, the probe loads and validates each start (`02A3h`, `02ACh`) separately at `0220h` and `0235h` before comparing nine and six bytes through the NULs. It checks guards, spares, all 21 PSP bytes from count through CR and the entry stack before INT 21h/AH=09h at `029Fh` and `RET` at `02A1h`. Data starts at `02A2h`. Failure uses AX=`4C02h` at `0153h`. Re-entering quote mode tests an inference from the [static trace](../research/freedos-find.md#tail-argv-and-shell-are-different-layers), not a DOS capture or a recovered grammar or ABI.
+
 The [environment probe](../../tests/fixtures/test-environment.asm) reads PSP:002Ch into DX, executes `MOV DS,DX` (`8E DA`), checks the empty list and terminator, and writes ten bytes from DS:0004 via AH=40h. It checks the string count after the call, restores DS and prints a local CRLF via AH=09h. CPU tests cover all 256 `8E` ModR/M bytes (24 register and 72 memory forms supported, 160 rejected), odd memory sources and a `MOVSB` through newly loaded segments that patches the next opcode via an alias.
 
 The [MOV SS probe](../../tests/fixtures/test-mov-ss.asm) switches to SS=`01FFh` with `8E D2` at `0112h`, sets SP=0 and pushes `A55Ah`. It checks CF and ZF, verifies the marker through DS:`FFEEh` and the untouched return word at DS:`FFFEh`, then pops back to SP=0. `8E 16 63 01` at `013Fh` restores SS from DS:`0163h`. After restoring SP it prints `MOV SS OK` plus CRLF and returns via the PSP. These are synthetic offsets, not FIND sites or hardware captures.
+
+The [immediate word store probe](../../tests/fixtures/test-mov-imm-mem.asm) writes `B45Ah` to DS:016B (`C7 06 6B 01 5A B4` at `0103h`). With DS one paragraph below SS, `C7 46 FE E7 39` at `0119h` writes `39E7h` to SS:017B via `[BP-2]`. Using DS would overwrite the first word. The probe checks CF and ZF after each store, then checks individual bytes and guards after restoring DS.
 
 The [direct AX probe](../../tests/fixtures/test-moffs.asm) places `A3` at `0115h` as in the [static startup trace](../research/freedos-find.md#turbo-c-before-and-after-main). It saves the DOS version at `01FF:0311`, reads the environment string count with `A1`, restores DS and reloads the version from `0200:0301`. CPU tests also check a store that patches the next offset across IP wrap, truncated encodings and data faults without partial writes.
 

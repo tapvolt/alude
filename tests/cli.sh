@@ -48,6 +48,20 @@ check_output() {
     printf '%b' "$expected_output" | cmp - "$tmp/out"
 }
 
+check_probe_line() {
+    run "$1" > "$tmp/out" 2> "$tmp/err"
+    test ! -s "$tmp/err"
+    printf '%s\r\n' "$2" | cmp - "$tmp/out"
+}
+
+check_echo() {
+    status=0
+    run build/test-stdin.com > "$tmp/out" 2> "$tmp/err" || status=$?
+    test "$status" = 0
+    test ! -s "$tmp/err"
+    cmp "$tmp/in" "$tmp/out"
+}
+
 check_startup_exit() {
     check_output 'STARTUP EXIT OK\r\n' build/test-startup-exit.com
     check 1 build/test-startup-exit.com 1
@@ -120,6 +134,139 @@ check_startup_quoted_argv() {
     test ! -s "$tmp/out"
 }
 
+check_startup_single_word() {
+    probe=build/test-startup-single-word.com
+    check_output 'STARTUP SINGLE WORD PLAIN OK\r\n' "$probe" Amiga
+    check_output 'STARTUP SINGLE WORD QUOTED OK\r\n' "$probe" '"Amiga"'
+    check 2 "$probe"
+    test ! -s "$tmp/out"
+    check 2 "$probe" Amiga OS
+    test ! -s "$tmp/out"
+    # Include malformed tails with the same counts as both successful forms.
+    for arg in AmigX '"AmigX"' '' '""' '"Amiga' 'Amiga"' '"Amiga"X' 'Amig"' '"Amig"X' "$limit"; do
+        check 2 "$probe" "$arg"
+        test ! -s "$tmp/out"
+    done
+}
+
+check_startup_quoted_limit() {
+    limit_probe=build/test-startup-quoted-limit.com
+    zeros=$(printf '%0123d' 0)
+    shorter=${zeros%0}
+    quoted_limit="\"$zeros\""
+    test "${#quoted_limit}" -eq 125
+    check_output 'STARTUP QUOTED LIMIT OK\r\n' "$limit_probe" "$quoted_limit"
+    check 2 "$limit_probe"
+    test ! -s "$tmp/out"
+    check 2 "$limit_probe" '"Amiga"'
+    test ! -s "$tmp/out"
+    # Keep the full count while changing the digits or quote positions.
+    for bad_limit in "$limit" "\"X$shorter\"" "\"${shorter}X\"" \
+                     "\"${zeros}X" "\"$shorter\"X" "X$zeros\""; do
+        test "${#bad_limit}" -eq 125
+        check 2 "$limit_probe" "$bad_limit"
+        test ! -s "$tmp/out"
+    done
+    # One extra digit leaves no room for CR. The CLI rejects it before launch.
+    check 10 "$limit_probe" "\"${zeros}0\""
+    printf 'ALUDE: command tail exceeds 126 bytes\n' | cmp - "$tmp/out"
+}
+
+check_startup_quoted_second() {
+    second_probe=build/test-startup-quoted-second.com
+    check_output 'STARTUP QUOTED SECOND OK\r\n' "$second_probe" Amiga '"OS 3"'
+    check_output 'STARTUP QUOTED SECOND OK\r\n' "$second_probe" 'Amiga "OS 3"'
+
+    # Keep the count at 13 while changing content, spaces or quotes.
+    check 2 "$second_probe" AmigX '"OS 3"'
+    test ! -s "$tmp/out"
+    check 2 "$second_probe" 'AmigaX"OS 3"'
+    test ! -s "$tmp/out"
+    for bad_second in '"OX 3"' '"OS 4"' '"OSX3"' 'XOS 3"' '"OS 3X' '"OS "X'; do
+        check 2 "$second_probe" Amiga "$bad_second"
+        test ! -s "$tmp/out"
+    done
+
+    check 2 "$second_probe"
+    test ! -s "$tmp/out"
+    check 2 "$second_probe" Amiga OS 3
+    test ! -s "$tmp/out"
+    check 2 "$second_probe" Amiga 'OS 3'
+    test ! -s "$tmp/out"
+    check 2 "$second_probe" Amiga '"OS 3'
+    test ! -s "$tmp/out"
+    check 2 "$second_probe" Amiga '"OS 3"' extra
+    test ! -s "$tmp/out"
+    check 2 "$second_probe" "$limit"
+    test ! -s "$tmp/out"
+}
+
+reject_quoted_middle() {
+    check 2 build/test-startup-quoted-middle.com "$@"
+    test ! -s "$tmp/out"
+}
+
+check_startup_quoted_middle() {
+    middle_probe=build/test-startup-quoted-middle.com
+    check_output 'STARTUP QUOTED MIDDLE OK\r\n' "$middle_probe" Amiga '"OS 3"' DOS
+    check_output 'STARTUP QUOTED MIDDLE OK\r\n' "$middle_probe" 'Amiga "OS 3" DOS'
+
+    # Keep all 17 bytes, including cases that move or replace the post-quote space.
+    reject_quoted_middle AmigX '"OS 3"' DOS
+    reject_quoted_middle Amiga '"OS 3"' DOX
+    reject_quoted_middle Amiga '"OS 3"' 'D"S'
+    reject_quoted_middle 'AmigaX"OS 3" DOS'
+    reject_quoted_middle 'Amiga "OS 3"XDOS'
+    reject_quoted_middle 'Amiga "OS 3 "DOS'
+    for bad_middle in '"OX 3"' '"OS 4"' '"OSX3"' 'XOS 3"' '"OS 3X' '"OS "X'; do
+        reject_quoted_middle Amiga "$bad_middle" DOS
+    done
+
+    reject_quoted_middle
+    reject_quoted_middle Amiga OS 3 DOS
+    reject_quoted_middle Amiga 'OS 3' DOS
+    reject_quoted_middle Amiga '"OS 3"'
+    reject_quoted_middle Amiga '"OS 3' DOS
+    reject_quoted_middle Amiga '"OS 3"' DOS extra
+    reject_quoted_middle "$limit"
+}
+
+reject_quoted_pair() {
+    check 2 build/test-startup-quoted-pair.com "$@"
+    test ! -s "$tmp/out"
+}
+
+check_startup_quoted_pair() {
+    pair_probe=build/test-startup-quoted-pair.com
+    check_output 'STARTUP QUOTED PAIR OK\r\n' "$pair_probe" '"Amiga OS"' '"DOS 3"'
+    check_output 'STARTUP QUOTED PAIR OK\r\n' "$pair_probe" '"Amiga OS" "DOS 3"'
+
+    # Keep the count at 19, changing one quoted word or the close/space/open boundary.
+    for bad_first in '"AmigX OS"' '"Amiga OX"' '"AmigaXOS"' 'XAmiga OS"' \
+                     '"Amiga OSX' '"Amiga O"X' '" AmigaOS"'; do
+        reject_quoted_pair "$bad_first" '"DOS 3"'
+    done
+    for bad_last in '"DOX 3"' '"DOS 4"' '"DOSX3"' 'XDOS 3"' '"DOS 3X' \
+                    '"DOS "X' '"DOS3 "' '"D"S 3"' '"DO  3"'; do
+        reject_quoted_pair '"Amiga OS"' "$bad_last"
+    done
+    reject_quoted_pair '"Amiga OS"X"DOS 3"'
+    reject_quoted_pair '"Amiga OS ""DOS 3"'
+    reject_quoted_pair '"Amiga OS"" DOS 3"'
+
+    reject_quoted_pair
+    reject_quoted_pair Amiga OS DOS 3
+    reject_quoted_pair 'Amiga OS' 'DOS 3'
+    reject_quoted_pair '"Amiga OS"'
+    reject_quoted_pair '"Amiga OS"' 'DOS 3'
+    reject_quoted_pair 'Amiga OS' '"DOS 3"'
+    reject_quoted_pair '"Amiga OS"' '"DOS 3'
+    reject_quoted_pair '"Amiga OS""DOS 3"'
+    reject_quoted_pair '"Amiga OS"' '"DOS 3"' extra
+    reject_quoted_pair Amiga '"OS 3"' DOS
+    reject_quoted_pair "$limit"
+}
+
 reject() {
     check 10 "$image"
     grep -F "ALUDE: $1" "$tmp/out" >/dev/null
@@ -188,6 +335,8 @@ psp_segment='\0000\0002' # 00 02: CS, DS, ES and SS all start at 0200h
 segments="$psp_segment$psp_segment$psp_segment$psp_segment"
 environment='\0377\0001' # FF 01: environment pointer at PSP:002C
 check_output "$segments$launch_end$environment" build/test-segments.com
+check_probe_line build/test-mov-imm-mem.com 'MOV IMM MEM OK'
+check_probe_line build/test-es-cmp.com 'ES CMP OK'
 check_output 'MOV SS OK\r\n' build/test-mov-ss.com
 check_output 'CLI STI OK\r\n' build/test-cli-sti.com
 check_output 'SHIFT CL OK\r\n' build/test-shift-cl.com
@@ -226,6 +375,12 @@ check_output 'STARTUP NAME BOUNDARY OK\r\n' build/test-startup-name-boundary.com
 check_startup_quoted_argv
 check_output 'STARTUP SEPARATORS OK\r\n' build/test-startup-separators.com
 check_output 'STARTUP QUOTED TAB OK\r\n' build/test-startup-quoted-tab.com
+check_output 'STARTUP QUOTE TRANSITION OK\r\n' build/test-startup-quote-transition.com
+check_startup_single_word
+check_startup_quoted_limit
+check_startup_quoted_second
+check_startup_quoted_middle
+check_startup_quoted_pair
 check_output "\000\r1$launch_end" build/test-psp.com
 check_output "\0013 alpha beta\r1$launch_end" build/test-psp.com alpha beta
 check_output "\0001 \r1$launch_end" build/test-psp.com ''
@@ -242,6 +397,8 @@ rmdir "$config"
 check_output "\000\r1$launch_end" build/test-psp.com
 printf 'MaxRAM=72' > "$config" # Omitted MinRAM defaults to 72.
 check_output "$segments\0000\0022$environment" build/test-segments.com
+check_probe_line build/test-mov-imm-mem.com 'MOV IMM MEM OK'
+check_probe_line build/test-es-cmp.com 'ES CMP OK'
 check_output 'MOV SS OK\r\n' build/test-mov-ss.com
 check_output 'CLI STI OK\r\n' build/test-cli-sti.com
 check_output 'SHIFT CL OK\r\n' build/test-shift-cl.com
@@ -280,6 +437,12 @@ check_output 'STARTUP NAME BOUNDARY OK\r\n' build/test-startup-name-boundary.com
 check_startup_quoted_argv
 check_output 'STARTUP SEPARATORS OK\r\n' build/test-startup-separators.com
 check_output 'STARTUP QUOTED TAB OK\r\n' build/test-startup-quoted-tab.com
+check_output 'STARTUP QUOTE TRANSITION OK\r\n' build/test-startup-quote-transition.com
+check_startup_single_word
+check_startup_quoted_limit
+check_startup_quoted_second
+check_startup_quoted_middle
+check_startup_quoted_pair
 check_output '\000\r1\0000\0022' build/test-psp.com
 printf 'MinRAM=73\nMaxRAM=73\n' > "$config"
 check_output "$segments\0100\0022$environment" build/test-segments.com # 40 12: 73 KiB
@@ -333,6 +496,16 @@ if [ "$1" = host ]; then
     printf '%s\n' 'ALUDE: $HOME/.config/alude/ALUDE.cfg: cannot read settings' | cmp - "$tmp/out"
 fi
 rm "$config"
+
+: > "$tmp/in"
+check_echo < "$tmp/in"
+printf 'A\000$\032\200\377B' > "$tmp/in"
+check_echo < "$tmp/in"
+# CR ends the first 256-byte request; LF begins the second. No final LF.
+printf '%0255d\r\n\000$\032\200\377%0256dEND' 0 0 > "$tmp/in"
+check_echo < "$tmp/in"
+dd if="$tmp/in" bs=512 2>/dev/null | check_echo
+
 if [ "$1" = host ]; then
     # Recording host, real CLI and COM runtime. Check the diagnostics too.
     if ! ./build/test-ownership > "$tmp/out" 2>&1; then
@@ -354,7 +527,23 @@ ALUDE: cannot read program
 ALUDE: MZ executable not supported (IP=0000, value=00)
 ALUDE: unsupported opcode (IP=0100, value=F4)
 ALUDE: console write failed (IP=0104, value=02)
+ALUDE: standard input read failed (IP=0107, value=3F)
 END
+
+    # A closed descriptor must not look like EOF.
+    status=0
+    run build/test-stdin.com > "$tmp/out" 2> "$tmp/err" <&- || status=$?
+    test "$status" = 10
+    test ! -s "$tmp/out"
+    printf 'ALUDE: standard input read failed (IP=010A, value=3F)\n' | cmp - "$tmp/err"
+
+    # BX=0, CX=2, DX=FFFFh: preflight even on an empty stream.
+    printf '\272\377\377\261\002\264\077\315\041\303' > "$image"
+    status=0
+    run "$image" < /dev/null > "$tmp/out" 2> "$tmp/err" || status=$?
+    test "$status" = 10
+    test ! -s "$tmp/out"
+    printf 'ALUDE: invalid DOS read buffer (IP=0107, value=3F)\n' | cmp - "$tmp/err"
 
     # A failed stdout write is fatal, not a guest short write.
     status=0
@@ -434,6 +623,14 @@ printf '\274\000\000\270\270\000\120\351\364\376' > "$image"
 reject 'invalid instruction fetch (IP=FFFE, value=00)'
 printf '\274\001\000\120' > "$image" # MOV SP,1 / PUSH AX
 reject 'invalid guest memory access (IP=0103'
+printf '\306\006\001\003\132' > "$image" # MOV byte [0301h],5Ah
+reject 'unsupported opcode (IP=0100, value=C6)'
+printf '\307\300\064\022' > "$image" # C7 register form, not B8
+reject 'unsupported opcode (IP=0100, value=C7)'
+printf '\307\016\377\377\064\022' > "$image" # C7 /1 rejected before accessing [FFFFh]
+reject 'unsupported opcode (IP=0100, value=C7)'
+printf '\307\006\377\377\064\022' > "$image" # MOV word [FFFFh],1234h
+reject 'invalid guest memory access (IP=0100, value=00)'
 printf '\217\300' > "$image" # register form of 8F, not the one-byte POP AX
 reject 'unsupported opcode (IP=0100, value=8F)'
 printf '\217\016\377\377' > "$image" # 8F /1 rejected before accessing [FFFFh]
@@ -574,8 +771,13 @@ printf '\315\032\364' > "$image" # Successful query followed by HLT
 reject 'unsupported opcode (IP=0102, value=F4)'
 printf '\315\032\264\377\315\032' > "$image"
 reject 'unsupported INT 1Ah function (IP=0104, value=FF)'
-printf '\264\077\315\041' > "$image"
-reject 'unsupported INT 21h function (IP=0102, value=3F)'
+# Empty stdin request with carry set: JNC skips HLT, then RET via PSP.
+printf '\371\264\077\315\041\163\001\364\303' > "$image"
+check_output '' "$image" < /dev/null
+# BX=0100h, CX=0: JC skips HLT and AH=4Ch exits with the error in AL.
+printf '\273\000\001\264\077\315\041\162\001\364\264\114\315\041' > "$image"
+check 6 "$image" < /dev/null
+test ! -s "$tmp/out"
 # A second INT uses the returned minor version as AH, not the original 30h.
 printf '\270\001\060\315\041\315\041' > "$image"
 reject 'unsupported INT 21h function (IP=0105, value=1E)'

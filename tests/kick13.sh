@@ -104,8 +104,31 @@ echo 'Kickstart 1.3 CLI smoke test passed without settings'
 # 73 KiB is never a default candidate, even under memory pressure.
 new_drive
 cp build/test-psp.com "$dir/drive/PSP.COM"
+cp build/test-stdin.com "$dir/drive/STDIN.COM"
 printf 'MinRAM=73\nMaxRAM=73\n' > "$dir/drive/S/ALUDE.cfg"
-printf 'ALUDE >DH0:psp.txt PSP.COM\n' > "$dir/drive/S/Startup-Sequence"
 printf '\000\r1\100\022' > "$dir/psp.expected" # launch word 1240h
+printf '\006 Amiga\r1\100\022' > "$dir/tail.expected"
+
+# Keep reference bytes outside DH0:. CR and LF straddle the 256-byte boundary.
+: > "$dir/empty.expected"
+printf 'A\000$\032\200\377B' > "$dir/short.expected"
+printf '%0255d\r\n\000$\032\200\377%0256dEND' 0 0 > "$dir/multi.expected"
+for name in empty short multi; do
+    cp "$dir/$name.expected" "$dir/drive/$name.in"
+done
+
+# Only the final output-only PSP dump signals that all echoes have returned.
+printf '%s\n' 'ALUDE <DH0:multi.in >DH0:tail.txt PSP.COM Amiga' \
+    'ALUDE <DH0:short.in >DH0:none.txt PSP.COM' \
+    'ALUDE <DH0:empty.in >DH0:empty.out STDIN.COM' \
+    'ALUDE <DH0:short.in >DH0:short.out STDIN.COM' \
+    'ALUDE <DH0:multi.in >DH0:multi.out STDIN.COM' \
+    'ALUDE >DH0:psp.txt PSP.COM' \
+    > "$dir/drive/S/Startup-Sequence"
 boot psp
-echo 'Kickstart 1.3 configured PSP check passed'
+cmp "$dir/tail.expected" "$dir/drive/tail.txt"
+cmp "$dir/psp.expected" "$dir/drive/none.txt"
+for name in empty short multi; do
+    cmp "$dir/$name.expected" "$dir/drive/$name.out"
+done
+echo 'Kickstart 1.3 configured PSP and redirected stdin checks passed'

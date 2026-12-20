@@ -203,7 +203,9 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
             dos_get_vector(&cpu, &vectors);
             continue;
         }
-        if (result.value == 0x4a)
+        if (result.value == 0x3f)
+            result.error = dos_input(&cpu, memory);
+        else if (result.value == 0x4a)
             result.error = dos_resize_program(&cpu, &blocks);
         else
             result.error = dos_output(&cpu, memory);

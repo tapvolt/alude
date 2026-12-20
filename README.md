@@ -27,18 +27,18 @@ DF1:ALUDE DF1:SUM.COM
 | --- | --- |
 | Programs | 16-bit `.COM` files up to 65,278 bytes. No DOS `.EXE` loader. |
 | CPU | A [subset of the 8086](docs/architecture/instruction-coverage.md), including arithmetic, branches, loops, calls, stack operations, string copies, [directional loads](docs/architecture/runtime.md#directional-loads), [byte stores](docs/architecture/runtime.md#directional-byte-stores) and [byte scans](docs/architecture/runtime.md#directional-byte-scans). |
-| DOS services | Command-line arguments, a [fixed DOS 3.30 version reply](docs/architecture/runtime.md#dos-version), [reading and setting interrupt vectors](docs/architecture/runtime.md#guest-interrupt-vectors), standard output and exit codes. No standard input or file access from DOS programs. |
+| DOS services | Command-line arguments, a [fixed DOS 3.30 version reply](docs/architecture/runtime.md#dos-version), [reading and setting interrupt vectors](docs/architecture/runtime.md#guest-interrupt-vectors), [redirected standard input](docs/architecture/runtime.md#counted-stdin), standard output and exit codes. No guest file access. |
 | BIOS | Only [INT 1Ah/AH=00h](docs/architecture/runtime.md#fixed-bios-ticks). It always reports nominal noon, not a running clock. |
 | Memory | Configurable conventional RAM. Programs can [resize their own DOS block](docs/architecture/runtime.md#program-block-resize), but cannot allocate or free other blocks. Code stays in the 64 KiB COM segment. Programs can load DS and ES for data and [switch SS](docs/architecture/runtime.md#loading-the-stack-segment) for the stack. Each access must fit in mapped guest RAM. |
 | Display and devices | Text output through the host. No PC graphics, sound or direct hardware access. |
 
-ALUDE stops on unsupported instructions and limits execution to catch runaway loops, but programs can still send control sequences to your terminal.
+ALUDE stops on unsupported instructions and limits execution to catch runaway loops, but programs can still send control sequences to your terminal. Supply finite input to programs that read stdin: the execution limit cannot interrupt a blocked read.
 
 ## Why start with DOS utilities?
 
 A command-line utility can use the Amiga’s existing Shell and output stream. That makes it possible to work on useful programs before tackling PC display hardware or interactive applications. The project aims to keep the original 68000 usable, adapt to the memory available and add DOS features that real programs need.
 
-For example, `FIND` reads text and prints matching lines. Running the original binary means ALUDE must first execute its unpacker and set up the DOS environment it expects, then let it read input. The [compatibility investigation](docs/research/freedos-find.md) guides that work. `FIND` itself hasn’t been run under ALUDE.
+For example, `FIND` reads text and prints matching lines. Running the original binary means ALUDE must first execute its unpacker and set up the DOS environment it expects, then let it read input. The [compatibility investigation](docs/research/freedos-find.md) guides that work. The [first host run](docs/research/find-reference.md#step-2-host-diagnostic) stopped during startup at an unsupported ES prefix (`0138h`), before producing any output.
 
 ## How it works
 
@@ -86,6 +86,7 @@ To try the examples without an Amiga or a ROM, use a C99 compiler, GNU Make and 
 make test
 ./build/alude build/HELLO.COM
 ./build/alude build/ARGS.COM alpha beta
+printf 'Amiga\r\n' | ./build/alude build/test-stdin.com
 ```
 
 `build/alude` runs on the development machine. Only `build/amiga/ALUDE` runs on the Amiga.
@@ -107,9 +108,9 @@ Sizes are in KiB. By default ALUDE tries Fast RAM first on the Amiga, falls back
 
 | Environment | Recorded results |
 | --- | --- |
-| Apple Silicon macOS | Host regression suite passed, including sanitizer runs. |
-| vamos, 68000 | Regression suite passed with replacement OS calls. No ROM involved. |
-| FS-UAE A500, Kickstart 1.3 rev 34.5 | All ten terminating examples and a separate RAM configuration check passed on both 512 KiB Chip only and 1 MiB Chip + 8 MiB Fast. |
+| Apple Silicon macOS | Host regression suite passed, including sanitizer runs. The [echo probe](tests/fixtures/test-stdin.asm) copied binary input byte for byte from a pipe and a redirected file. |
+| vamos, 68000 | Regression suite passed with replacement OS calls. The same echo probe copied binary input from a pipe and a redirected file through AmigaDOS `Input()` and `Read`. No ROM involved. |
+| FS-UAE A500, Kickstart 1.3 rev 34.5 | Both 512 KiB Chip only and 1 MiB Chip + 8 MiB Fast passed all ten terminating examples. At 73 KiB guest RAM, [combined redirection](docs/testing.md#kickstart-13-in-fs-uae) preserved 0, 7 and 521 bytes exactly and left only ` Amiga` or an empty guest tail. |
 | Physical Amiga 500 | An earlier build (Phase 1C) was reported working. The current build still needs hardware verification. |
 
 At 72 and 640 KiB the host and vamos suites run four test-only string probes:
@@ -120,6 +121,8 @@ At 72 and 640 KiB the host and vamos suites run four test-only string probes:
 - [REPNE SCASB](tests/fixtures/test-repne-scasb.asm) searches the environment path in both directions, checks a bounded miss and prints `REPNE SCASB OK`.
 
 Both suites also verified that the [STC probe](tests/fixtures/test-stc.asm) sets carry without clearing the zero flag, takes a carry branch and adds the carry to DX. It printed `STC OK` plus CRLF and returned 0.
+
+The [immediate word store probe](tests/fixtures/test-mov-imm-mem.asm) checked byte order and flags at odd addresses through DS and BP-based SS. The [ES comparison probe](tests/fixtures/test-es-cmp.asm) checked word overflow and byte borrow through ES, then verified that bare comparisons still use DS or SS. They printed `MOV IMM MEM OK` and `ES CMP OK` respectively, each with CRLF, empty stderr and status 0 on host and 68000 vamos at 72 and 640 KiB.
 
 At 72 and 640 KiB the [memory POP probe](tests/fixtures/test-pop-mem.asm) verified two guarded word stores, preserved carry and zero flags, and a balanced stack. It printed `POP MEM OK` plus CRLF and returned 0 on both host and vamos.
 
@@ -177,11 +180,24 @@ The [startup separators probe](tests/fixtures/test-startup-separators.asm) parse
 
 The [quoted tab probe](tests/fixtures/test-startup-quoted-tab.asm) split `Amiga` and `OS` at an unquoted tab but kept the same `09h` byte inside one string when literal double quotes surrounded the words. Both tails are local to the probe. On host and vamos at 72 and 640 KiB, each run printed `STARTUP QUOTED TAB OK` once with CRLF and returned 0.
 
-The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and don’t run these probes. See [running the tests](docs/testing.md) for commands and coverage.
+The [quote transition probe](tests/fixtures/test-startup-quote-transition.asm) parsed one local tail, ` "Amiga\tOS"\tDOS`, with two tabs. It kept the quoted tab and split at the tab after the closing quote, producing `Amiga\tOS\0DOS\0`. On host and vamos at 72 and 640 KiB, each run printed `STARTUP QUOTE TRANSITION OK` once with CRLF and returned 0.
+
+The [single-word probe](tests/fixtures/test-startup-single-word.asm) built `Amiga\0` from two different PSP tails: ` Amiga` and ` "Amiga"`. The guest consumed the literal quotes, not ALUDE. At 72 and 640 KiB on host and vamos, the two runs printed `STARTUP SINGLE WORD PLAIN OK` and `STARTUP SINGLE WORD QUOTED OK` respectively, each once with CRLF and status 0.
+
+The [quoted limit probe](tests/fixtures/test-startup-quoted-limit.asm) read a full 126-byte PSP tail: a space and 123 ASCII zeros inside literal quotes. It consumed the closing quote at `00FEh` and CR at `00FFh`, leaving the entry opcode unread by the parser. The guest verified one string of 123 zeros plus NUL. At 72 and 640 KiB on host and vamos, it printed `STARTUP QUOTED LIMIT OK` once with CRLF and returned 0.
+
+The [quoted second word probe](tests/fixtures/test-startup-quoted-second.asm) split the live PSP tail ` Amiga "OS 3"` after `Amiga` but kept the space inside `OS 3`. The guest verified `Amiga\0OS 3\0` and printed `STARTUP QUOTED SECOND OK` once with CRLF and status 0 on host and vamos at 72 and 640 KiB.
+
+The [quoted middle argument probe](tests/fixtures/test-startup-quoted-middle.asm) parsed ` Amiga "OS 3" DOS` from the live PSP. The guest kept the space in `OS 3` and split at the space **after** the closing quote, producing `Amiga\0OS 3\0DOS\0`. On host and vamos at 72 and 640 KiB, both [launch spellings](docs/building.md#development-host) printed `STARTUP QUOTED MIDDLE OK` once with CRLF and returned 0.
+
+The [quoted pair probe](tests/fixtures/test-startup-quoted-pair.asm) parsed ` "Amiga OS" "DOS 3"` from the live PSP. The guest split at the space between the quotes, then entered quote mode again, preserving both internal spaces in `Amiga OS\0DOS 3\0`. On host and vamos at 72 and 640 KiB, both [launch spellings](docs/building.md#development-host) printed `STARTUP QUOTED PAIR OK` once with CRLF and returned 0.
+
+The FS-UAE runs use the Kickstart CLI, not a full Workbench installation. They run the PSP and stdin probes, not the synthetic startup probes. See [running the tests](docs/testing.md) for commands and coverage.
 
 ## Roadmap
 
-- **Now:** DOS startup compatibility (Phase 2J). Programs can read segment registers, store a word through a CS override, [move words between AX and DS-relative memory](docs/architecture/runtime.md#direct-ax-moves) and query the DOS version. They can now [save DS on the stack](docs/architecture/runtime.md#saving-and-restoring-ds), follow the PSP pointer to the [DOS environment](docs/architecture/runtime.md#dos-environment) and restore DS to access their own data. The environment contains no variables and gives every program the guest name `C:\APP.COM`.
+- **Now:** [Phase 2L — FIND acceptance](ROADMAP.md#phase-2l--find-acceptance), Step 2. The [independent FreeDOS reference](docs/research/find-reference.md) confirmed all four filter cases. Original tests now cover [immediate word stores](docs/architecture/runtime.md#immediate-word-stores) and the two [ES comparisons](docs/architecture/runtime.md#es-comparisons) seen in FreeDOS startup. FIND has not been rerun. Other CPU gaps and the DOS drive and directory queries remain open.
+- **Tested in Phase 2J:** Programs can read segment registers, store a word through a CS override, [move words between AX and DS-relative memory](docs/architecture/runtime.md#direct-ax-moves) and query the DOS version. They can now [save DS on the stack](docs/architecture/runtime.md#saving-and-restoring-ds), follow the PSP pointer to the [DOS environment](docs/architecture/runtime.md#dos-environment) and restore DS to access their own data. The environment contains no variables and gives every program the guest name `C:\APP.COM`.
   Programs can also [load an offset together with ES (`LES`) or DS (`LDS`)](docs/architecture/runtime.md#loading-an-offset-and-a-data-segment). This lets them restore a saved interrupt vector from memory. Vector changes last for one run; ALUDE still intercepts interrupts rather than calling guest handlers.
   The interpreter supports [16-bit register negation (`NEG`)](docs/architecture/runtime.md#register-negation), including `NEG CX`. Byte and memory forms remain unsupported.
   [`ES:LODSB`](docs/architecture/runtime.md#directional-loads) reads one byte through ES without changing DS. Bare `LODSB` and `LODSW` still use DS. No other string segment override is supported.
@@ -199,7 +215,7 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation, and do
   [Logical word shifts by CL](docs/architecture/runtime.md#word-shifts-by-cl) support `SHL` and `SHR` on registers only. They use the full eight-bit count and cost one unit even at CL=0.
   Unprefixed [`CLI` and `STI`](docs/architecture/runtime.md#guest-interrupt-flag) clear and set the guest interrupt flag. They never mask software `INT` calls or change host interrupts.
   Unprefixed [`MOV SS,r/m16`](docs/decisions/0021-stack-segment-loads.md) loads SS from a register or memory without changing SP or flags. A push from SP=0 in the entry stack segment overwrites the zero return word. Restoring SS and SP alone won’t restore that word for `RET`.
-- **Next:** test [quote grouping](docs/research/freedos-find.md#tail-argv-and-shell-are-different-layers) within a single local tail. Keep a tab inside a quoted argument, then split at the tab immediately after the closing quote. Redirected input and remaining instructions come later. Comparing FreeDOS `FIND` still requires trust review and an independent DOS reference capture.
+- **Next:** Address gaps demonstrated by the reference before comparing the unmodified utility externally.
 - **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 
 The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.

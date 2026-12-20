@@ -4,6 +4,7 @@
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 static HostAllocation try_alloc(RamClass memory, size_t size)
 {
@@ -49,6 +50,15 @@ HostConfig host_read_config(uint8_t *buffer, size_t capacity)
     if (!file && errno == ENOENT)
         return (HostConfig){0};
     return (HostConfig){path, read_file(file, buffer, capacity)};
+}
+
+long host_read_stdin(uint8_t *buffer, size_t capacity)
+{
+    ssize_t count;
+    do {
+        count = read(STDIN_FILENO, buffer, capacity);
+    } while (count < 0 && errno == EINTR);
+    return count;
 }
 
 int host_write(const uint8_t *buffer, size_t size)

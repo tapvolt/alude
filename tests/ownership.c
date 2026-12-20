@@ -14,7 +14,7 @@ static bool short_block;
 static const char *document;
 static long document_size;
 static const char *image; /* NUL-free test images; NULL simulates read failure. */
-static const char *expected; /* Scratch (S/s), Config, Alloc, Read, Write and Free. */
+static const char *expected; /* Scratch (S/s), Config, Alloc, Read, Input, Write and Free. */
 
 static void expect(char call)
 {
@@ -88,6 +88,13 @@ long host_read(const char *path, uint8_t *buffer, size_t capacity)
     return (long)size;
 }
 
+long host_read_stdin(uint8_t *buffer, size_t capacity)
+{
+    expect('I');
+    assert(buffer == backing + 0x211 && capacity == 4);
+    return -1;
+}
+
 int host_write(const uint8_t *buffer, size_t size)
 {
     expect('W');
@@ -149,6 +156,8 @@ int main(void)
     check(args, 10, "SCAARFs");
     image = "\xb2X\xb4\x02\xcd\x21\xc3"; /* failed AH=02h output */
     check(args, 10, "SCAARWFs");
+    image = "\xba\x01\x02\xb1\x04\xb4\x3f\xcd\x21\xc3"; /* read four bytes at DS:0201 */
+    check(args, 10, "SCAARIFs");
     image = "\xc3"; /* RET via the PSP */
     check(args, 0, "SCAARFs");
     image = "\xb8\x2a\x4c\xcd\x21"; /* exit with AL=42 */

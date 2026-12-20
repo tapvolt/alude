@@ -53,6 +53,10 @@ void dos_get_vector(Cpu *cpu, const DosVectors *vectors);
  * execution (including guest errors in CF); a diagnostic leaves state intact. */
 const char *dos_resize_program(Cpu *cpu, struct DosBlocks *blocks);
 
+/* INT 21h/AH=3Fh: read stdin. NULL resumes execution; a fatal error
+ * leaves the CPU unchanged, but host I/O cannot be rolled back. */
+const char *dos_input(Cpu *cpu, GuestMemory *memory);
+
 /* Returning INT 21h output services. NULL resumes execution; on error the
  * CPU is unchanged, but the host may have written a prefix. */
 const char *dos_output(Cpu *cpu, const GuestMemory *memory);

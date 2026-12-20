@@ -346,6 +346,39 @@ static CpuStop pop_word(Cpu *cpu, const GuestMemory *memory, uint16_t *value)
     return CPU_OK;
 }
 
+static CpuStop es_override(Cpu *cpu, const GuestMemory *memory)
+{
+    uint8_t next;
+    CpuModRm modrm;
+    if (!fetch_byte(memory, cpu->cs, &cpu->ip, &next))
+        return CPU_FETCH;
+    if (next == 0xac)
+        return lods(cpu, memory, cpu->es, 1);
+    if (next != 0x81 && next != 0x38)
+        return CPU_UNSUPPORTED;
+    if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
+        return CPU_FETCH;
+    if (next == 0x81) { /* CMP m16, imm16 */
+        uint16_t word, immediate;
+        if (!fetch_word(memory, cpu->cs, &cpu->ip, &immediate))
+            return CPU_FETCH;
+        if (!modrm.is_memory || modrm.reg != 7)
+            return CPU_UNSUPPORTED;
+        if (!guest_read16(memory, cpu->es, modrm.offset, &word))
+            return CPU_MEMORY;
+        flags_sub(cpu, word, immediate, word - immediate, 16, 0);
+    } else { /* CMP m8, r8 */
+        uint8_t byte, source;
+        if (!modrm.is_memory)
+            return CPU_UNSUPPORTED;
+        if (!guest_read8(memory, cpu->es, modrm.offset, &byte))
+            return CPU_MEMORY;
+        source = reg8(cpu, modrm.reg);
+        flags_sub(cpu, byte, source, byte - source, 8, 0);
+    }
+    return CPU_OK;
+}
+
 CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
 {
     if (!cpu || !budget || !value || !guest_valid(memory))
@@ -370,6 +403,17 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
             if (!fetch_byte(memory, cpu->cs, &cpu->ip, &byte))
                 goto fetch_fault;
             set_reg8(cpu, op & 7u, byte);
+        } else if (op == 0xc7) { /* MOV m16, imm16 only */
+            CpuModRm modrm;
+            uint16_t word;
+            if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK ||
+                !fetch_word(memory, cpu->cs, &cpu->ip, &word))
+                goto fetch_fault;
+            if (modrm.reg != 0 || !modrm.is_memory)
+                goto unsupported;
+            stop = write_rm(cpu, memory, &modrm, 16, word);
+            if (stop != CPU_OK)
+                goto fault;
         } else if (op == 0xa1 || op == 0xa3) { /* MOV AX, moffs16 / MOV moffs16, AX */
             uint16_t offset;
             if (!fetch_word(memory, cpu->cs, &cpu->ip, &offset))
@@ -402,13 +446,10 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
             stop = lods(cpu, memory, cpu->ds, op == 0xac ? 1 : 2);
             if (stop != CPU_OK)
                 goto fault;
-        } else if (op == 0x26) { /* ES:LODSB only */
-            uint8_t next;
-            if (!fetch_byte(memory, cpu->cs, &cpu->ip, &next))
-                goto fetch_fault;
-            if (next != 0xac)
+        } else if (op == 0x26) {
+            stop = es_override(cpu, memory);
+            if (stop == CPU_UNSUPPORTED)
                 goto unsupported;
-            stop = lods(cpu, memory, cpu->es, 1);
             if (stop != CPU_OK)
                 goto fault;
         } else if (op == 0x2e) { /* MOV [CS:mem], r16 only */

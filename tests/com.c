@@ -45,6 +45,26 @@ static void check_output(const char *data, size_t size)
     memset(&output, 0, sizeof output);
 }
 
+static struct {
+    uint8_t *destination;
+    size_t requested, consumed, calls;
+    long result;
+} input;
+
+long host_read_stdin(uint8_t *buffer, size_t capacity)
+{
+    static const uint8_t data[] = {0, '$', 0x1a, 0xff};
+    assert(buffer && buffer == input.destination);
+    assert(capacity && capacity == input.requested);
+    ++input.calls;
+    if (input.result > 0 && (size_t)input.result <= capacity) {
+        assert(input.consumed + input.result <= sizeof data);
+        memcpy(buffer, data + input.consumed, input.result);
+        input.consumed += input.result;
+    }
+    return input.result;
+}
+
 static void check_environment(const GuestMemory *map)
 {
     uint16_t segment, word;
@@ -328,6 +348,7 @@ static void missing_cpu(void)
     assert(com_start(&cpu, NULL, &memory, 65536, 1, NULL, 0));
     check_cpu(&cpu, &sentinel);
     assert(dos_output(NULL, &memory));
+    assert(dos_input(NULL, &memory));
     ComResult result = com_run(&memory, SEGMENT_SIZE, 1, NULL, 0, NULL);
     assert(result.error && !strcmp(result.error, "missing DOS vector storage"));
     for (size_t i = 0; i < sizeof bytes; ++i)
@@ -788,6 +809,121 @@ static void dollar_strings(void)
     check_output(NULL, 0);
 }
 
+static void check_read(Cpu cpu, GuestMemory *map, uint16_t ax, uint16_t flags)
+{
+    Cpu expected = cpu;
+    expected.reg[AX] = ax;
+    expected.flags = flags;
+    assert(!dos_input(&cpu, map));
+    check_cpu(&cpu, &expected);
+}
+
+static void check_read_failure(Cpu cpu, GuestMemory *map, const char *diagnostic)
+{
+    Cpu before = cpu;
+    const char *error = dos_input(&cpu, map);
+    assert(error && !strcmp(error, diagnostic));
+    check_cpu(&cpu, &before);
+}
+
+static void counted_reads(void)
+{
+    uint8_t text[] = "!abcd?";
+    GuestMemory map = {text, sizeof text, 0x11100, 5};
+    Cpu cpu = sentinel; /* DS:DX = 1100:0101, CX=4 */
+    cpu.reg[AX] = 0x3fab;
+    cpu.flags = 0x0202;
+    check_read(cpu, &map, 6, 0x0203); /* stdout is not readable */
+    cpu.ds = 0xffff;
+    cpu.reg[BX] = 0x0100; /* BL alone looks like stdin */
+    check_read(cpu, &map, 6, 0x0203);
+    cpu.reg[CX] = 0;
+    check_read(cpu, &map, 6, 0x0203);
+    cpu.reg[BX] = 0;
+    cpu.flags = 0xffff;
+    check_read(cpu, &map, 0, 0xfffe); /* no lookup or read */
+    assert(!input.calls && !input.consumed && !memcmp(text, "!abcd?", 6));
+
+    cpu.ds = sentinel.ds;
+    cpu.reg[CX] = 4;
+    input.destination = text + 1;
+    input.requested = 4;
+    input.result = 3;
+    map.length = 4; /* only the short result would fit, despite spare capacity */
+    check_read_failure(cpu, &map, "invalid DOS read buffer");
+    assert(!input.calls && !input.consumed && !memcmp(text, "!abcd?", 6));
+    map.length = 5;
+    check_read(cpu, &map, 3, 0xfffe);
+    assert(input.calls == 1 && input.consumed == 3);
+    assert(!memcmp(text, "!\0$\032d?", 6));
+    cpu.flags = 0;
+    input.result = 1;
+    check_read(cpu, &map, 1, 0);
+    assert(input.calls == 2 && input.consumed == 4);
+    static const uint8_t expected[] = {'!', 0xff, '$', 0x1a, 'd', '?'};
+    assert(!memcmp(text, expected, sizeof expected));
+    cpu.flags = sentinel.flags;
+    input.result = 0;
+    check_read(cpu, &map, 0, 0x0ed6);
+    assert(input.calls == 3 && input.consumed == 4);
+    assert(!memcmp(text, expected, sizeof expected));
+
+    /* Host error, one byte too many, and a count that would narrow to zero. */
+    static const long invalid[] = {-1, 5, 65536};
+    for (size_t i = 0; i < sizeof invalid / sizeof invalid[0]; ++i) {
+        input.result = invalid[i];
+        check_read_failure(cpu, &map, "standard input read failed");
+        assert(input.calls == 4 + i && input.consumed == 4);
+        assert(!memcmp(text, expected, sizeof expected));
+    }
+    memset(&input, 0, sizeof input);
+    check_output(NULL, 0);
+}
+
+static void read_limit(void)
+{
+    GuestMemory map = {bytes, sizeof bytes, 0x11000, 65537};
+    Cpu cpu = sentinel;
+    cpu.reg[AX] = 0x3f00;
+    cpu.reg[BX] = 0;
+    cpu.reg[DX] = 0xffff;
+    cpu.reg[CX] = 2;
+    bytes[0] = bytes[0xfffe] = bytes[0xffff] = bytes[65536] = 0xa5;
+    input.destination = bytes + 0xffff;
+    input.requested = 2;
+    check_read_failure(cpu, &map, "invalid DOS read buffer"); /* even at EOF */
+    assert(!input.calls && bytes[0xffff] == 0xa5);
+    cpu.reg[CX] = 1;
+    input.requested = 1;
+    input.result = 1;
+    check_read(cpu, &map, 1, 0x0ed6);
+    assert(input.calls == 1 && input.consumed == 1 && !bytes[0xffff]);
+    assert(bytes[0] == 0xa5 && bytes[0xfffe] == 0xa5 && bytes[65536] == 0xa5);
+    memset(&input, 0, sizeof input);
+}
+
+static void read_runs(DosVector *pairs)
+{
+    static const uint8_t image[] = {
+        0xba, 0xff, 0xff, 0xb1, 2, /* DX=FFFFh, CL=2 */
+        0xb4, 0x3f, 0xcd, 0x21, 0xc3
+    };
+    ComResult result = readonly_run(pairs, image, sizeof image);
+    assert(result.error && !strcmp(result.error, "invalid DOS read buffer"));
+    assert(result.ip == 0x107 && result.value == 0x3f && !input.calls);
+
+    static const uint8_t read_one[] = {0x41, 0xb4, 0x3f, 0xcd, 0x21, 0xc3}; /* INC CX */
+    input.destination = bytes + 16; /* PSP:0000 */
+    input.requested = 1;
+    input.result = -1;
+    result = readonly_run(pairs, read_one, sizeof read_one);
+    assert(result.error && !strcmp(result.error, "standard input read failed"));
+    assert(result.ip == 0x103 && result.value == 0x3f && input.calls == 1);
+    memset(&input, 0, sizeof input);
+    interrupt_budget(pairs, 0x30, 0x3f, 0x21); /* version clears BX and CX */
+    assert(!input.calls);
+}
+
 static void counted_writes(void)
 {
     uint8_t text[] = {'!', 'A', 0, '$', 'B', 'X'};
@@ -890,6 +1026,7 @@ int main(void)
     tick_faults(pairs);
     resize_runs(pairs);
     resize_budget(pairs);
+    read_runs(pairs);
     interrupt_budget(pairs, 0x30, 0x00, 0x1a);
     interrupt_budget(pairs, 0x35, 0x30, 0x21);
     interrupt_budget(pairs, 0x25, 0x35, 0x21);
@@ -897,6 +1034,8 @@ int main(void)
     fresh_vector(pairs, 0);
     free(pairs);
     dollar_strings();
+    counted_reads();
+    read_limit();
     counted_writes();
     offset_limit();
     console_results();

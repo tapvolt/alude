@@ -77,6 +77,29 @@ void bios_ticks(Cpu *cpu)
     cpu->reg[AX] = 0; /* AH is already zero; AL reports no rollover. */
 }
 
+enum { CURRENT_DRIVE = 2 }; /* Zero-based C:, as in the guest environment. */
+
+void dos_current_drive(Cpu *cpu)
+{
+    cpu->reg[AX] = (cpu->reg[AX] & 0xff00u) | CURRENT_DRIVE;
+}
+
+const char *dos_current_directory(Cpu *cpu, GuestMemory *memory)
+{
+    uint8_t drive = (uint8_t)cpu->reg[DX]; /* Default or one-based drive. */
+    if (drive != 0 && drive != CURRENT_DRIVE + 1) {
+        cpu->reg[AX] = 15; /* Invalid drive */
+        cpu->flags |= CPU_FLAG_CF;
+        return NULL;
+    }
+    /* DOS omits the drive and leading backslash: root is just the NUL. */
+    if (!guest_write8(memory, cpu->ds, cpu->reg[SI], 0))
+        return "invalid DOS directory buffer";
+    cpu->reg[AX] = 0x0100;
+    cpu->flags &= ~CPU_FLAG_CF;
+    return NULL;
+}
+
 void dos_version(Cpu *cpu)
 {
     /* DOS 3.30: AL is not a selector. Return the minor version in binary. */
@@ -191,6 +214,10 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
             result.value = (uint8_t)cpu.reg[AX];
             return result;
         }
+        if (result.value == 0x19) {
+            dos_current_drive(&cpu);
+            continue;
+        }
         if (result.value == 0x25) {
             dos_set_vector(&vectors, &cpu);
             continue;
@@ -205,6 +232,8 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
         }
         if (result.value == 0x3f)
             result.error = dos_input(&cpu, memory);
+        else if (result.value == 0x47)
+            result.error = dos_current_directory(&cpu, memory);
         else if (result.value == 0x4a)
             result.error = dos_resize_program(&cpu, &blocks);
         else

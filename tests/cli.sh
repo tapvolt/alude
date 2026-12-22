@@ -335,6 +335,8 @@ psp_segment='\0000\0002' # 00 02: CS, DS, ES and SS all start at 0200h
 segments="$psp_segment$psp_segment$psp_segment$psp_segment"
 environment='\0377\0001' # FF 01: environment pointer at PSP:002C
 check_output "$segments$launch_end$environment" build/test-segments.com
+check_probe_line build/test-drive.com 'DRIVE OK'
+check_probe_line build/test-ss-lodsb.com 'SS LODSB OK'
 check_probe_line build/test-mov-imm-mem.com 'MOV IMM MEM OK'
 check_probe_line build/test-es-cmp.com 'ES CMP OK'
 check_output 'MOV SS OK\r\n' build/test-mov-ss.com
@@ -397,6 +399,8 @@ rmdir "$config"
 check_output "\000\r1$launch_end" build/test-psp.com
 printf 'MaxRAM=72' > "$config" # Omitted MinRAM defaults to 72.
 check_output "$segments\0000\0022$environment" build/test-segments.com
+check_probe_line build/test-drive.com 'DRIVE OK'
+check_probe_line build/test-ss-lodsb.com 'SS LODSB OK'
 check_probe_line build/test-mov-imm-mem.com 'MOV IMM MEM OK'
 check_probe_line build/test-es-cmp.com 'ES CMP OK'
 check_output 'MOV SS OK\r\n' build/test-mov-ss.com
@@ -614,6 +618,10 @@ printf '\270\377\377\216\300\252' > "$image" # MOV AX,FFFFh / MOV ES,AX / STOSB
 reject 'invalid guest memory access (IP=0105, value=00)'
 printf '\046' > "$image" # 26 00: zero-filled follower, not a fetch fault
 reject 'unsupported opcode (IP=0100, value=26)'
+printf '\066\255' > "$image" # SS:LODSW
+reject 'unsupported opcode (IP=0100, value=36)'
+printf '\270\377\377\216\320\066\254' > "$image" # MOV AX,FFFFh / MOV SS,AX / SS:LODSB
+reject 'invalid guest memory access (IP=0105, value=00)'
 printf '\046\255' > "$image" # ES:LODSW
 reject 'unsupported opcode (IP=0100, value=26)'
 printf '\270\377\377\216\300\046\254' > "$image" # MOV AX,FFFFh / MOV ES,AX / ES:LODSB
@@ -796,6 +804,16 @@ reject 'unsupported INT 21h function (IP=010B, value=26)'
 # MOV DI,BX / MOVSB: only the access through the returned ES:DI faults.
 printf '\270\006\065\315\041\211\337\244' > "$image"
 reject 'invalid guest memory access (IP=0107'
+# Get current directory at unmapped FFFF:0000, default drive.
+printf '\270\377\377\216\330\264\107\315\041' > "$image"
+reject 'invalid DOS directory buffer (IP=0107, value=47)'
+# The fixed drive reply does not enable changing drive, directory or opening files.
+printf '\264\016\315\041' > "$image"
+reject 'unsupported INT 21h function (IP=0102, value=0E)'
+printf '\264\073\315\041' > "$image"
+reject 'unsupported INT 21h function (IP=0102, value=3B)'
+printf '\264\075\315\041' > "$image"
+reject 'unsupported INT 21h function (IP=0102, value=3D)'
 # Program resize does not enable allocation or free.
 printf '\264\110\315\041' > "$image"
 reject 'unsupported INT 21h function (IP=0102, value=48)'

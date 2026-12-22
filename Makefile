@@ -90,10 +90,10 @@ build/test-ownership: tests/ownership.c build/test-main.o $(CLI_CORE) $(CLI_HEAD
 # Binary probes for tests only, not part of the Amiga deployment.
 PROBES = build/test-psp.com build/test-write.com build/test-stdin.com build/test-copy.com \
 	build/test-relocate.com build/test-xchg.com build/test-lods.com build/test-es-lodsb.com \
-	build/test-stosb.com build/test-rep-stosb.com build/test-repne-scasb.com \
+	build/test-ss-lodsb.com build/test-stosb.com build/test-rep-stosb.com build/test-repne-scasb.com \
 	build/test-stc.com build/test-cli-sti.com build/test-adc.com build/test-shift-cl.com build/test-not.com \
 	build/test-neg.com build/test-unpack.com build/test-segments.com build/test-cs-store.com \
-	build/test-version.com build/test-environment.com build/test-moffs.com \
+	build/test-version.com build/test-drive.com build/test-environment.com build/test-moffs.com \
 	build/test-mov-imm-mem.com build/test-es-cmp.com build/test-ds-stack.com \
 	build/test-pop-mem.com build/test-jmp-indirect.com build/test-call-indirect.com build/test-push-cs.com \
 	build/test-retf.com build/test-push-rm.com build/test-dec-mem.com build/test-xchg-mem.com \
@@ -124,6 +124,8 @@ build/test-lods.com: tests/fixtures/test-lods.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-es-lodsb.com: tests/fixtures/test-es-lodsb.asm | build
 	$(NASM) -f bin -o $@ $<
+build/test-ss-lodsb.com: tests/fixtures/test-ss-lodsb.asm | build
+	$(NASM) -f bin -o $@ $<
 build/test-stosb.com: tests/fixtures/test-stosb.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-rep-stosb.com: tests/fixtures/test-rep-stosb.asm | build
@@ -151,6 +153,8 @@ build/test-segments.com: tests/fixtures/test-segments.asm | build
 build/test-cs-store.com: tests/fixtures/test-cs-store.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-version.com: tests/fixtures/test-version.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-drive.com: tests/fixtures/test-drive.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-environment.com: tests/fixtures/test-environment.asm | build
 	$(NASM) -f bin -o $@ $<

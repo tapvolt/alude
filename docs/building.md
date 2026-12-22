@@ -39,6 +39,14 @@ make
 
 `make` builds `build/alude` and the examples under `build/`. Don’t copy this executable to the Amiga. `make test` builds and runs the [host suite](testing.md). `make clean` removes generated executables and fixtures from the build directories, not local tools, ROMs, deployed copies or emulator logs.
 
+To check the [SS byte load](architecture/runtime.md#directional-loads) and [guest drive and root](architecture/runtime.md#current-drive-and-directory) separately, use the original test-only probes. Neither requires a drive mapping or the external utility.
+
+```sh
+make build/alude build/test-ss-lodsb.com build/test-drive.com
+./build/alude build/test-ss-lodsb.com  # SS LODSB OK
+./build/alude build/test-drive.com     # DRIVE OK
+```
+
 To echo binary input on the POSIX host, run the [test-only stdin probe](../tests/fixtures/test-stdin.asm) with a finite pipe or redirected file:
 
 ```sh

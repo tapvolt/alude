@@ -1,0 +1,35 @@
+cpu 8086
+bits 16
+org 0x100
+
+    mov dx, ss
+    mov bx, dx
+    inc bx
+    cld
+    mov si, source
+    mov ax, 0x5a00
+    mov ss, bx              ; SS:source now aliases DS:source+16
+    ss lodsb
+    mov bl, al
+    lodsb                   ; back to DS:source+1, not SS:source+1
+    mov ss, dx              ; restore before using the entry stack
+    cmp bl, 'S'
+    jne failed
+    cmp ax, 0x5a64
+    jne failed
+    cmp si, source+2
+    jne failed
+
+    mov dx, message
+    mov ah, 0x09
+    int 0x21
+    ret
+
+failed:
+    mov ax, 0x4c01
+    int 0x21
+
+source db 'Dd'
+    times 16-($-source) db 0
+    db 'Ss'
+message db 'SS LODSB OK', 13, 10, '$'

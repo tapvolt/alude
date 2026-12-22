@@ -27,7 +27,7 @@ DF1:ALUDE DF1:SUM.COM
 | --- | --- |
 | Programs | 16-bit `.COM` files up to 65,278 bytes. No DOS `.EXE` loader. |
 | CPU | A [subset of the 8086](docs/architecture/instruction-coverage.md), including arithmetic, branches, loops, calls, stack operations, string copies, [directional loads](docs/architecture/runtime.md#directional-loads), [byte stores](docs/architecture/runtime.md#directional-byte-stores) and [byte scans](docs/architecture/runtime.md#directional-byte-scans). |
-| DOS services | Command-line arguments, a [fixed DOS 3.30 version reply](docs/architecture/runtime.md#dos-version), [reading and setting interrupt vectors](docs/architecture/runtime.md#guest-interrupt-vectors), [redirected standard input](docs/architecture/runtime.md#counted-stdin), standard output and exit codes. No guest file access. |
+| DOS services | Command-line arguments, a [fixed DOS 3.30 version reply](docs/architecture/runtime.md#dos-version), [guest drive and directory queries](docs/architecture/runtime.md#current-drive-and-directory), [reading and setting interrupt vectors](docs/architecture/runtime.md#guest-interrupt-vectors), [redirected standard input](docs/architecture/runtime.md#counted-stdin), standard output and exit codes. No guest file access. |
 | BIOS | Only [INT 1Ah/AH=00h](docs/architecture/runtime.md#fixed-bios-ticks). It always reports nominal noon, not a running clock. |
 | Memory | Configurable conventional RAM. Programs can [resize their own DOS block](docs/architecture/runtime.md#program-block-resize), but cannot allocate or free other blocks. Code stays in the 64 KiB COM segment. Programs can load DS and ES for data and [switch SS](docs/architecture/runtime.md#loading-the-stack-segment) for the stack. Each access must fit in mapped guest RAM. |
 | Display and devices | Text output through the host. No PC graphics, sound or direct hardware access. |
@@ -113,9 +113,10 @@ Sizes are in KiB. By default ALUDE tries Fast RAM first on the Amiga, falls back
 | FS-UAE A500, Kickstart 1.3 rev 34.5 | Both 512 KiB Chip only and 1 MiB Chip + 8 MiB Fast passed all ten terminating examples. At 73 KiB guest RAM, [combined redirection](docs/testing.md#kickstart-13-in-fs-uae) preserved 0, 7 and 521 bytes exactly and left only ` Amiga` or an empty guest tail. |
 | Physical Amiga 500 | An earlier build (Phase 1C) was reported working. The current build still needs hardware verification. |
 
-At 72 and 640 KiB the host and vamos suites run four test-only string probes:
+At 72 and 640 KiB the host and vamos suites run five test-only string probes:
 
 - [ES:LODSB](tests/fixtures/test-es-lodsb.asm) reads from the DOS environment and then the PSP.
+- [SS:LODSB](tests/fixtures/test-ss-lodsb.asm) reads through a changed SS, then reads through DS without restoring SS first.
 - [STOSB](tests/fixtures/test-stosb.asm) writes `OK` between two guards through ES, checks the bytes through DS and prints `STOSB OK`.
 - [REP STOSB](tests/fixtures/test-rep-stosb.asm) clears four bytes forward, fills two backward and prints `REP STOSB OK`.
 - [REPNE SCASB](tests/fixtures/test-repne-scasb.asm) searches the environment path in both directions, checks a bounded miss and prints `REPNE SCASB OK`.
@@ -196,11 +197,11 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation. They r
 
 ## Roadmap
 
-- **Now:** [Phase 2L — FIND acceptance](ROADMAP.md#phase-2l--find-acceptance), Step 2. The [independent FreeDOS reference](docs/research/find-reference.md) confirmed all four filter cases. Original tests now cover [immediate word stores](docs/architecture/runtime.md#immediate-word-stores) and the two [ES comparisons](docs/architecture/runtime.md#es-comparisons) seen in FreeDOS startup. FIND has not been rerun. Other CPU gaps and the DOS drive and directory queries remain open.
+- **Now:** [Phase 2L — FIND acceptance](ROADMAP.md#phase-2l--find-acceptance), Step 2. The [independent FreeDOS reference](docs/research/find-reference.md) confirmed all four filter cases. Original tests cover [immediate word stores](docs/architecture/runtime.md#immediate-word-stores), two [ES comparisons](docs/architecture/runtime.md#es-comparisons) and [SS:LODSB](docs/architecture/runtime.md#directional-loads). The [drive probe](tests/fixtures/test-drive.asm) checks the fixed guest `C:\` reply, which exposes no host path. Other CPU gaps remain. FIND has not been rerun.
 - **Tested in Phase 2J:** Programs can read segment registers, store a word through a CS override, [move words between AX and DS-relative memory](docs/architecture/runtime.md#direct-ax-moves) and query the DOS version. They can now [save DS on the stack](docs/architecture/runtime.md#saving-and-restoring-ds), follow the PSP pointer to the [DOS environment](docs/architecture/runtime.md#dos-environment) and restore DS to access their own data. The environment contains no variables and gives every program the guest name `C:\APP.COM`.
   Programs can also [load an offset together with ES (`LES`) or DS (`LDS`)](docs/architecture/runtime.md#loading-an-offset-and-a-data-segment). This lets them restore a saved interrupt vector from memory. Vector changes last for one run; ALUDE still intercepts interrupts rather than calling guest handlers.
   The interpreter supports [16-bit register negation (`NEG`)](docs/architecture/runtime.md#register-negation), including `NEG CX`. Byte and memory forms remain unsupported.
-  [`ES:LODSB`](docs/architecture/runtime.md#directional-loads) reads one byte through ES without changing DS. Bare `LODSB` and `LODSW` still use DS. No other string segment override is supported.
+  [`ES:LODSB`](docs/architecture/runtime.md#directional-loads) reads one byte through ES without changing DS. Bare `LODSB` and `LODSW` still use DS. Phase 2L adds the SS override for `LODSB` only.
   Bare `STOSB` writes AL to ES:DI and moves DI forward or backward by one. `REP STOSB` repeats that store until CX reaches zero. Like `REP MOVSB`, it costs [one budget unit per byte attempted](docs/architecture/runtime.md#execution-bounds), minimum one. Word stores in this family remain unsupported.
   `REPNE SCASB` (`F2 AE`) compares AL with bytes at ES:DI until a match or CX reaches zero. It charges only for bytes attempted (minimum one) and leaves the last comparison flags visible. Bare `SCASB` and word scans remain unsupported.
   Unprefixed [`STC`](docs/architecture/runtime.md#set-carry) (`F9`) sets the carry flag without changing any other flag. `CLC` and `CMC` remain unsupported.

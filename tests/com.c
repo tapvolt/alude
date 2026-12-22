@@ -372,6 +372,51 @@ static void check_failure(Cpu cpu, const GuestMemory *map, const char *diagnosti
     check_cpu(&cpu, &before);
 }
 
+static void drive_queries(void)
+{
+    /* Only DS:FFFF and its preceding guard are mapped. */
+    uint8_t data[] = {'[', 'X', ']'};
+    GuestMemory map = {data, sizeof data, 0x20ffe, 2};
+    for (unsigned n = 0; n < 256; ++n) {
+        Cpu cpu = sentinel;
+        cpu.reg[AX] = 0x1900 | n;
+        cpu.flags = n & 1 ? 0xffff : 0;
+        Cpu expected = cpu;
+        expected.reg[AX] = 0x1902;
+        dos_current_drive(&cpu);
+        check_cpu(&cpu, &expected);
+
+        cpu.reg[AX] = 0x47ab;
+        cpu.reg[DX] = 0xa500 | n;
+        cpu.reg[SI] = 0xffff;
+        expected = cpu;
+        int valid = n == 0 || n == 3;
+        expected.reg[AX] = valid ? 0x0100 : 15;
+        if (valid)
+            expected.flags &= ~CPU_FLAG_CF;
+        else
+            expected.flags |= CPU_FLAG_CF;
+        Cpu attempt = cpu;
+        assert(!dos_current_directory(&attempt, &map));
+        check_cpu(&attempt, &expected);
+        assert(!memcmp(data, valid ? "[\0]" : "[X]", 3));
+        data[1] = 'X';
+
+        /* Invalid drives take priority over an unmapped destination. */
+        GuestMemory short_map = map;
+        short_map.length = 1;
+        attempt = cpu;
+        const char *error = dos_current_directory(&attempt, &short_map);
+        if (valid)
+            assert(error && !strcmp(error, "invalid DOS directory buffer"));
+        else
+            assert(!error);
+        check_cpu(&attempt, valid ? &cpu : &expected);
+        assert(!memcmp(data, "[X]", 3));
+    }
+    check_output(NULL, 0);
+}
+
 static void version_query(void)
 {
     for (unsigned al = 0; al < 256; ++al) {
@@ -717,17 +762,18 @@ static void interrupt_budget(DosVector *pairs, uint8_t first, uint8_t last, uint
      * INT spends unit 1,000,000. Resetting the budget would reach INT 20h. */
     const uint8_t image[] = {
         0xbd, 16, 0,       /* MOV BP,16 */
-        0xb9, 0x1d, 0xf4,  /* 0103: MOV CX,62493 */
+        0xb9, 0x1c, 0xf4,  /* 0103: MOV CX,62492 */
         0xe2, 0xfe,        /* LOOP $ */
+        0xbe, 5, 0,        /* SI=5: AH=47h writes NUL over an existing PSP zero */
         0x4d,              /* DEC BP */
         0xb4, first, 0xcd, 0x21, /* MOV AH,first / INT 21h */
         0xb4, last, 0xcd, last_vector, /* MOV AH,last / INT last_vector */
-        0x75, 0xf0,        /* 0111: JNZ 0103h */
+        0x75, 0xed,        /* 0114: JNZ 0103h */
         0xcd, 0x20
     };
     ComResult result = readonly_run(pairs, image, sizeof image);
     assert(result.error && !strcmp(result.error, "execution budget exhausted"));
-    assert(result.ip == 0x0111 && !result.value);
+    assert(result.ip == 0x0114 && !result.value);
 }
 
 static void resize_runs(DosVector *pairs)
@@ -1009,6 +1055,7 @@ int main(void)
     invalid_startup();
     missing_cpu();
     check_output(NULL, 0);
+    drive_queries();
     version_query();
     tick_query();
     resize_service(65536, 0x1000);
@@ -1027,6 +1074,7 @@ int main(void)
     resize_runs(pairs);
     resize_budget(pairs);
     read_runs(pairs);
+    interrupt_budget(pairs, 0x19, 0x47, 0x21);
     interrupt_budget(pairs, 0x30, 0x00, 0x1a);
     interrupt_budget(pairs, 0x35, 0x30, 0x21);
     interrupt_budget(pairs, 0x25, 0x35, 0x21);

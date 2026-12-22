@@ -346,15 +346,15 @@ static CpuStop pop_word(Cpu *cpu, const GuestMemory *memory, uint16_t *value)
     return CPU_OK;
 }
 
-static CpuStop es_override(Cpu *cpu, const GuestMemory *memory)
+static CpuStop es_or_ss_override(Cpu *cpu, const GuestMemory *memory, uint8_t prefix)
 {
     uint8_t next;
     CpuModRm modrm;
     if (!fetch_byte(memory, cpu->cs, &cpu->ip, &next))
         return CPU_FETCH;
     if (next == 0xac)
-        return lods(cpu, memory, cpu->es, 1);
-    if (next != 0x81 && next != 0x38)
+        return lods(cpu, memory, prefix == 0x36 ? cpu->ss : cpu->es, 1);
+    if (prefix != 0x26 || (next != 0x81 && next != 0x38))
         return CPU_UNSUPPORTED;
     if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
         return CPU_FETCH;
@@ -446,8 +446,8 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
             stop = lods(cpu, memory, cpu->ds, op == 0xac ? 1 : 2);
             if (stop != CPU_OK)
                 goto fault;
-        } else if (op == 0x26) {
-            stop = es_override(cpu, memory);
+        } else if (op == 0x26 || op == 0x36) {
+            stop = es_or_ss_override(cpu, memory, op);
             if (stop == CPU_UNSUPPORTED)
                 goto unsupported;
             if (stop != CPU_OK)

@@ -3,7 +3,7 @@
 ALUDE interprets a bounded real-mode subset. [Checked translation](guest-memory.md#access-and-commit-order) uses
 the current CS for fetch and all targets, SS for the stack and the 8086 DS/SS defaults
 for ModR/M operands except for CS word stores and ES comparisons. `MOVSB` and bare
-`LODSB`/`LODSW` read DS:SI; `ES:LODSB` reads ES:SI once. `MOVSB` writes the
+`LODSB`/`LODSW` read DS:SI; `ES:LODSB` and `SS:LODSB` read ES:SI and SS:SI respectively for one instruction. `MOVSB` writes the
 copied byte to ES:DI, while `STOSB` writes AL there without a source read.
 `REPNE SCASB` reads ES:DI without writing memory.
 COM startup sets all four segment registers to `0200h`. Only CS stays fixed.
@@ -23,7 +23,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Directional byte copies](runtime.md#directional-byte-copies) | `STD` (`FD`), `CLD` (`FC`), `MOVSB` (`A4`), `REP MOVSB` (`F3 A4`) |
 | [Directional byte stores](runtime.md#directional-byte-stores) | `STOSB` (`AA`), `REP STOSB` (`F3 AA`), AL to ES:DI only |
 | [Directional byte scans](runtime.md#directional-byte-scans) | `REPNE SCASB` (`F2 AE`, also `REPNZ SCASB`), AL compared with ES:DI only |
-| [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) through DS:SI; `ES:LODSB` (`26 AC`, AL) through ES:SI |
+| [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) through DS:SI; `ES:LODSB` (`26 AC`, AL) through ES:SI and `SS:LODSB` (`36 AC`, AL) through SS:SI |
 | [Word pushes](runtime.md#pushing-a-register-or-memory-word) | Unprefixed `PUSH r16` (`50`–`57`) and `PUSH r/m16` (`FF /6`), all eight registers and all 24 memory forms |
 | Stack and calls | `POP r16` (`58`–`5F`), unprefixed [PUSH CS (`0E`)](runtime.md#saving-cs), [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL` (`E8`), near `RET`, `RET imm16` |
 | [Same-CS return](runtime.md#same-cs-returns) | Unprefixed `RETF` (`CB`) only when the saved CS matches the current CS exactly. Consumes IP and CS without changing CS or FLAGS. |
@@ -40,7 +40,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | Relative control flow | Short and near relative `JMP` (`EB`, `E9`), all short `Jcc`, `LOOP`, `LOOPE`, `LOOPNE`, `JCXZ` |
 | [Near indirect call](runtime.md#near-indirect-calls) | Unprefixed `CALL r/m16` (`FF /2`), absolute offset from a register or a DS or BP-based SS word. Pushes the fall-through IP only. |
 | [Near indirect jump](runtime.md#near-indirect-jumps) | Unprefixed `JMP r/m16` (`FF /4`), absolute offset from a register or a DS or BP-based SS word. Only IP changes. |
-| Interrupt boundary | `INT imm8`; runtime handles `1Ah/AH=00h` ([fixed BIOS ticks](runtime.md#fixed-bios-ticks)), `20h`, `21h/AH=02h`, `09h`, `25h`/`35h` ([set/get interrupt vector](runtime.md#guest-interrupt-vectors)), `30h` ([DOS version](runtime.md#dos-version)), `3Fh` ([stdin only](runtime.md#counted-stdin)), `40h` ([stdout only](runtime.md#counted-stdout)), `4Ah` ([program block resize](runtime.md#program-block-resize)) and `4Ch` |
+| Interrupt boundary | `INT imm8`; runtime handles `1Ah/AH=00h` ([fixed BIOS ticks](runtime.md#fixed-bios-ticks)), `20h`, `21h/AH=02h`, `09h`, `19h`/`47h` ([current drive and directory](runtime.md#current-drive-and-directory)), `25h`/`35h` ([set/get interrupt vector](runtime.md#guest-interrupt-vectors)), `30h` ([DOS version](runtime.md#dos-version)), `3Fh` ([stdin only](runtime.md#counted-stdin)), `40h` ([stdout only](runtime.md#counted-stdout)), `4Ah` ([program block resize](runtime.md#program-block-resize)) and `4Ch` |
 
 The model implements CF, PF, AF, ZF, SF and OF with reference-style eager
 updates. `MOV`, `LEA`, `LES`, `LDS`, `XCHG` and `NOT` preserve all flags; `INC` and `DEC` preserve CF.
@@ -59,7 +59,7 @@ ignores incoming ZF. Each successful read sets the six arithmetic flags as
 for AL minus the byte, moves DI by ±1 according to DF with 16-bit wrap and
 decrements CX. Stop on a match or CX=0, retaining the last comparison flags.
 
-`F2` accepts only `AE`, `F3` only `A4` or `AA`, and `26` only `AC` or the
+`F2` accepts only `AE`, `F3` only `A4` or `AA`, `36` only `AC`, and `26` only `AC` or the
 memory comparisons above (`81 /7` and `38 /r`). A missing
 follower gives `CPU_FETCH`; any other follower gives `CPU_UNSUPPORTED` at
 the prefix before accessing data. Unsupported forms include bare `AE`/`AF`,
@@ -130,7 +130,7 @@ code and zero-filled space past EOF. A byte fetch at `FFFFh` advances IP to
 odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
 byte to `0000h`; this is an intentional safety difference from an 8086.
 
-Unsupported: segment overrides other than the CS store, ES comparisons and `26 AC`, prefix chains,
+Unsupported: segment overrides other than the CS store, ES comparisons, `26 AC` and `36 AC`, prefix chains,
 CS loads, `PUSH SS`, `POP SS`, far calls and jumps, returns that change CS, `PUSHF`, `POPF`, `IRET`, `HLT`, guest allocation/free (AH=48h/49h), 80186+ instructions,
 guest handler dispatch, other BIOS calls, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
@@ -160,6 +160,8 @@ The [test-only load probe](../../tests/fixtures/test-lods.asm) checks SI, AH pre
 
 The [ES:LODSB probe](../../tests/fixtures/test-es-lodsb.asm) loads ES from PSP:002Ch. With CX=0, `26 AC` at `010Eh` reads `C` from ES:0004, then `AC` at `011Ah` reads zero from DS:0005 rather than `:` from the environment. The probe checks AX and SI after each load, writes `ES LODSB OK` plus CRLF and returns via the PSP.
 
+The [SS:LODSB probe](../../tests/fixtures/test-ss-lodsb.asm) loads SS one paragraph above DS. `36 AC` at `010Eh` reads `S` at SS:0132 rather than `D` at DS:0132. Bare `AC` at `0112h` reads `d` at DS:0133 rather than `s`. It restores SS, checks both bytes, AH and SI, prints `SS LODSB OK` plus CRLF and returns via the PSP.
+
 The [ES comparison probe](../../tests/fixtures/test-es-cmp.asm) loads ES one paragraph below DS and SS. `26 81 3D 01 00` at `0107h` compares the odd word at ES:0165 (`8000h`) with 1 and checks overflow without borrow. `26 38 66 FF` at `0120h` compares its low byte with AH=1 and checks borrow. The following bare comparisons see 1 through DS and SS respectively. `26 38 05` at `012Dh` checks equality with AL=0. The probe verifies AX and both words before printing `ES CMP OK` plus CRLF and returning via the PSP.
 
 The [test-only STOSB probe](../../tests/fixtures/test-stosb.asm) loads ES from PSP:002Ch. With CX=0, `AA` at `010Dh` stores `O` at `01FF:0158` and advances DI. With DF set, `AA` at `0117h` stores `K` at `01FF:0159` and restores DI. The probe checks `[OK]` through DS (the `O` is at `0200:0148`), prints `STOSB OK` plus CRLF and returns via the PSP.
@@ -187,6 +189,8 @@ An odd `LODSW` reads `8000h` with carry set. `ADC AX,AX` yields 1 and sets carry
 The [segment probe](../../tests/fixtures/test-segments.asm) starts with `MOV DX,CS` (`8C CA`) and stores CS, DS, ES and SS at odd offsets alongside PSP:0002 and PSP:002Ch. Both CLI suites check all six words at 72, 73, 256 and 640 KiB. Only PSP:0002 varies. This probe reads `01FFh` from the PSP without following it. The COM tests check the [environment contents](runtime.md#dos-environment) separately. CPU tests use distinct segments to distinguish all 32 register forms and verify that memory destinations use DS or SS independently of the source.
 
 The [CS store probe](../../tests/fixtures/test-cs-store.asm) uses `MOV DX,CS` then `MOV [CS:0109h],DX` at `0102h` to patch the immediate of the upcoming `MOV BX,imm16`. After checking BX, it writes `CS` through `[CS:BP]` to produce `CS OK` plus CRLF. The CPU tests distinguish CS from DS and SS, check that the next store uses the default again, and cover IP wrap, budget, truncation and faults without partial writes.
+
+The [drive probe](../../tests/fixtures/test-drive.asm) queries AH=19h at `0104h` and `010Dh`. The shared AH=47h call at `013Fh` checks default and explicit C: with nonzero DH and a guarded buffer at DS:0159. DL=2 at `0125h` must return error 15 without changing the buffer.
 
 The [version probe](../../tests/fixtures/test-version.asm) saves CS in DX and at `CS:0145h` before INT 21h/AH=30h at `0109h`. It checks both version bytes and the saved segment, then repeats the query with AL=`FFh`, nonzero BX and CX and carry set. Only after checking AX=`1E03h`, BX=CX=0 and preserved carry does it print `DOS 3.30` plus CRLF via AH=09h and return via the PSP.
 

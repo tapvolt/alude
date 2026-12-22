@@ -31,6 +31,11 @@ const char *com_start(Cpu *cpu, struct DosBlocks *blocks, GuestMemory *memory,
 /* INT 1Ah/AH=00h: return fixed ticks in CX:DX and clear AL. */
 void bios_ticks(Cpu *cpu);
 
+/* INT 21h/AH=19h and 47h: fixed guest C: and its root, no host paths.
+ * A bad directory buffer leaves CPU and memory unchanged. */
+void dos_current_drive(Cpu *cpu);
+const char *dos_current_directory(Cpu *cpu, GuestMemory *memory);
+
 /* INT 21h/AH=30h: report the guest DOS version in AX, BX and CX only. */
 void dos_version(Cpu *cpu);
 

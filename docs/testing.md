@@ -10,6 +10,15 @@ make test
 
 This builds the host CLI, examples, test executables and DOS probes. It runs the allocation, RAM policy, configuration, guest memory, DOS block, COM startup, CPU, ownership and CLI checks. For a separate sanitizer run see the [tooling notes](research/tooling.md).
 
+The shared CPU suite checks the FIND filter instruction forms with original
+bytes. It tests single-bit shift flags independent of CL, zero and nonzero
+register TEST results, truncated immediates, odd ES and FLAGS stack words,
+and flag preservation on failed stack access. Repeated byte comparisons
+check distinct DS and ES, both directions, empty counts, early mismatch,
+budget resumption and an unmapped comparison operand. Memory ADC and INC
+check odd SS operands and short word faults. The byte-store test checks a
+truncated immediate and the CLI reads the stored byte back through DOS output.
+
 ## 68000 regression suite in vamos
 
 After setting up the [Amiga cross-compiler](building.md#amiga-cross-build), use Python 3.11–3.14 to install the optional tools locally:
@@ -30,6 +39,25 @@ Use FS-UAE (tested with 3.1.66) and your own Kickstart 1.3 revision 34.5 ROM. Pu
 make test-kick13                  # A500, 1 MiB Chip + 8 MiB Fast
 STOCK_A500=1 make test-kick13     # A500, 512 KiB Chip only
 ```
+
+### Headless Ubuntu 24.04
+
+FS-UAE 3.1.66 runs without a display server using SDL’s offscreen driver
+and Mesa’s software OpenGL renderer. The emulator needs the Mesa EGL
+runtime and software driver (Ubuntu packages `libegl1`, `libegl-mesa0`
+and `libgl1-mesa-dri`). Use OpenAL’s null backend on servers without audio.
+
+```sh
+export SDL_VIDEODRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null
+make test-kick13
+STOCK_A500=1 make test-kick13
+```
+
+On the development server with workspace-local packages, source
+`build/ubuntu/env.sh` from the repository root first. This ignored file
+also exposes the local NASM and sets the library and EGL vendor paths
+for the unpacked packages. The host and vamos suites use the same
+`make test` and `make test-amiga` targets as on other systems.
 
 Each invocation of [the smoke test](../tests/kick13.sh) boots two fresh directories and checks the ROM revision and CPU configuration in both logs:
 
@@ -95,7 +123,7 @@ The host and vamos CPU suites exercise all 256 ModR/M bytes for each of [LES and
 
 For [word shifts by CL](architecture/runtime.md#word-shifts-by-cl), both CPU suites compare the interpreter with a one-bit-at-a-time model. They test each of the 16 register encodings at all 256 counts with FLAGS initially all clear and all set. Only the two code bytes are mapped. Checks include CX as both operand and count source, nonzero CH, SP without a stack, low-byte parity, whole-word zero, carry at 16 and counts above 31. A wrapped `SHR CX,CL` sets OF for `JO` to a later `HLT` fault. Tests also cover zero and exact budgets, missing opcode, prefixes and a disp16 starting at `FFFFh`. Each of the 240 rejected ModR/M forms is tried with CL=0 and 1, first truncated at each byte and then complete with data unmapped.
 
-Both CLI suites require silent success for `SHL AX,CL; RET` at CL=0. At `0100h`, a lone `D3` at EOF (zero-filled ModR/M), `SHL word [FFFFh],CL` and `SAR AX,CL` must report unsupported `D3`; `SHL BX,1` and `REP SHR AX,CL` report `D1` and `F3` respectively. After `MOV CL,4; SHR AX,CL`, `HLT` must report `F4` at `0104h`. Each diagnostic returns 10.
+Both CLI suites require silent success for `SHL AX,CL; RET` at CL=0. At `0100h`, a lone `D3` at EOF (zero-filled ModR/M), `SHL word [FFFFh],CL` and `SAR AX,CL` must report unsupported `D3`; `SHR BX,1` and `REP SHR AX,CL` report `D1` and `F3` respectively. After `MOV CL,4; SHR AX,CL`, `HLT` must report `F4` at `0104h`. Each diagnostic returns 10.
 
 For [NEG](architecture/runtime.md#register-negation), both CPU suites check ten inputs on each word register with incoming FLAGS all clear and all set. Only the two instruction bytes are mapped. Separate tests cover `NEG CX` across IP wrap followed by `JO`, zero and exact budgets, truncated ModR/M and displacements, a displacement starting at `FFFFh` and unsupported forms. Both CLI suites require status 10 and an unsupported opcode at `0100h` for `NEG word [FFFFh]` (`F7`) and `NEG AL` (`F6`).
 
@@ -133,17 +161,17 @@ Both COM suites run `CLI; MOV SS,DX; INT 21h` with DX=`1200h` and AH=30h. The qu
 
 Both CLI suites require status 10 for `MOV CS,AX` (unsupported `8E` at `0100h`), `MOV SS,[FFFFh]` (invalid memory at `0100h`), `MOV AX,FFFFh; MOV SS,AX; PUSH AX` (invalid memory at `0105h`) and `MOV SS,AX; HLT` (unsupported `F4` at `0102h`). Both memory errors report value `00`.
 
-For [immediate word stores](architecture/runtime.md#immediate-word-stores), both CPU suites try every `C7` ModR/M byte with FLAGS all clear and all set. They truncate each encoding after every byte, reject 232 complete forms with and without mapped data, and check all 24 valid destinations against a guarded memory snapshot. Other cases cover zero and exact budgets, odd words, signed displacement and offset wrap, IP wrap, `FFFEh` versus `FFFFh`, retry with a changed immediate after a short store fault, and a store that replaces its own high immediate byte and the next opcode through an alias. The CLI checks status 10 for `C6`, register `C7`, `C7 /1` and an invalid destination at `FFFFh`.
+For [immediate word stores](architecture/runtime.md#immediate-word-stores), both CPU suites try every `C7` ModR/M byte with FLAGS all clear and all set. They truncate each encoding after every byte, reject 232 complete forms with and without mapped data, and check all 24 valid destinations against a guarded memory snapshot. Other cases cover zero and exact budgets, odd words, signed displacement and offset wrap, IP wrap, `FFFEh` versus `FFFFh`, retry with a changed immediate after a short store fault, and a store that replaces its own high immediate byte and the next opcode through an alias. The CLI prints a byte written by `C6 /0` and checks status 10 for register `C6` and `C7`, `C7 /1` and a word destination at `FFFFh`.
 
 For [memory POP](architecture/runtime.md#popping-a-word-into-memory), both CPU suites compare all registers, FLAGS and the entire test window for all 256 ModR/M bytes (24 accepted, 232 rejected). Tests cover odd and wrapped offsets, IP and SP wrap, truncated encodings including `/1`, rejected prefixes, exact budgets and later faults. Shortening either word to zero or one byte must leave SP and memory intact; retrying with both bytes mapped must succeed. Alias tests cover equality, one-byte overlap in both directions and replacing the next instruction with `INT 21h` in a two-unit run.
 
 Both CLI suites require status 10 for `8F C0` and `8F 0E FF FF` (unsupported `8F` at `0100h`), `POP word [FFFFh]` (invalid memory at `0100h`) and `MOV SP,FFFFh; POP word [0200h]` (invalid memory at `0103h`).
 
-For `FF`, both CPU suites compare full CPU state and all 128 bytes in the test window across 256 ModR/M values (120 accepted, 136 rejected). The accepted cases are 24 [memory decrements](architecture/runtime.md#decrementing-a-memory-word), 32 [near indirect calls](architecture/runtime.md#near-indirect-calls), 32 [near indirect jumps](architecture/runtime.md#near-indirect-jumps) and 32 [word pushes](architecture/runtime.md#pushing-a-register-or-memory-word). Only calls write a return IP. Short maps distinguish truncated instructions, missing source bytes and unmapped CS targets. Tests cover DS versus BP-based SS, `JMP SP` without a mapped stack, prefixes, wrap, retry, self-jumps and a pointer patched by `POP`. Jumping to a final mapped `CD` takes one unit; only the next unit faults on the missing vector. At `FFFFh`, `CD` can instead fetch its vector at `0000h`.
+For `FF`, both CPU suites compare full CPU state and all 128 bytes in the test window across 256 ModR/M values (144 accepted, 112 rejected). The accepted cases are 48 [memory increments and decrements](architecture/runtime.md#decrementing-a-memory-word), 32 [near indirect calls](architecture/runtime.md#near-indirect-calls), 32 [near indirect jumps](architecture/runtime.md#near-indirect-jumps) and 32 [word pushes](architecture/runtime.md#pushing-a-register-or-memory-word). Only calls write a return IP. Short maps distinguish truncated instructions, missing source bytes and unmapped CS targets. Tests cover DS versus BP-based SS, `JMP SP` without a mapped stack, prefixes, wrap, retry, self-jumps and a pointer patched by `POP`. Jumping to a final mapped `CD` takes one unit; only the next unit faults on the missing vector. At `FFFFh`, `CD` can instead fetch its vector at `0000h`.
 
 For `DEC m16`, both CPU suites check nine word inputs with FLAGS all clear and all set, including carry opposite to borrow, low-byte parity, whole-word zero and signed overflow. A wrapped BP+SI address selects SS even with an invalid stack pointer. With zero or one byte mapped the word and FLAGS stay intact; mapping both allows retry. Tests cover `FFFEh` versus `FFFFh`, truncated displacements, IP wrap, rejected prefixes, exact budgets and a later fetch fault. Through a DS alias, `21CEh` becomes `21CDh`: one unit stops before the new `INT 21h`, two execute it.
 
-Both CLI suites require silent success for `DEC word [0200h]; RET` in a zero-filled COM window beyond the file. They require status 10 at `0100h` for `DEC word [FFFFh]` (invalid memory, value `00`) and for `FF C8` and `FF 06 FF FF` (unsupported opcode, value `FF`).
+Both CLI suites require silent success for `DEC word [0200h]; RET` in a zero-filled COM window beyond the file. They require status 10 at `0100h` for `INC word [FFFFh]` and `DEC word [FFFFh]` (invalid memory, value `00`) and for `FF C8` (unsupported opcode, value `FF`).
 
 For [word XCHG](architecture/runtime.md#exchanging-a-register-and-memory), the 64 register pairs and 192 memory cases cover all 256 `87` ModR/M bytes. For each memory case the CPU suites compare the full CPU and all 128 bytes across four segment windows with FLAGS all clear and all set. `XCHG BP,[BP]` faults with zero or one byte mapped, then retries at the original address without touching the slot named by the new BP. Two exchanges at a wrapped BX+SI offset recover SP and the data word despite an unmapped stack. Tests also cover truncated encodings, IP wrap, `FFFEh` versus `FFFFh`, rejected prefixes, exact budgets and a committed swap before a later fetch fault. Through a DS alias, AX replaces two `F4` bytes with `INT 21h`: one unit stops before the interrupt, two execute it.
 

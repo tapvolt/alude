@@ -12,7 +12,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | Family | Supported forms |
 |---|---|
 | Data movement | `MOV r8/r16, imm`, `MOV r/m8/r16, r8/r16`, `MOV r8/r16, r/m8/r16`, `LEA r16,m` |
-| [Immediate word stores](runtime.md#immediate-word-stores) | Unprefixed `MOV m16,imm16` (`C7 /0`, all 24 memory forms). No register `C7`, other extensions or `C6`. |
+| [Immediate memory stores](runtime.md#immediate-word-stores) | Unprefixed `MOV m8,imm8` (`C6 /0`) and `MOV m16,imm16` (`C7 /0`), all 24 memory forms. |
 | [Direct AX moves](runtime.md#direct-ax-moves) | Unprefixed `MOV moffs16,AX` (`A3`) and `MOV AX,moffs16` (`A1`), DS only. Direct AL forms `A0` and `A2` are unsupported. |
 | [Segment reads](runtime.md#reading-segment-registers) | `MOV r/m16,Sreg` (`8C /r`), source ES, CS, SS or DS only |
 | [Segment loads](runtime.md#loading-data-segments) | Unprefixed `MOV Sreg,r/m16` (`8E /r`), destination ES (`/0`), [SS](runtime.md#loading-the-stack-segment) (`/2`) or DS (`/3`) only |
@@ -23,18 +23,21 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Directional byte copies](runtime.md#directional-byte-copies) | `STD` (`FD`), `CLD` (`FC`), `MOVSB` (`A4`), `REP MOVSB` (`F3 A4`) |
 | [Directional byte stores](runtime.md#directional-byte-stores) | `STOSB` (`AA`), `REP STOSB` (`F3 AA`), AL to ES:DI only |
 | [Directional byte scans](runtime.md#directional-byte-scans) | `REPNE SCASB` (`F2 AE`, also `REPNZ SCASB`), AL compared with ES:DI only |
+| [Repeated byte comparison](runtime.md#execution-bounds) | `REPE CMPSB` (`F3 A6`), DS:SI compared with ES:DI |
 | [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) through DS:SI; `ES:LODSB` (`26 AC`, AL) through ES:SI and `SS:LODSB` (`36 AC`, AL) through SS:SI |
 | [Word pushes](runtime.md#pushing-a-register-or-memory-word) | Unprefixed `PUSH r16` (`50`–`57`) and `PUSH r/m16` (`FF /6`), all eight registers and all 24 memory forms |
+| [ES and FLAGS stack operations](runtime.md#es-and-flags-stack-operations) | Unprefixed `PUSH ES` (`06`), `POP ES` (`07`) and `PUSHF` (`9C`) |
 | Stack and calls | `POP r16` (`58`–`5F`), unprefixed [PUSH CS (`0E`)](runtime.md#saving-cs), [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL` (`E8`), near `RET`, `RET imm16` |
 | [Same-CS return](runtime.md#same-cs-returns) | Unprefixed `RETF` (`CB`) only when the saved CS matches the current CS exactly. Consumes IP and CS without changing CS or FLAGS. |
 | [Memory POP](runtime.md#popping-a-word-into-memory) | Unprefixed `POP m16` (`8F /0`, `mod` ≠ `11b`), DS or BP-based SS destination only |
 | Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 (`40`–`4F`) and r/m8 (`FE /0`, `/1`) |
 | [ES comparisons](runtime.md#es-comparisons) | `CMP m16,imm16` (`26 81 /7 iw`, 24 forms) and `CMP m8,r8` (`26 38 /r`, 24 forms × 8 registers). ES memory first, no write. |
-| [Memory word decrement](runtime.md#decrementing-a-memory-word) | Unprefixed `DEC m16` (`FF /1`, all 24 memory forms). Register `FF C8`–`FF CF` and word `INC` via `FF /0` remain unsupported. |
+| [Memory word increment and decrement](runtime.md#decrementing-a-memory-word) | Unprefixed `INC m16` (`FF /0`) and `DEC m16` (`FF /1`), all 24 memory forms. |
 | [Set carry](runtime.md#set-carry) | Unprefixed `STC` (`F9`), one byte and one unit. Sets CF without changing any other FLAGS bit. `CLC` and `CMC` remain unsupported. |
 | [Guest interrupt flag](runtime.md#guest-interrupt-flag) | Unprefixed `CLI` (`FA`) clears IF and `STI` (`FB`) sets IF. Neither masks software `INT` or affects host interrupts. |
-| [Add with carry](runtime.md#add-with-carry) | `ADC r16,r16` (`11 /r`) and `ADC r16,sign-extended imm8` (`83 /2 ib`), both with `mod=11b` only |
-| [Word shifts by CL](runtime.md#word-shifts-by-cl) | Unprefixed `SHL`/`SAL r16,CL` (`D3 E0`–`D3 E7`) and `SHR r16,CL` (`D3 E8`–`D3 EF`) only |
+| [Add with carry](runtime.md#add-with-carry) | `ADC r16,r16` (`11 /r`) and `ADC r/m16,sign-extended imm8` (`83 /2 ib`) |
+| [Word shifts](runtime.md#word-shifts-by-cl) | Unprefixed `SHL`/`SAL r16,CL` (`D3 E0`–`D3 E7`) and `SHR r16,CL` (`D3 E8`–`D3 EF`), plus `SHL r16,1` (`D1 E0`–`D1 E7`) |
+| [Register immediate TEST](runtime.md#register-immediate-test) | Unprefixed `TEST r16,imm16` (`F7 /0`, `mod=11b`) |
 | [Register complement](runtime.md#register-complement) | Unprefixed `NOT r16` (`F7 /2` with `mod=11b`, `F7 D0`–`F7 D7`) |
 | [Register negation](runtime.md#register-negation) | Unprefixed `NEG r16` (`F7 /3` with `mod=11b`, `F7 D8`–`F7 DF`) |
 | Relative control flow | Short and near relative `JMP` (`EB`, `E9`), all short `Jcc`, `LOOP`, `LOOPE`, `LOOPNE`, `JCXZ` |
@@ -59,11 +62,11 @@ ignores incoming ZF. Each successful read sets the six arithmetic flags as
 for AL minus the byte, moves DI by ±1 according to DF with 16-bit wrap and
 decrements CX. Stop on a match or CX=0, retaining the last comparison flags.
 
-`F2` accepts only `AE`, `F3` only `A4` or `AA`, `36` only `AC`, and `26` only `AC` or the
+`F2` accepts only `AE`, `F3` only `A4`, `A6` or `AA`, `36` only `AC`, and `26` only `AC` or the
 memory comparisons above (`81 /7` and `38 /r`). A missing
 follower gives `CPU_FETCH`; any other follower gives `CPU_UNSUPPORTED` at
 the prefix before accessing data. Unsupported forms include bare `AE`/`AF`,
-`F2 AF`, `F3 AE`, `CMPS`, `STOSW`, `F2 AA`, `F2 A4`, `MOVSW`, repeated loads
+`F2 AF`, `F3 AE`, bare `CMPSB`, `CMPSW`, `STOSW`, `F2 AA`, `F2 A4`, `MOVSW`, repeated loads
 and segment overrides on string stores or scans.
 
 Register `XCHG` reads both registers before writing either, including when they share a
@@ -74,12 +77,12 @@ Memory `87` reads and writes the word at the original effective address
 before replacing the register. A truncated encoding gives `CPU_FETCH`;
 an invalid word gives `CPU_MEMORY` without changing either operand.
 
-Memory forms of `86`, `11`, `83 /2`, `F7 /2` and `F7 /3` decode the displacement and any
+Memory forms of `86`, `11`, `F7 /0`, `F7 /2` and `F7 /3` decode the displacement and any
 immediate but never access the operand: a truncated encoding gives `CPU_FETCH`,
 a complete one `CPU_UNSUPPORTED` at the original opcode. Other `ADC` encodings
 (`10`, `12`–`15`, `80 /2`, `81 /2`), `LOCK` and `SBB` remain unsupported.
 Byte `NOT` and `NEG` (`F6 /2` and `/3`) are unsupported. `F7` extensions
-`/0`, `/1` and `/4`–`/7` are rejected after ModR/M and displacement decode,
+`/1` and `/4`–`/7` are rejected after ModR/M and displacement decode,
 without fetching an immediate. In contrast,
 unprefixed `81 /3` fetches its immediate and reads r/m before rejecting the extension:
 an invalid data word gives `CPU_MEMORY` rather than `CPU_UNSUPPORTED`.
@@ -87,8 +90,7 @@ an invalid data word gives `CPU_MEMORY` rather than `CPU_UNSUPPORTED`.
 `D3` uses the full original CL, not just five bits. Zero preserves all flags;
 nonzero counts use the [shift flag policy](../decisions/0019-word-shifts-by-cl.md).
 Reject memory forms, rotates, `/6` and `SAR` after decoding the complete
-ModR/M and displacement but before data access. Byte shifts, implicit-one
-encodings (`D0`/`D1`), immediate counts (`C0`/`C1`) and prefixes remain unsupported.
+ModR/M and displacement but before data access. Byte shifts, implicit-one forms other than register `D1 /4`, immediate counts (`C0`/`C1`) and prefixes remain unsupported.
 
 `8E` decodes the complete displacement before rejecting CS and fields 4–7.
 `MOV SS` accepts `8E D0`–`8E D7` (including SP) and 24 memory forms.
@@ -100,7 +102,7 @@ It can therefore produce `FFFFh`; the register-only encoding is unsupported.
 [`PUSH SP`](../decisions/0016-push-sp.md) stores SP **after** decrement for both `54` and `FF F4`. `PUSH CS`,
 `PUSH DS` and `POP DS` preserve FLAGS and use SS even when DS is unmapped.
 `PUSH CS` saves the segment value without changing CS. A following near call
-pushes only IP in a separate instruction. `POP CS` (`0F`), ES and SS stack
+pushes only IP in a separate instruction. `POP CS` (`0F`), SS stack
 forms, immediate `PUSH` and `RETF imm16` (`CA`) remain unsupported.
 
 `CB` checks both SS words before testing CS equality and then the target
@@ -131,7 +133,7 @@ odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
 byte to `0000h`; this is an intentional safety difference from an 8086.
 
 Unsupported: segment overrides other than the CS store, ES comparisons, `26 AC` and `36 AC`, prefix chains,
-CS loads, `PUSH SS`, `POP SS`, far calls and jumps, returns that change CS, `PUSHF`, `POPF`, `IRET`, `HLT`, guest allocation/free (AH=48h/49h), 80186+ instructions,
+CS loads, `PUSH SS`, `POP SS`, far calls and jumps, returns that change CS, `POPF`, `IRET`, `HLT`, guest allocation/free (AH=48h/49h), 80186+ instructions,
 guest handler dispatch, other BIOS calls, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
 except repeats cost [one per byte attempted](../decisions/0006-repeat-budget.md)

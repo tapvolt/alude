@@ -631,7 +631,9 @@ printf '\274\000\000\270\270\000\120\351\364\376' > "$image"
 reject 'invalid instruction fetch (IP=FFFE, value=00)'
 printf '\274\001\000\120' > "$image" # MOV SP,1 / PUSH AX
 reject 'invalid guest memory access (IP=0103'
-printf '\306\006\001\003\132' > "$image" # MOV byte [0301h],5Ah
+printf '\306\006\001\003\132\212\026\001\003\264\002\315\041\303' > "$image"
+check_output 'Z' "$image" # MOV byte [0301h],5Ah, then print the stored byte
+printf '\306\300\132' > "$image" # C6 register form, not B0
 reject 'unsupported opcode (IP=0100, value=C6)'
 printf '\307\300\064\022' > "$image" # C7 register form, not B8
 reject 'unsupported opcode (IP=0100, value=C7)'
@@ -683,8 +685,8 @@ printf '\377\016\377\377' > "$image" # DEC word [FFFFh]
 reject 'invalid guest memory access (IP=0100, value=00)'
 printf '\377\310' > "$image" # FF /1 register form, not 48
 reject 'unsupported opcode (IP=0100, value=FF)'
-printf '\377\006\377\377' > "$image" # FF /0 rejected before accessing [FFFFh]
-reject 'unsupported opcode (IP=0100, value=FF)'
+printf '\377\006\377\377' > "$image" # INC word [FFFFh]
+reject 'invalid guest memory access (IP=0100, value=00)'
 printf '\016\130\303' > "$image" # PUSH CS; POP AX; RET via the PSP
 check_output '' "$image"
 printf '\274\001\000\016' > "$image" # MOV SP,1 / PUSH CS
@@ -739,7 +741,9 @@ printf '\323\046\377\377' > "$image" # SHL word [FFFFh],CL even with CL=0
 reject 'unsupported opcode (IP=0100, value=D3)'
 printf '\323\370' > "$image" # SAR AX,CL
 reject 'unsupported opcode (IP=0100, value=D3)'
-printf '\321\343' > "$image" # SHL BX,1 is not D3
+printf '\321\343\367\306\001\000\303' > "$image" # SHL BX,1; TEST SI,1; RET
+check_output '' "$image"
+printf '\321\353' > "$image" # SHR BX,1 remains unsupported
 reject 'unsupported opcode (IP=0100, value=D1)'
 printf '\363\323\350' > "$image" # REP SHR AX,CL
 reject 'unsupported opcode (IP=0100, value=F3)'

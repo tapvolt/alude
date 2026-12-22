@@ -153,11 +153,11 @@ Unprefixed `CLI` (`FA`) clears IF (FLAGS bit 9, `0200h`); `STI` (`FB`) sets it i
 
 ## Add with carry
 
-`ADC` requires `mod=11b`. The r/m field selects the destination word register. `11 /r` takes its source from the reg field; `83 /2 ib` sign-extends the immediate byte to 16 bits. Both read the original operands and CF before writing, even for self-addition. SP is ordinary data, not a stack access.
+`11 /r` selects two word registers and takes its source from the reg field. `83 /2 ib` sign-extends the immediate byte to 16 bits and accepts a word register or checked memory destination. BP-based addressing uses SS and other forms use DS. Both read the original operands and CF before writing, even for self-addition. SP is ordinary data, not a stack access.
 
 The low 16 bits of `destination + source + incoming CF` replace the destination. CF reports carry out of bit 15, AF carry out of bit 3 and OF signed overflow. SF and ZF reflect the word result; PF indicates even parity of its low byte. All other flags are unchanged.
 
-Both forms cost one unit once the opcode is fetched. Decode the full instruction, including any displacement and immediate, before rejecting a memory destination. Missing encoding bytes give `CPU_FETCH`; a complete memory form gives `CPU_UNSUPPORTED` with the opcode, even for a word at `FFFFh`. Neither fault accesses the data operand or changes guest state, including IP.
+Both forms cost one unit once the opcode is fetched. Decode the full instruction, including any displacement and immediate, before accessing data. Missing encoding bytes give `CPU_FETCH`. A memory form of `11` gives `CPU_UNSUPPORTED` before data access. An invalid `83 /2` word, including one starting at `FFFFh`, gives `CPU_MEMORY`. These faults preserve the instruction IP, flags and operands.
 
 ## Word shifts by CL
 
@@ -168,6 +168,16 @@ Unprefixed `D3 /4` (`SHL`, also `SAL`) and `D3 /5` (`SHR`) require `mod=11b`. Re
 - PF indicates even parity of the low byte, SF is bit 15 and ZF tests the entire word. Preserve all other FLAGS bits, including DF.
 
 Fetch `D3`, ModR/M and any displacement through CS before testing the form, even with CL=0. Missing bytes give `CPU_FETCH`. Memory forms and other extensions give `CPU_UNSUPPORTED` reporting `D3` without operand access. Both faults preserve guest state at the opcode. Fetching `D3` pays one unit regardless of count or later decode failure. Success advances IP by two with 16-bit wrap; exact exhaustion stops there before another fetch.
+
+Unprefixed `SHL r16,1` (`D1 /4`, `mod=11b`) uses the same single-bit result and flags independently of CL. Other `D1` forms follow the same decode and rejection order as `D3`.
+
+## Register immediate TEST
+
+Unprefixed `TEST r16,imm16` (`F7 /0`, `mod=11b`) sets SF, ZF and PF from the word AND, clears CF, OF and AF, and leaves the register and all other flags intact. The immediate is fetched as a checked little-endian word through CS. Reject memory forms after ModR/M and displacement decode, before data access.
+
+## ES and FLAGS stack operations
+
+Unprefixed `PUSH ES` (`06`), `POP ES` (`07`) and `PUSHF` (`9C`) use the checked word stack at SS. `PUSHF` writes the 8086 FLAGS image with bits 12–15 and bit 1 set and bits 3 and 5 clear. These instructions preserve live FLAGS. An invalid word leaves SP, ES and memory unchanged.
 
 ## Register complement
 
@@ -215,7 +225,7 @@ Fetching `87` costs one unit even on failure. Success preserves every FLAGS bit 
 
 ## Immediate word stores
 
-Unprefixed `MOV m16,imm16` (`C7 /0`) fetches ModR/M, any displacement and the entire little-endian immediate through CS. As for `83 /2`, finish decoding before testing the form: a missing encoding byte or a word starting at `FFFFh` gives `CPU_FETCH` even for a rejected form. Reject `/1`–`/7` and register destinations with `CPU_UNSUPPORTED` reporting `C7` before accessing data. Prefixes and `C6` remain unsupported.
+Unprefixed `MOV m16,imm16` (`C7 /0`) fetches ModR/M, any displacement and the entire little-endian immediate through CS. As for `83 /2`, finish decoding before testing the form: a missing encoding byte or a word starting at `FFFFh` gives `CPU_FETCH` even for a rejected form. Reject `/1`–`/7` and register destinations with `CPU_UNSUPPORTED` reporting `C7` before accessing data. Prefixes remain unsupported. Unprefixed `MOV m8,imm8` (`C6 /0`) uses the same addressing and decode order with a one-byte immediate and one-byte destination, including at offset `FFFFh`.
 
 Write the saved word without reading the destination. Use SS for BP-based addresses and DS otherwise, including direct disp16. The effective offset wraps to 16 bits; the word cannot wrap. Odd words work. Both bytes must fit or `CPU_MEMORY` leaves both untouched. A store can overlap its own immediate; the next fetch sees the new bytes even through an alias.
 
@@ -239,19 +249,19 @@ Unprefixed `PUSH CS` (`0E`) saves the current 16-bit CS value, not its linear ba
 
 The opcode costs one unit even on failure. There is no operand fetch or target check. On success IP advances by one modulo 65,536. Exact exhaustion stops there before fetching again. The next fetch sees any code overwritten through an alias.
 
-`PUSH CS; CALL r/m16` is two instructions. The [near call](#near-indirect-calls) pushes only the return IP, leaving the saved CS at SS:(SP+2). A fault in the call leaves the first push intact. Near `RET` consumes only the IP. [Same-CS `RETF`](#same-cs-returns) consumes both words. `POP CS`, other CS loads and ES/SS stack forms remain unsupported.
+`PUSH CS; CALL r/m16` is two instructions. The [near call](#near-indirect-calls) pushes only the return IP, leaving the saved CS at SS:(SP+2). A fault in the call leaves the first push intact. Near `RET` consumes only the IP. [Same-CS `RETF`](#same-cs-returns) consumes both words. `POP CS`, other CS loads and SS stack forms remain unsupported.
 
 ## FF group decoding
 
-Fetching `FF` costs one unit. Fetch ModR/M and the full displacement through CS before testing the extension. Missing encoding bytes or a disp16 starting at `FFFFh` give `CPU_FETCH`. Reject `/0`, `/3`, `/5`, `/7` and register `/1` (`FF C8`–`FF CF`) with `CPU_UNSUPPORTED` reporting `FF` before any operand or stack access. Segment overrides, repeat prefixes and `LOCK` on `FF` are unsupported at the prefix.
+Fetching `FF` costs one unit. Fetch ModR/M and the full displacement through CS before testing the extension. Missing encoding bytes or a disp16 starting at `FFFFh` give `CPU_FETCH`. Reject `/3`, `/5`, `/7` and register `/0` and `/1` (`FF C0`–`FF CF`) with `CPU_UNSUPPORTED` reporting `FF` before any operand or stack access. Segment overrides, repeat prefixes and `LOCK` on `FF` are unsupported at the prefix.
 
-For [memory DEC `/1`](#decrementing-a-memory-word), [CALL `/2`](#near-indirect-calls), [JMP `/4`](#near-indirect-jumps) and [PUSH `/6`](#pushing-a-register-or-memory-word), read the complete operand before any write. A bad source word gives `CPU_MEMORY`. All faults leave IP at `FF` and preserve guest state.
+For memory INC `/0`, [memory DEC `/1`](#decrementing-a-memory-word), [CALL `/2`](#near-indirect-calls), [JMP `/4`](#near-indirect-jumps) and [PUSH `/6`](#pushing-a-register-or-memory-word), read the complete operand before any write. A bad source word gives `CPU_MEMORY`. All faults leave IP at `FF` and preserve guest state.
 
 ## Decrementing a memory word
 
 Unprefixed `DEC m16` (`FF /1`) subtracts one modulo 65,536 from the little-endian word at the decoded address. Use SS for BP-based forms and DS otherwise, including direct disp16. The effective offset wraps to 16 bits. Odd words work, but a word starting at `FFFFh` or missing either byte gives `CPU_MEMORY` with no partial store or flag change. Neither the operand value nor SP is checked as an address.
 
-Write both bytes back to the same address before updating FLAGS. AF indicates a zero low nibble in the original word, OF an original word of `8000h`. PF indicates even parity of the low result byte, ZF a zero word and SF result bit 15. Preserve all other bits. In particular, CF neither affects the subtraction nor changes on borrow. Register DEC still uses `48`–`4F`.
+Write both bytes back to the same address before updating FLAGS. AF indicates a zero low nibble in the original word, OF an original word of `8000h`. PF indicates even parity of the low result byte, ZF a zero word and SF result bit 15. Preserve all other bits. In particular, CF neither affects the subtraction nor changes on borrow. Register DEC still uses `48`–`4F`. Memory INC (`FF /0`) follows the same access and commit rules. It adds one and updates arithmetic flags while preserving CF. Register INC uses `40`–`47`.
 
 Only the word, those five flags and IP can change. Exact exhaustion stops at the fall-through IP (2–4 bytes past `FF`) before another fetch. The next fetch sees any modified code through aliases; a later fault cannot undo the decrement.
 
@@ -309,11 +319,11 @@ Fetching `CB` costs one unit, even on failure. Faults leave IP at `CB` and the f
 
 IP wraps after a byte at `FFFFh` or a word at `FFFEh`. Words starting at `FFFFh`, including immediates and displacements, never wrap: they fault before either byte is accessed. A bad instruction operand fetch reports `CPU_FETCH` at the instruction start; a bad stack or data access reports `CPU_MEMORY`.
 
-Fetching the first byte of an instruction costs one unit. That is the entire cost of `STC`, `CLI`, `STI`, `STD`, `CLD`, bare `MOVSB`, `STOSB`, `LODSB`, `ES:LODSB`, `SS:LODSB` and `LODSW`. For all three repeats the prefix pays for the first attempt or an empty repeat. Charge before each additional attempt, following [decision 0006](../decisions/0006-repeat-budget.md). A completed `REP MOVSB` or `REP STOSB` costs `max(1, initial CX)` units. A completed `REPNE SCASB` costs `max(1, comparisons performed)`.
+Fetching the first byte of an instruction costs one unit. That is the entire cost of `STC`, `CLI`, `STI`, `STD`, `CLD`, bare `MOVSB`, `STOSB`, `LODSB`, `ES:LODSB`, `SS:LODSB` and `LODSW`. For all four repeats the prefix pays for the first attempt or an empty repeat. Charge before each additional attempt, following [decision 0006](../decisions/0006-repeat-budget.md). A completed `REP MOVSB` or `REP STOSB` costs `max(1, initial CX)` units. A completed `REPNE SCASB` or `REPE CMPSB` costs `max(1, comparisons performed)`.
 
-If another byte is needed after *k* successful attempts, exhaustion gives `CPU_BUDGET` before that access (*k* units spent). A failed access instead gives `CPU_MEMORY` (*k* + 1 units spent). Both leave IP at the prefix, CX counting the remaining bytes and DI at the next byte. Only `MOVSB` also advances SI. Completed writes stand; a scan retains the last comparison flags or the original FLAGS if no read succeeded.
+If another byte is needed after *k* successful attempts, exhaustion gives `CPU_BUDGET` before that access (*k* units spent). A failed access instead gives `CPU_MEMORY` (*k* + 1 units spent). Both leave IP at the prefix, CX counting the remaining bytes and DI at the next byte. `MOVSB` and `CMPSB` also advance SI. Completed writes stand. The scan and comparison retain the last comparison flags or the original FLAGS if no comparison completed.
 
-Check for completion before charging again. A match with CX remaining completes the scan. With budget left, execution continues normally; spending the last unit on completion gives `CPU_BUDGET` past the follower without another fetch. The COM runtime reports exhaustion as `execution budget exhausted` (status 10).
+Check for completion before charging again. A match completes the scan, and a mismatch completes `REPE CMPSB` even with CX remaining. `REPE CMPSB` subtracts the byte at ES:DI from the byte at DS:SI for flags and steps both indices according to DF. It checks both bytes before committing a comparison. Incoming ZF does not gate the first iteration. With budget left, execution continues normally; spending the last unit on completion gives `CPU_BUDGET` past the follower without another fetch. The COM runtime reports exhaustion as `execution budget exhausted` (status 10).
 
 Relative targets wrap to 16 bits before the mapping check. [Near indirect jumps](#near-indirect-jumps) and [calls](#near-indirect-calls) use the operand directly, without adding the fall-through IP. CPU tests use shorter mappings to exercise truncated operands and invalid targets. On an unmapped target in the current CS, `cpu_run` reports `CPU_FETCH` at the offending instruction without changing stack memory, SP or CX. The instruction still costs one budget unit. See [control-transfer faults](../decisions/0003-control-transfer-faults.md).
 

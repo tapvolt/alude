@@ -691,8 +691,8 @@ printf '\016\130\303' > "$image" # PUSH CS; POP AX; RET via the PSP
 check_output '' "$image"
 printf '\274\001\000\016' > "$image" # MOV SP,1 / PUSH CS
 reject 'invalid guest memory access (IP=0103, value=00)'
-printf '\016\313' > "$image" # PUSH CS alone gives RETF IP=0200h, saved CS=0000h (mismatch)
-reject 'unsupported opcode (IP=0101, value=CB)'
+printf '\016\313' > "$image" # PUSH CS alone gives RETF IP=0200h, saved CS=0000h (unmapped)
+reject 'invalid instruction fetch (IP=0101, value=00)'
 printf '\016\061\300\120\313' > "$image" # PUSH CS; XOR AX,AX; PUSH AX; RETF to PSP:0000
 check_output '' "$image"
 printf '\274\375\377\313' > "$image" # MOV SP,FFFDh; RETF cannot read CS at FFFFh

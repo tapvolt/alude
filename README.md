@@ -4,7 +4,9 @@ ALUDE is an experimental DOS compatibility layer for classic Amigas. The goal is
 
 ALUDE interprets the program’s x86 instructions and handles its DOS calls using AmigaOS. It doesn’t emulate a whole PC, so you don’t need a PC BIOS, a DOS installation or a separate boot disk for DOS.
 
-**What runs today:** small 16-bit `.COM` programs written to test ALUDE. General DOS applications don’t work yet. The first real-world target is the unmodified FreeDOS `FIND` utility.
+[SORT startup](docs/research/sort-reference.md) reaches DOS function 65h at 640 KiB. Sorting is still unverified.
+
+**What runs today:** small 16-bit `.COM` programs and a [bounded MZ startup test](docs/architecture/runtime.md#bounded-mz-startup). General DOS applications don’t work yet. The first real-world target is the unmodified FreeDOS `FIND` utility.
 
 ## What you can try
 
@@ -197,7 +199,7 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation. They r
 
 ## Roadmap
 
-- **Now:** [Phase 2L — FIND acceptance](ROADMAP.md#phase-2l--find-acceptance), Step 3. The [independent FreeDOS reference](docs/research/find-reference.md) confirmed all four filter cases. Original tests cover [immediate word stores](docs/architecture/runtime.md#immediate-word-stores), two [ES comparisons](docs/architecture/runtime.md#es-comparisons) and [SS:LODSB](docs/architecture/runtime.md#directional-loads). The [drive probe](tests/fixtures/test-drive.asm) checks the fixed guest `C:\` reply, which exposes no host path. The [instruction coverage](docs/architecture/instruction-coverage.md) now includes the known argument, stream flags, matching and output forms. FIND has not been rerun.
+- **Verified:** [Phase 2L — FIND acceptance](ROADMAP.md#phase-2l--find-acceptance). The pinned FreeDOS `FIND.COM Amiga` matched the [four redirected input cases](docs/research/find-reference.md#step-3-alude-comparison) on Linux, 68000 vamos and two emulated Kickstart 1.3 A500 configurations. The comparison covers the filter with redirected stdin and stdout. The executable stays external.
 - **Tested in Phase 2J:** Programs can read segment registers, store a word through a CS override, [move words between AX and DS-relative memory](docs/architecture/runtime.md#direct-ax-moves) and query the DOS version. They can now [save DS on the stack](docs/architecture/runtime.md#saving-and-restoring-ds), follow the PSP pointer to the [DOS environment](docs/architecture/runtime.md#dos-environment) and restore DS to access their own data. The environment contains no variables and gives every program the guest name `C:\APP.COM`.
   Programs can also [load an offset together with ES (`LES`) or DS (`LDS`)](docs/architecture/runtime.md#loading-an-offset-and-a-data-segment). This lets them restore a saved interrupt vector from memory. Vector changes last for one run; ALUDE still intercepts interrupts rather than calling guest handlers.
   The interpreter supports [16-bit register negation (`NEG`)](docs/architecture/runtime.md#register-negation), including `NEG CX`. Byte and memory forms remain unsupported.
@@ -207,7 +209,7 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation. They r
   Unprefixed [`STC`](docs/architecture/runtime.md#set-carry) (`F9`) sets the carry flag without changing any other flag. `CLC` and `CMC` remain unsupported.
   Unprefixed [`POP m16`](docs/architecture/runtime.md#popping-a-word-into-memory) (`8F /0`) pops a word into memory. If the store fails, the word stays on the stack. Register pops still use `58`–`5F`.
   [Near indirect `CALL r/m16`](docs/architecture/runtime.md#near-indirect-calls) (`FF /2`) and [near indirect `JMP r/m16`](docs/architecture/runtime.md#near-indirect-jumps) (`FF /4`) take an absolute offset from a register or memory. Only the call pushes a return IP, just like relative `CALL` (`E8`). Neither changes flags. Far calls and far jumps remain unsupported.
-  Unprefixed [`PUSH CS`](docs/architecture/runtime.md#saving-cs) (`0E`) saves the code segment without changing it. A following near call still pushes only IP. Unprefixed [same-CS `RETF`](docs/architecture/runtime.md#same-cs-returns) (`CB`) consumes both words only if the saved CS matches the current CS exactly. `RETF imm16`, `POP CS` and CS changes remain unsupported.
+  Unprefixed [`PUSH CS`](docs/architecture/runtime.md#saving-cs) (`0E`) saves the code segment without changing it. A following near call still pushes only IP. [Far return](docs/architecture/runtime.md#same-cs-returns) (`CB`) restores a mapped CS:IP. Immediate far jump (`EA`) can also change CS. `RETF imm16` and `POP CS` remain unsupported.
   Unprefixed [`PUSH r/m16`](docs/architecture/runtime.md#pushing-a-register-or-memory-word) (`FF /6`) saves a register or memory word as data and falls through. Both encodings of `PUSH SP` save the decremented SP.
   Unprefixed [`DEC m16`](docs/architecture/runtime.md#decrementing-a-memory-word) (`FF /1`) decrements a word in memory without changing carry. A failed access leaves both bytes and all flags intact. Register DEC uses `48`–`4F`, not `FF /1`.
   Unprefixed [word `XCHG`](docs/architecture/runtime.md#exchanging-a-register-and-memory) (`87 /r`) swaps a register with another register or a memory word without changing flags. A bad word leaves both operands intact. Byte exchanges are register-only and `LOCK` remains unsupported.

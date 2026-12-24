@@ -1,6 +1,6 @@
 # Roadmap
 
-**Active: [Phase 2L — FIND acceptance](#phase-2l--find-acceptance), Step 3 — compare end to end.** The known filter forms are covered by original tests. Acceptance depends on the pinned utility matching the FreeDOS reference.
+**Phase 2L complete — [FIND acceptance](#phase-2l--find-acceptance).** Phase 2N reached DOS AH=65h in [SORT startup](docs/research/sort-reference.md#follow-up-after-scasw) at 640 KiB.
 
 ## Phase 0 — foundations
 
@@ -296,13 +296,25 @@
   - [x] Stream flags and matching: [ES stack operations and `PUSHF`](docs/architecture/runtime.md#es-and-flags-stack-operations), [`REPE CMPSB`](docs/architecture/runtime.md#execution-bounds) and [`ADC m16,imm8`](docs/architecture/runtime.md#add-with-carry).
   - [x] Output: [`MOV m8,imm8`](docs/architecture/runtime.md#immediate-word-stores) writes one checked byte. The CLI suite prints a byte written by this instruction.
   - Ubuntu host regressions, ASan+UBSan CPU tests, the 68000 vamos suites and the Hunk header check passed. Both FS-UAE Kickstart 1.3 profiles passed the existing CLI and redirected stdin smoke tests. The pinned utility has yet to run on this build, so live path divergences and budget fit remain open.
-- [ ] **Step 3 — Compare end to end.** Only after trust review and reference capture, compare externally on host, 68000 vamos and both Kickstart 1.3 ROM profiles. Record actual shell bytes, memory, execution budget, output and status for each case. Mark acceptance only on a match.
+- [x] **Step 3 — Compare end to end.** The [external comparison](docs/research/find-reference.md#step-3-alude-comparison) matched all four FreeDOS outputs and statuses on Linux, 68000 vamos and both Kickstart 1.3 profiles. MATCH wrote 39 bytes and returned 0. MISS, EMPTY and LAST wrote nothing and returned 1.
+  - Added [CS overrides](docs/architecture/runtime.md#cs-word-stores) for loading ES and DS, storing DS, popping a word and jumping through a near pointer. Host, 68000 vamos and both FS-UAE smoke suites passed. No physical hardware run.
 
 **If blocked:** report the first concrete divergence or missing prerequisite and the smallest test that would resolve it. Review any scope expansion before adding milestones; don’t turn speculative edge cases into a new phase gate.
 
+## Phase 2M — bounded MZ startup
+
+- [x] Load an original relocated MZ fixture and exit via INT 21h on host.
+- [ ] Verify [SORT](docs/research/engines.md#freedos-sort--external-research-only) against independent DOS captures once boot media and Bochs are available.
+
+## Phase 2N — SORT startup
+
+- [x] [Host diagnosis](docs/research/sort-reference.md) at 640 and 73 KiB. Add directional MOVSW, CS byte subtraction and bare SCASW.
+- [x] Verify the checked far transfers and unpacker arithmetic. At 73 KiB SCASW faults outside the arena. At 640 KiB all four host cases reach INT 21h/AH=65h.
+- [ ] Capture AL and the service arguments, reproduce the requested DOS operation and obtain the independent DOS reference before acceptance.
+
 ## Later, not implemented
 
-2. DOS utilities: choose the next capability against a concrete utility need. MZ, filesystem mappings with containment tests and interactive console remain future work.
+2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.
 3. Productivity: text video, keyboard, additional BIOS calls, application compatibility testing.
 4. Performance: profile on hardware, compare with PC-Task/PCx, evaluate optional 68k translation against the interpreter.
 5. Graphics and games: introduce devices only for demonstrated application needs.

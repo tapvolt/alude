@@ -92,3 +92,39 @@ The diagnostic build of [the interpreter](../../src/cpu/interpreter.c) fetched t
 Both saved **FreeDOS** `MATCH` instruction logs agree. `ndisasm -b16` on the recorded instructions identifies `CMP word [ES:DI],3738h` (`26 81 /7 iw`) at decoded `0138h` and a different form, `CMP byte [ES:DI],AL` (`26 38 /r`), at `015Dh`. These identify reference forms, not a live ALUDE disassembly or evidence that ALUDE reached `015Dh`.
 
 **Subsequent Step 2 work:** [Original CPU tests](../../tests/cpu.c) and [COM probes](../../tests/fixtures/test-es-cmp.asm) now cover both [ES comparisons](../architecture/runtime.md#es-comparisons) and [SS:LODSB](../../tests/fixtures/test-ss-lodsb.asm). The [drive probe](../../tests/fixtures/test-drive.asm) checks the two AH=19h replies and default AH=47h root from the [census](#ordered-interrupt-census). Explicit C:, invalid drives and the success AX are [ALUDE policy](../decisions/0023-guest-drive.md), not additional observations. These tests do not establish further progress through FIND. No rerun was authorised or performed.
+
+## Step 3 ALUDE comparison
+
+With [owner approval](engines.md#freedos-find--external-research-only), checked the pinned ZIP and unique COM member by SHA-256 outside the checkout. The Linux host first stopped on all four inputs at decoded `01E3` (empty stdout, status 10). A temporary diagnostic build identified the follower and operand after the reported prefix. Successive MATCH diagnostics and regression runs exposed the following CS overrides in order:
+
+| IP | Bytes | Operation |
+|---|---|---|
+| 01E3 | 2E 8E 06 D6 02 | Load ES |
+| 19A0 | 2E 8F 06 9A 19 | Pop a word into CS memory |
+| 19A5 | 2E 8C 1E 9C 19 | Save DS |
+| 1A57 | 2E 8E 1E 9C 19 | Restore DS |
+| 1A86 | 2E FF 26 9A 19 | Jump through the saved near offset |
+
+The [interpreter](../../src/cpu/interpreter.c) uses checked memory operands for these [forms](../architecture/runtime.md#cs-word-stores). Original [CPU tests](../../tests/cpu.c) use distinct CS, DS, ES and SS windows, an odd offset and truncated or unmapped operands.
+
+Used Landlock and seccomp after negative checks for opening a private file outside the allowlist, creating a file in the launch directory and opening a socket. The host and vamos had 10-second process timeouts and 64 KiB file limits. Vamos opens existing files in update mode, so write access was limited to disposable COM copies. Rechecked the executable hash after use. ALUDE retained its 1,000,000 instruction limit per invocation. This records the limit, not the number consumed.
+
+The four inputs in table order above were supplied as binary stdin. The host command was `alude FIND.COM Amiga` and vamos used `DF1:ALUDE DH1:FIND.COM Amiga` (68000, 2048 KiB emulator memory, Latin-1 streams). Original PSP and stdin probes confirmed `06 20 41 6D 69 67 61 0D` and exact input before comparing. PSP:0002 was `00 A0` at 640 KiB and `40 12` at 73 KiB. These are launch controls, not internal traces of FIND.
+
+| Environment | Conventional RAM | MATCH bytes / status | MISS bytes / status | EMPTY bytes / status | LAST bytes / status |
+|---|---:|---:|---:|---:|---:|
+| Linux host | 640 KiB | 39 / 0 | 0 / 1 | 0 / 1 | 0 / 1 |
+| Linux host | 73 KiB | 39 / 0 | 0 / 1 | 0 / 1 | 0 / 1 |
+| 68000 vamos | 640 KiB | 39 / 0 | 0 / 1 | 0 / 1 | 0 / 1 |
+| A500, 1 MiB Chip + 8 MiB Fast | 73 KiB | 39 / 0 | 0 / 1 | 0 / 1 | 0 / 1 |
+| A500, 512 KiB Chip only | 73 KiB | 39 / 0 | 0 / 1 | 0 / 1 | 0 / 1 |
+
+Each MATCH wrote exactly `Amiga one\r\nTwo Amiga Amiga\r\nAmiga one\r\n`. Host and vamos stderr were empty.
+
+### Kickstart protocol
+
+FS-UAE booted the local Kickstart 1.3 rev 34.5 ROM with a cycle-exact 68000, no JIT, FPU, MMU or slow RAM. The temporary drive held the existing Hunk, launch probes, isolated `S:ALUDE.cfg` (`MinRAM=73`, `MaxRAM=73`), case files and a local status probe. Landlock permitted writes under the temporary emulator work directory. A separate control boot checked redirected stdin for every case and the tail with `ALUDE >DH0:tail.out test-psp.com Amiga`.
+
+Cases 0 to 3 correspond to MATCH, MISS, EMPTY and LAST. For each index N the startup sequence ran `ALUDE <DH0:N.in >DH0:mN.out FIND.COM Amiga`, then `RC >DH0:rN.out`. RC was a temporary native command built with the same nix13 compiler. It read the previous command's `cli_ReturnCode` via `BADDR(((struct Process *)FindTask(NULL))->pr_CLI)` and wrote its low byte to Output(). A final PSP probe signalled completion. Thus the return code comes from AmigaDOS, independently of the output file size.
+
+Both ROM profiles matched the reference byte for byte. The initial 40-second expanded run expired during MATCH. With a 290-second boot limit MATCH and MISS finished, then EMPTY was interrupted. Retained only completed command/status pairs and restarted EMPTY and LAST on a fresh boot with a 700-second bound. The Chip-only boot completed all four within its 900-second bound. Verified the input files against the reference helper, the output bytes and RC bytes after shutdown, and the COM hash on both drives. These are ROM emulator results. Physical hardware remains untested for this slice.

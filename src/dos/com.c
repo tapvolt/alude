@@ -8,6 +8,61 @@
  * NUL must fit even if the array has no room for the implicit terminator. */
 static const uint8_t environment[ENV_BYTES] = "\0\0\x01\0" "C:\\APP.COM\0";
 
+#define LOAD_SEGMENT (PSP_SEGMENT + 0x10u)
+
+static uint16_t word(const uint8_t *p)
+{
+    return (uint16_t)p[0] | ((uint16_t)p[1] << 8);
+}
+
+static uint32_t relative_address(const uint8_t *pair)
+{
+    return word(pair + 2) * 16ul + word(pair);
+}
+
+/* Validate the entire file before applying even the first fixup. */
+static int load_mz(Cpu *state, uint8_t *file, size_t size, size_t available)
+{
+    if (size < 28)
+        return 0;
+    size_t header = word(file + 8) * 16ul;
+    size_t table = word(file + 24);
+    size_t count = word(file + 6);
+    unsigned last = word(file + 2);
+    uint32_t declared = word(file + 4) * 512ul;
+    if (last >= 512 || declared != size + (last ? 512 - last : 0) ||
+        header < 28 || header >= size || word(file + 26) ||
+        (count && (table < 28 || table > header || count > (header - table) / 4)))
+        return 0;
+
+    size_t image = size - header;
+    size_t minimum = (image + 15) / 16 + word(file + 10);
+    /* SS precedes SP in the header, unlike a relocation record. */
+    uint32_t stack = word(file + 14) * 16ul + word(file + 16);
+    if (minimum > available / 16 || word(file + 10) > word(file + 12) ||
+        relative_address(file + 20) >= image || word(file + 16) < 2 ||
+        stack > available)
+        return 0;
+    for (size_t i = 0; i < count; ++i) {
+        if (relative_address(file + table + i * 4) + 2 > image)
+            return 0;
+    }
+
+    state->cs = LOAD_SEGMENT + word(file + 22);
+    state->ip = word(file + 20);
+    state->ss = LOAD_SEGMENT + word(file + 14);
+    state->reg[SP] = word(file + 16);
+    for (size_t i = 0; i < count; ++i) {
+        uint8_t *target = file + header + relative_address(file + table + i * 4);
+        uint16_t value = word(target) + LOAD_SEGMENT;
+        target[0] = (uint8_t)value;
+        target[1] = (uint8_t)(value >> 8);
+    }
+    memmove(file, file + header, image);
+    memset(file + image, 0, available - image);
+    return 1;
+}
+
 const char *com_start(Cpu *cpu, DosBlocks *blocks, GuestMemory *memory,
                       size_t program_bytes, size_t size, const uint8_t *tail, size_t length)
 {
@@ -16,12 +71,14 @@ const char *com_start(Cpu *cpu, DosBlocks *blocks, GuestMemory *memory,
         return "invalid CPU state";
     if (!size || size > COM_MAX)
         return "invalid COM size";
+    int mz = 0;
     if (size >= 2) {
         uint8_t first, second;
         if (!guest_read8(memory, PSP_SEGMENT, COM_ENTRY, &first) ||
             !guest_read8(memory, PSP_SEGMENT, COM_ENTRY + 1, &second))
             return "invalid guest memory access";
-        if ((first == 'M' && second == 'Z') || (first == 'Z' && second == 'M'))
+        mz = first == 'M' && second == 'Z';
+        if ((mz && size < 28) || (first == 'Z' && second == 'M'))
             return "MZ executable not supported";
     }
     if (length > COM_TAIL_MAX || (length && !tail))
@@ -46,8 +103,19 @@ const char *com_start(Cpu *cpu, DosBlocks *blocks, GuestMemory *memory,
         return "invalid DOS program block";
 
     /* Both borrows and the entire partition are valid before the first write. */
-    size_t end = COM_ENTRY + size;
-    memcpy(env, environment, sizeof environment);
+    Cpu state ={
+        .reg = {[SP] = 0xfffe}, .ip = COM_ENTRY, .flags = 0x0202,
+        .cs = PSP_SEGMENT, .ds = PSP_SEGMENT, .es = PSP_SEGMENT, .ss = PSP_SEGMENT
+    };
+    if (mz) {
+        if (!load_mz(&state, mem + COM_ENTRY, size, program_bytes - COM_ENTRY))
+            return "invalid MZ image";
+        memcpy(env, environment, sizeof environment);
+        memcpy(env + 11, "EXE", 3);
+    } else {
+        memcpy(env, environment, sizeof environment);
+        memset(mem + COM_ENTRY + size, 0, SEGMENT_SIZE - COM_ENTRY - size);
+    }
     memset(mem, 0, COM_ENTRY);
     mem[0] = 0xcd;
     mem[1] = 0x20;
@@ -59,13 +127,9 @@ const char *com_start(Cpu *cpu, DosBlocks *blocks, GuestMemory *memory,
     if (length)
         memcpy(mem + 0x81, tail, length);
     mem[0x81 + length] = '\r';
-    memset(mem + end, 0, SEGMENT_SIZE - end); /* includes zero return word */
 
     *blocks = initial;
-    *cpu = (Cpu){
-        .reg = {[SP] = 0xfffe}, .ip = COM_ENTRY, .flags = 0x0202,
-        .cs = PSP_SEGMENT, .ds = PSP_SEGMENT, .es = PSP_SEGMENT, .ss = PSP_SEGMENT
-    };
+    *cpu = state;
     return NULL;
 }
 

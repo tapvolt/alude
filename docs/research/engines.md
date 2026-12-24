@@ -41,8 +41,29 @@ External tools for the Step 1 capture only:
 - [Bochs 3.1 source distribution](https://downloads.sourceforge.net/project/bochs/bochs/3.1/bochs-3.1.tar.gz), Bochs project contributors, SHA-256 `14aaf78dbe1337987923fffc4e7a962ae56abcf9a87474ace39e593f9f84ee84` from [Homebrew's formula](https://formulae.brew.sh/formula/bochs). LGPL 2.1 project; use only a private headless build and its accompanying Bochs BIOS and VGA firmware. Do not copy into ALUDE. Individual source, firmware and modification notices, licence and corresponding-source requirements would need separate review before any redistribution.
 - [FreeDOS 1.4 Floppy Edition](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/distributions/1.4/FD14-FloppyEdition.zip), [published SHA-256](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/distributions/1.4/verify.txt) `45b1fa7c52dd996c3bfa5e352ffcd410781b952a6ad629f15a4c9ec4bbaefc5a`. FreeDOS kernel and FreeCOM contributors (GPL; package-specific terms across the distribution). Use the boot sector, kernel and shell on disposable media only. No redistribution of media or components; check each grant, notices and matching source before any reuse.
 
+## FreeDOS SORT — external research only
+
+The [FreeDOS 1.4 catalogue](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/html/en/base/sort/20260309.3/index.html)
+lists James Lynch's SORT 1.5.1a, revision 20260309.3, under GNU GPL version 2.
+The [package](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/base/sort.zip)
+has published CRC32 `8403d5b8`. Check this before opening and record separate
+archive and executable SHA-256 digests locally. Keep both external. Redistribution
+requires preserving notices and licence, meeting GPLv2 corresponding source
+requirements for binaries and checking individual archive members' terms.
+
 ## Redistribution gate
 
 Before importing anything, record exact files, revisions, copyright holders and compatible terms here. Distributing a combined GPL derivative generally requires GPL-compatible licensing, notices, licence and corresponding source or a compliant offer. MIT requires preserving notices; CC0 does not clear third-party rights. Running tools separately is not copying an emulator. No ALUDE distribution licence has been selected yet.
 
 Build tools stay local. [AmigaPorts terms](https://github.com/AmigaPorts/m68k-amigaos-gcc/blob/v16.2-rc28/COPYING-THIRD-PARTY.md) list GCC/binutils under GPLv3, GCC runtime exception for eligible runtime code, and libnix as public domain. The build selects libnix for 1.3; review linked objects and SDK terms before release. Do not redistribute the toolchain or NDK. Bundled VBCC/VASM/VLINK have non-commercial restrictions and aren't used. NASM (BSD-2-Clause) assembles our own source. vamos is an external test tool, not linked into ALUDE.
+
+**Phase 2L Step 3 — external comparison:** The owner authorised the pinned download and the four reference inputs under isolated host, 68000 vamos and both Kickstart 1.3 profiles, including reruns to resolve divergences. The same external-only handling, executable pin, launch controls and resource bounds apply. See the [comparison record](find-reference.md#step-3-alude-comparison). Keep third-party files out of fixtures, deployment and distribution.
+
+Static inspection after download approval confirmed the CRC32 before opening.
+The 40,259-byte ZIP has SHA-256
+`3c9ed55ef7425272c313431ac3e02605d1e9ce1ce1d8e32cefb575e36077d6cf`.
+`BIN/SORT.EXE` is 8,409 bytes, SHA-256
+`48f016b0147f49459aec90a51d45a8579cfc67b51442e4b6b407a7d2916eaee2`.
+It starts with `4D 5A`, has one relocation and a 32-byte header.
+Initial CS:IP is load-relative 0000:0000 (file offset 32, `B9 31 10`),
+SS:SP is 033B:0200. The COM format gate rejects it before startup.

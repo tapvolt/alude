@@ -265,8 +265,8 @@ static void maximum_image_and_tail(size_t program_bytes, size_t mapped, uint16_t
 static void reject_start(GuestMemory map, size_t program_bytes, size_t size,
                          const uint8_t *tail, size_t length, const char *diagnostic)
 {
-    /* Only the signature varies; the suffix is a known fill, not a second arena. */
-    uint8_t before[16 + 0x102];
+    /* Only the first 57 file bytes vary; the suffix is a known fill, not a second arena. */
+    uint8_t before[16 + COM_ENTRY + 57];
     Cpu cpu = sentinel;
     memcpy(before, bytes, sizeof before);
     DosBlocks blocks;
@@ -303,6 +303,35 @@ static void invalid_arenas(void)
     ComResult result = run_image(&map, 253952, 1);
     assert(result.error && !strcmp(result.error, "invalid DOS program block"));
     assert(!result.ip && !result.value && bytes[16] == 0xa5);
+}
+
+static void mz_startup(void)
+{
+    /* Two fixups, one at an odd offset. MOV AX,4C07h / INT 21h. */
+    const uint8_t file[] = {
+        'M','Z', 57,0, 1,0, 2,0, 3,0, 1,0, 255,255,
+        2,0, 32,0, 0,0, 0,0, 0,0, 29,0, 0,0,
+        [29] = 5,0,0,0, 7,0,0,0,
+        [48] = 0xb8,7,0x4c,0xcd,0x21, 1,0, 255,255
+    };
+    uint8_t *image = bytes + 16 + COM_ENTRY;
+    memset(bytes, 0xa5, sizeof bytes);
+    memcpy(image, file, sizeof file);
+    image[33] = 8;
+    reject_start(memory, 65536, sizeof file, NULL, 0, "invalid MZ image");
+    image[33] = 7;
+    reject_start(memory, 65536, sizeof file - 1, NULL, 0, "invalid MZ image");
+    Cpu cpu;
+    DosBlocks blocks;
+    assert(!com_start(&cpu, &blocks, &memory, 65536, sizeof file, NULL, 0));
+    assert(cpu.cs == 0x210 && !cpu.ip && cpu.ss == 0x212 && cpu.reg[SP] == 32);
+    assert(cpu.ds == PSP_SEGMENT && cpu.es == PSP_SEGMENT);
+    assert(!memcmp(bytes + 11, "EXE", 3));
+    assert(image[5] == 0x11 && image[6] == 2 && image[7] == 15 && image[8] == 2);
+    assert(image[9] == 0 && image[56] == 0);
+    memcpy(image, file, sizeof file);
+    ComResult result = run_image(&memory, 65536, sizeof file);
+    assert(!result.error && result.value == 7);
 }
 
 static void invalid_startup(void)
@@ -1052,6 +1081,7 @@ int main(void)
     maximum_image_and_tail(65536, 16 + 65536, 0x1200); /* no mapped suffix */
     maximum_image_and_tail(253952, sizeof bytes, 0x4000);
     invalid_arenas();
+    mz_startup();
     invalid_startup();
     missing_cpu();
     check_output(NULL, 0);

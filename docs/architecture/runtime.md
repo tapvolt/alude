@@ -1,7 +1,7 @@
 # First COM execution path
 
 1. `src/main.c` accepts `ALUDE program.com [arguments ...]`. Only `argv[1]` names the program. The CLI validates the entire command tail before [optional host settings discovery](conventional-ram.md#discovery). It [acquires conventional RAM](#host-allocation), clears the successful allocation, maps it at linear `01FF0h` and borrows a [checked destination](guest-memory.md#one-translation-for-every-access) at `0200:0100` for `host_read`. The 65,279 bytes through `FFFEh` include one oversize probe byte, so no seek is needed. A failed check skips the host read. Either check or read failure returns status 10 without execution. No guest operation takes a path. For files the POSIX adapter uses stdio; the Amiga adapter uses native DOS `Open`/`Read`/`Close`.
-2. `src/dos/com.c` receives the same `GuestMemory`, the explicit program block byte count, image length and separate command tail. `com_start` accepts 1–65,278 bytes, checking for MZ/ZM with two guest byte reads only when both bytes are in the image. COM has no magic number: this is a size and format gate, not proof of valid code. After validating the tail, it borrows the full 64 KiB window at `0200:0000` and the [environment](#dos-environment) at `01FF:0000`. It validates the [program extent](conventional-ram.md#from-a-successful-allocation-to-a-dos-program) and [both blocks](guest-memory.md#dos-accounting-not-protection) owned by PSP `0200h`, checking that the exclusive program end fits a word before changing any bytes. It fills the environment, clears the PSP, writes `CD 20`, the validated end at `0002h` (`00 12` at 72 KiB, `00 A0` at 640 KiB), the environment segment at `002Ch` and the counted tail. It preserves the image and zeros the rest of the window including the return word, leaving any extra RAM and guards untouched. Only then does it set CS=DS=ES=SS=`0200h`, IP=`0100h`, SP=`FFFEh`, FLAGS=`0202h` (IF set, DF clear) and all remaining general registers to zero. Setup failure leaves the map contents, CPU and block table unchanged and prevents execution. No relocations.
+2. `src/dos/com.c` receives the same `GuestMemory`, the explicit program block byte count, image length and separate command tail. `com_start` accepts 1–65,278 bytes, checking for MZ/ZM (see [MZ startup](#bounded-mz-startup) for the MZ branch) with two guest byte reads only when both bytes are in the image. COM has no magic number: this is a size and format gate, not proof of valid code. After validating the tail, it borrows the full 64 KiB window at `0200:0000` and the [environment](#dos-environment) at `01FF:0000`. It validates the [program extent](conventional-ram.md#from-a-successful-allocation-to-a-dos-program) and [both blocks](guest-memory.md#dos-accounting-not-protection) owned by PSP `0200h`, checking that the exclusive program end fits a word before changing any bytes. It fills the environment, clears the PSP, writes `CD 20`, the validated end at `0002h` (`00 12` at 72 KiB, `00 A0` at 640 KiB), the environment segment at `002Ch` and the counted tail. It preserves the image and zeros the rest of the window including the return word, leaving any extra RAM and guards untouched. Only then does it set CS=DS=ES=SS=`0200h`, IP=`0100h`, SP=`FFFEh`, FLAGS=`0202h` (IF set, DF clear) and all remaining general registers to zero. Setup failure leaves the map contents, CPU and block table unchanged and prevents execution. No relocations.
 3. `com_run` owns the table until it returns. Guest writes to the PSP do not change ownership. The guest can [resize its program block](#program-block-resize) but cannot allocate or free blocks. `com_run` passes only the map, not the table, to `cpu_run` on entry and after each returning interrupt. The interpreter uses [checked logical addresses](guest-memory.md#access-and-commit-order), including for odd little-endian words. It makes no OS calls and never borrows guest bytes. The loader uses file length for validation and zero-fill. The CPU sees the map, not the file length. Copied or modified instructions can execute anywhere in the [COM segment](#execution-bounds). The initial-stack `RET` still reaches the PSP's `INT 20h`. Each COM run has a [one-million-unit execution budget](#execution-bounds), retained across intercepted interrupts. It bounds guest work, not time blocked in host I/O. See [instruction coverage](instruction-coverage.md).
 4. Interrupts are intercepted, not dispatched through a guest vector table or stack. INT 1Ah/AH=00h returns [fixed BIOS ticks](#fixed-bios-ticks). INT 20h returns 0 and INT 21h/AH=4Ch returns AL. INT 21h/AH=30h returns the [guest DOS version](#dos-version), AH=19h/47h report the [current drive and directory](#current-drive-and-directory) and AH=25h/35h set and get [guest interrupt vectors](#guest-interrupt-vectors). [Input](../../src/dos/input.c) and [output](../../src/dos/output.c) use the same map as the CPU. AH=3Fh reads [counted stdin](#counted-stdin). AH=02h writes DL and returns it in AL. AH=09h reads DS:DX bytewise until the first `$`, without wrapping at `FFFFh`. Reaching the mapping or offset limit first gives `unterminated DOS string` with no output. Only after finding `$` does it borrow the preceding bytes for one write (none for empty text) and return `$` in AL on success. AH=40h writes [counted stdout](#counted-stdout). Output bytes, including CRLF, are preserved. Errors report the INT's original IP and either AH for a recognised service family or the vector number for an unknown interrupt. Returning calls resume after the INT with the remaining budget.
 
@@ -95,6 +95,11 @@ A nonempty valid range goes to `host_write` once (`Write(Output(), …)` on Amig
 
 ## Directional byte copies
 
+MOVSW (A5) and REP MOVSW (F3 A5) use the same copy and restart rules
+with one checked little-endian word per unit. Read the entire source before
+writing ES:DI. A fault leaves that word, SI, DI and CX intact. Successful
+iterations move both offsets by two according to DF.
+
 `MOVSB` reads one byte at DS:SI, writes it at ES:DI, then advances both offsets by one if DF is clear or decrements them if set. DS and ES are independent inputs to translation, initially equal in a COM run. Each offset wraps independently between `FFFFh` and `0000h`; no word straddles the boundary. Bare `MOVSB` ignores CX and leaves it unchanged. `REP MOVSB` decodes once. While CX is nonzero, it performs the checked read and write, then decrements the full 16-bit CX regardless of ZF. Overlapping copies see earlier writes even when DS and ES differ. Neither form changes flags. Subsequent instruction fetches see the copied bytes.
 
 If the source read or destination write fails, `CPU_MEMORY` leaves IP at the instruction start. The failed attempt costs one unit but does not change memory, SI, DI or CX. Earlier repeat iterations remain committed.
@@ -108,6 +113,9 @@ Fetching `AA` costs one unit. An unmapped destination gives `CPU_MEMORY` at `AA`
 `REP STOSB` (`F3 AA`) repeats that checked store while the full 16-bit CX is nonzero, regardless of ZF. Each successful write advances DI in the direction selected by DF and decrements CX. There is no range preflight. DS:SI need not be mapped. AX, SI, all segments, unrelated registers and the entire FLAGS word stay unchanged. `STOSW` (`AB`, `F3 AB`), `F2 AA` and segment overrides on stores remain unsupported.
 
 ## Directional byte scans
+
+Bare SCASW (AF) subtracts the checked ES:DI word from AX for flags only,
+then steps DI by two according to DF. CX is untouched.
 
 `REPNE SCASB` (`F2 AE`, also `REPNZ SCASB`) searches for AL starting at the live ES:DI. With nonzero CX, compare the first byte regardless of incoming ZF. Read one checked byte per attempt, without preflighting the range. No DS:SI read or memory write occurs.
 
@@ -132,6 +140,10 @@ Fetch `26` or `36` and its follower as separate bytes through CS, so `CS:FFFF` c
 A missing source byte, including the high byte of a word starting at `FFFFh`, gives `CPU_MEMORY`. Never fall back to DS if ES:SI or SS:SI is unmapped. All faults preserve state at the original IP (the prefix for `26 AC` or `36 AC`). Fetching the first byte pays for the entire instruction, even on a later fault. An unmapped first byte gives `CPU_FETCH` without a charge.
 
 ## ES comparisons
+
+The ES prefix also permits memory-only ADD m16,r16 (01), MOV m16,r16 (89),
+MOV r8,m8 (8A), MOV m16,imm16 (C7 /0) and LES (C4). Use ES even for BP
+addressing. LES reads both words through the original ES before committing.
 
 `26 81 /7 iw` compares a memory word with an immediate word. `26 38 /r` compares a memory byte with the byte register selected by the reg field (AL through BH). Read through live ES instead of DS or BP-based SS for this operand only. Set CF, PF, AF, ZF, SF and OF for **memory minus source** at the encoded width. Preserve every other FLAGS bit. Only those flags and IP can change; neither operand is written.
 
@@ -245,6 +257,8 @@ SP wraps between accesses: a push from zero writes at `FFFEh` and a pop there re
 
 ## Saving CS
 
+PUSH SS (16h) uses the same checked push with the original SS as its source.
+
 Unprefixed `PUSH CS` (`0E`) saves the current 16-bit CS value, not its linear base or the IP. After the one-byte fetch, check both bytes at SS:(SP−2), write the word little-endian, then commit SP. As for `PUSH DS`, odd words work and SP wraps, but the word cannot: SP=0 writes at `FFFEh`; SP=1 or a missing byte gives `CPU_MEMORY` at `0E` with no partial write or SP change. All segment registers, other general registers and every FLAGS bit are preserved.
 
 The opcode costs one unit even on failure. There is no operand fetch or target check. On success IP advances by one modulo 65,536. Exact exhaustion stops there before fetching again. The next fetch sees any code overwritten through an alias.
@@ -283,9 +297,21 @@ Both words may be odd. A word at `FFFEh` fits (SP wraps to zero if popped there)
 
 ## CS word stores
 
+CS also accepts byte SUB (2E 80 /5 ib). Decode the displacement and immediate
+before borrowing the destination byte at CS:offset. The subtraction uses the
+ordinary byte flags and writes the low byte, including for self-modifying code.
+
 `MOV [CS:mem],r16` (`2E 89 /r`) uses the normal 8086 effective offset but selects CS instead of DS or BP-based SS for this store alone. The ModR/M reg field selects the source word register. A successful store writes both bytes little-endian, even at an odd offset. Subsequent fetches see the new bytes. Only memory and IP change; there is no pending prefix or segment register update.
 
-Fetching `2E` pays for the whole instruction, even on failure. A missing follower gives `CPU_FETCH`. Reject any follower other than `89` immediately, including another prefix. For `89`, fetch ModR/M and any displacement (`CPU_FETCH` if truncated). A register destination or unsupported follower gives `CPU_UNSUPPORTED` reporting `2E`. An invalid destination word gives `CPU_MEMORY` without writing either byte. All faults leave IP at `2E` and preserve registers, FLAGS and memory.
+The same one-instruction CS override supports these memory forms:
+
+- `2E 8C /3` stores DS. `2E 8E /0` and `/3` load ES and DS respectively from a checked word. Loading the segment value requires no access through it.
+- `2E 8F /0` pops from SS:SP into CS memory. Snapshot the source before writing and advance SP only after the store succeeds.
+- `2E FF /4` reads a near jump target from CS memory. A missing pointer byte gives `CPU_MEMORY`; an unmapped target gives `CPU_FETCH`. CS and SP stay intact.
+
+Reject other extensions of these four opcodes before accessing data. The prefix also overrides BP-based SS addressing for the explicit operand.
+
+Fetching `2E` pays for the whole instruction, even on failure. A missing follower gives `CPU_FETCH`. Accept only `89`, `8C`, `8E`, `8F` and `FF`. Reject other followers immediately, including another prefix. For accepted followers, fetch ModR/M and any displacement (`CPU_FETCH` if truncated). A register operand or unsupported follower gives `CPU_UNSUPPORTED` reporting `2E`. An invalid destination word gives `CPU_MEMORY` without writing either byte. All faults leave IP at `2E` and preserve registers, FLAGS and memory.
 
 ## Near indirect jumps
 
@@ -305,26 +331,53 @@ Success changes only IP, SP and the two little-endian return bytes. CS is not pu
 
 ## Same-CS returns
 
-Unprefixed `RETF` (`CB`) accepts only a saved CS **identical to the current CS**. It never loads CS, even for a segment alias of the same byte. This [restricted return](../decisions/0015-same-cs-retf.md) works with any valid frame. `PUSH CS; CALL r/m16; RETF` costs three separate units. `RETF imm16` (`CA`) remains unsupported.
+Unprefixed `RETF` (`CB`) restores a mapped CS:IP, including segment aliases.
+[Checked far transfers](../decisions/0025-far-transfers.md) supersede the former same-CS restriction. `PUSH CS; CALL r/m16; RETF` costs three separate units. `RETF imm16` (`CA`) remains unsupported.
 
 1. Read IP at SS:SP, then CS at SS:(SP+2), without moving SP. Either incomplete word gives `CPU_MEMORY`, even if IP is already invalid. SP wraps between words, not within them. Starting at `FFFCh` ends at zero; `FFFEh` reads the second word at zero and ends at two. `FFFDh` and `FFFFh` fail on the second and first words respectively.
-2. Reject a different saved CS with `CPU_UNSUPPORTED` reporting `CB` before checking the destination. Otherwise require one mapped byte at the saved IP in the current CS (`CPU_FETCH` if missing).
-3. Set IP and advance SP by four modulo 65,536. Preserve every other register, all FLAGS bits and memory, including the frame.
+2. Require one mapped byte at the saved CS:IP (`CPU_FETCH` if missing).
+3. Set CS:IP and advance SP by four modulo 65,536. Preserve every other register, all FLAGS bits and memory, including the frame.
 
 Fetching `CB` costs one unit, even on failure. Faults leave IP at `CB` and the frame unconsumed. Exact exhaustion on success gives `CPU_BUDGET` at the target. Only the next unit decodes the current bytes there; a later fault does not undo the return.
 
 ## Execution bounds
 
-[Whole-segment execution](../decisions/0007-whole-segment-execution.md) is the default. `cpu_run` rejects a malformed map with `CPU_MEMORY` before checking the budget. On a valid map it checks the budget before fetching at CS:IP. An unmapped opcode costs nothing. Every encoding byte and taken target uses the current CS, stack words use SS, and ModR/M memory operands default to SS for BP-based addresses or DS otherwise (including direct disp16). Only [CS word stores](#cs-word-stores) and [ES comparisons](#es-comparisons) override the ModR/M default. [ES:LODSB and SS:LODSB](#directional-loads) override the string source, not a ModR/M operand. Register operands and `LEA` require no data access. All 16-bit offsets in that CS are valid targets in a COM run, including the PSP, initial stack and untouched zero-filled memory. Fetch reads current bytes, not a cached image. Falling through EOF or decoding an operand beyond it can consume zeros rather than faulting. For example, `00 00` decodes as `ADD [BX+SI],AL`.
+[Whole-segment execution](../decisions/0007-whole-segment-execution.md) is the default. `cpu_run` rejects a malformed map with `CPU_MEMORY` before checking the budget. On a valid map it checks the budget before fetching at CS:IP. An unmapped opcode costs nothing. Every encoding byte and taken target uses the current CS, stack words use SS, and ModR/M memory operands default to SS for BP-based addresses or DS otherwise (including direct disp16). Only [CS memory overrides](#cs-word-stores) and [ES comparisons](#es-comparisons) override the ModR/M default. [ES:LODSB and SS:LODSB](#directional-loads) override the string source, not a ModR/M operand. Register operands and `LEA` require no data access. All 16-bit offsets in that CS are valid targets in a COM run, including the PSP, initial stack and untouched zero-filled memory. Fetch reads current bytes, not a cached image. Falling through EOF or decoding an operand beyond it can consume zeros rather than faulting. For example, `00 00` decodes as `ADD [BX+SI],AL`.
 
 IP wraps after a byte at `FFFFh` or a word at `FFFEh`. Words starting at `FFFFh`, including immediates and displacements, never wrap: they fault before either byte is accessed. A bad instruction operand fetch reports `CPU_FETCH` at the instruction start; a bad stack or data access reports `CPU_MEMORY`.
 
-Fetching the first byte of an instruction costs one unit. That is the entire cost of `STC`, `CLI`, `STI`, `STD`, `CLD`, bare `MOVSB`, `STOSB`, `LODSB`, `ES:LODSB`, `SS:LODSB` and `LODSW`. For all four repeats the prefix pays for the first attempt or an empty repeat. Charge before each additional attempt, following [decision 0006](../decisions/0006-repeat-budget.md). A completed `REP MOVSB` or `REP STOSB` costs `max(1, initial CX)` units. A completed `REPNE SCASB` or `REPE CMPSB` costs `max(1, comparisons performed)`.
+Fetching the first byte of an instruction costs one unit. That is the entire cost of `STC`, `CLI`, `STI`, `STD`, `CLD`, bare `MOVSB`, `MOVSW`, `SCASW`, `STOSB`, `LODSB`, `ES:LODSB`, `SS:LODSB` and `LODSW`. For all five repeats the prefix pays for the first attempt or an empty repeat. Charge before each additional attempt, following [decision 0006](../decisions/0006-repeat-budget.md). A completed `REP MOVSB` or `REP STOSB` costs `max(1, initial CX)` units. A completed `REPNE SCASB` or `REPE CMPSB` costs `max(1, comparisons performed)`.
 
-If another byte is needed after *k* successful attempts, exhaustion gives `CPU_BUDGET` before that access (*k* units spent). A failed access instead gives `CPU_MEMORY` (*k* + 1 units spent). Both leave IP at the prefix, CX counting the remaining bytes and DI at the next byte. `MOVSB` and `CMPSB` also advance SI. Completed writes stand. The scan and comparison retain the last comparison flags or the original FLAGS if no comparison completed.
+If another byte is needed after *k* successful attempts, exhaustion gives `CPU_BUDGET` before that access (*k* units spent). A failed access instead gives `CPU_MEMORY` (*k* + 1 units spent). Both leave IP at the prefix, CX counting the remaining elements and DI at the next element. `MOVSB`, `MOVSW` and `CMPSB` also advance SI. Completed writes stand. The scan and comparison retain the last comparison flags or the original FLAGS if no comparison completed.
 
 Check for completion before charging again. A match completes the scan, and a mismatch completes `REPE CMPSB` even with CX remaining. `REPE CMPSB` subtracts the byte at ES:DI from the byte at DS:SI for flags and steps both indices according to DF. It checks both bytes before committing a comparison. Incoming ZF does not gate the first iteration. With budget left, execution continues normally; spending the last unit on completion gives `CPU_BUDGET` past the follower without another fetch. The COM runtime reports exhaustion as `execution budget exhausted` (status 10).
 
 Relative targets wrap to 16 bits before the mapping check. [Near indirect jumps](#near-indirect-jumps) and [calls](#near-indirect-calls) use the operand directly, without adding the fall-through IP. CPU tests use shorter mappings to exercise truncated operands and invalid targets. On an unmapped target in the current CS, `cpu_run` reports `CPU_FETCH` at the offending instruction without changing stack memory, SP or CX. The instruction still costs one budget unit. See [control-transfer faults](../decisions/0003-control-transfer-faults.md).
 
-The CLI maps linear memory from `01FF0h` up to the actual conventional limit. CS remains `0200h`, limiting execution to `[02000h,12000h)`. DS, ES and SS start equal to CS but can address the entire map for data and stack accesses. Loading them never moves the map or changes the PSP, DOS ownership or offset limits. Never treat an x86 value as a host pointer. Keep the interpreter as the reference for future execution engines.
+The CLI maps linear memory from `01FF0h` up to the actual conventional limit. For COM, initial CS is `0200h`, initially limiting execution to `[02000h,12000h)`. DS, ES and SS start equal to CS but can address the entire map for data and stack accesses. Loading them never moves the map or changes the PSP, DOS ownership or offset limits. Never treat an x86 value as a host pointer. Keep the interpreter as the reference for future execution engines.
+
+## Bounded MZ startup
+
+The same 65,278-byte file limit applies. For MZ, validate the exact page-derived
+length, header, relocation table, every two-byte fixup, entry inside the image,
+minimum extra paragraphs and initial stack before mutation. Require SP >= 2
+and a stack top within or immediately above the load area. Reject overlays
+with nonzero overlay number and trailing data. See [decision 24](../decisions/0024-mz.md).
+
+Add 0210h modulo 65536 to each fixup word in table order, slide the module
+over its header and clear the remaining load area. CS and SS are relative to
+0210h with header IP and SP. DS and ES point to the PSP, and the environment
+path is C:\APP.EXE. The host synthetic fixture verifies relocated words
+and status 7. SORT execution remains unverified.
+
+
+## SORT startup arithmetic
+
+Register ADC (10 /r) samples both byte operands before writing the destination.
+Word SBB (83 /3) subtracts the sign-extended byte and incoming CF. When both
+operands are equal, the incoming borrow determines CF. AF and OF use the
+original operands and final result. Register NOT (F6 /2) complements only the
+selected byte and preserves flags. MUL (F7 /4 register) samples AX and its source
+before writing DX:AX. Set CF and OF for nonzero DX, preserving undefined flags.
+SHL r8,CL (D2 /4) uses the original full CL, even for CH or CL. Apply the
+word shift policy at width eight. A zero count preserves all flags.

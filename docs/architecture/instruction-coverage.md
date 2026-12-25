@@ -13,7 +13,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 |---|---|
 | Data movement | `MOV r8/r16, imm`, `MOV r/m8/r16, r8/r16`, `MOV r8/r16, r/m8/r16`, `LEA r16,m` |
 | [Immediate memory stores](runtime.md#immediate-word-stores) | Unprefixed `MOV m8,imm8` (`C6 /0`) and `MOV m16,imm16` (`C7 /0`), all 24 memory forms. |
-| [Direct AX moves](runtime.md#direct-ax-moves) | Unprefixed `MOV moffs16,AX` (`A3`) and `MOV AX,moffs16` (`A1`), DS only. Direct AL forms `A0` and `A2` are unsupported. |
+| [Direct AX moves](runtime.md#direct-ax-moves) | Unprefixed `MOV moffs16,AX` (`A3`) and `MOV AX,moffs16` (`A1`), DS only. Bare `A0` and `A2` are unsupported. |
 | [Segment reads](runtime.md#reading-segment-registers) | `MOV r/m16,Sreg` (`8C /r`), source ES, CS, SS or DS only |
 | [Segment loads](runtime.md#loading-data-segments) | Unprefixed `MOV Sreg,r/m16` (`8E /r`), destination ES (`/0`), [SS](runtime.md#loading-the-stack-segment) (`/2`) or DS (`/3`) only |
 | [LES and LDS](runtime.md#loading-an-offset-and-a-data-segment) | Unprefixed `LES r16,m16:16` (`C4 /r`) and `LDS r16,m16:16` (`C5 /r`), memory only. Load any word register and ES or DS together from four mapped bytes starting at `0000h`–`FFFCh` in the original DS or BP-based SS. |
@@ -31,7 +31,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | Stack and calls | `PUSH SS` (`16`), `POP r16` (`58`–`5F`), unprefixed [PUSH CS (`0E`)](runtime.md#saving-cs), [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL` (`E8`), near `RET`, `RET imm16` |
 | [Far transfers](runtime.md#same-cs-returns) | `RETF` (`CB`) and direct far JMP (`EA`) to mapped CS:IP |
 | [SORT arithmetic](runtime.md#sort-startup-arithmetic) | Register ADC byte (`10`), NOT byte (`F6 /2`), SHL byte by CL (`D2 /4`), unsigned MUL AX by r/m16 (`F7 /4`, register or memory), SBB r/m16,imm8 (`83 /3`) |
-| ES memory override | `26` with ADD (`01`), MOV (`88`, `89`, `8A`, `8B`, `C6 /0`, `C7 /0`), OR (`0B`), LES (`C4`) and memory-only CALL (`FF /2`) and PUSH (`FF /6`) |
+| ES memory override | `26` with direct `MOV AL,ES:moffs8` (`A0 iw`), ADD (`01`), MOV (`88`, `89`, `8A`, `8B`, `C6 /0`, `C7 /0`), OR (`0B`), LES (`C4`) and memory-only CALL (`FF /2`) and PUSH (`FF /6`) |
 | [Memory POP](runtime.md#popping-a-word-into-memory) | Unprefixed `POP m16` (`8F /0`, `mod` ≠ `11b`), DS or BP-based SS destination only |
 | Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 (`40`–`4F`) and r/m8 (`FE /0`, `/1`) |
 | [ES comparisons](runtime.md#es-comparisons) | `CMP m16,imm16` (`26 81 /7 iw`, 24 forms) and `CMP m8,r8` (`26 38 /r`, 24 forms × 8 registers). ES memory first, no write. |

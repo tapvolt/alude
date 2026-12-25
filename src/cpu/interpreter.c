@@ -410,6 +410,16 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix)
         return CPU_FETCH;
     if (next == 0xac)
         return lods(cpu, memory, prefix == 0x36 ? cpu->ss : cpu->es, 1);
+    if (prefix == 0x26 && next == 0xa0) { /* MOV AL,ES:moffs8 */
+        uint16_t offset;
+        uint8_t byte;
+        if (!fetch_word(memory, cpu->cs, &cpu->ip, &offset))
+            return CPU_FETCH;
+        if (!guest_read8(memory, cpu->es, offset, &byte))
+            return CPU_MEMORY;
+        set_reg8(cpu, AX, byte);
+        return CPU_OK;
+    }
     if (prefix != 0x26 || (next != 0x01 && next != 0x89 && next != 0x8a && next != 0xc7 &&
                            next != 0xc4 && next != 0x81 && next != 0x38 &&
                            next != 0x8b && next != 0x0b && next != 0xc6 && next != 0x88 &&

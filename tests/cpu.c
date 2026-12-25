@@ -594,6 +594,44 @@ static void cs_byte_immediate(void)
     assert(!memcmp(segment + 0x3200, "[Ss]", 4));
 }
 
+static void es_direct_byte(void)
+{
+    static const uint16_t offsets[] = {0x004a, 0x0301, 0xffff};
+    for (unsigned i = 0; i < sizeof offsets / sizeof offsets[0]; ++i) {
+        Cpu cpu = split_cpu;
+        cpu.es = cpu.cs;
+        cpu.reg[AX] = 0xa55a;
+        Cpu expected = cpu;
+        segment[0x100] = 0x26;
+        segment[0x101] = 0xa0;
+        segment[0x102] = (uint8_t)offsets[i];
+        segment[0x103] = (uint8_t)(offsets[i] >> 8);
+        segment[0x104a] = 0x11; /* DS:004A */
+        segment[offsets[i]] = 0x50;
+        assert(step(&cpu, com_map) == CPU_BUDGET);
+        expected.reg[AX] = 0xa550;
+        expected.ip += 4;
+        check_cpu(&cpu, &expected);
+        assert(segment[offsets[i]] == 0x50 && segment[0x104a] == 0x11);
+    }
+
+    /* The normal arena starts at the environment, above the BIOS data area. */
+    GuestMemory map = {segment, sizeof segment, 0x1ff0, sizeof segment};
+    Cpu cpu = split_cpu;
+    cpu.cs = cpu.ds = 0x0200;
+    cpu.es = 0x0040;
+    Cpu expected = cpu;
+    memcpy(segment + 0x110, "\x26\xa0\x4a\x00", 4);
+    for (size_t length = 1; length <= 4; ++length) {
+        assert(step(&cpu, limited(map, 0x110 + length)) ==
+               (length == 4 ? CPU_MEMORY : CPU_FETCH));
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment + 0x110, "\x26\xa0\x4a\x00", 4));
+    }
+    assert(step(&cpu, map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+}
+
 static void es_indirect_call(void)
 {
     /* BX+2 selects ES:0008. BP+0 selects an odd ES offset. */
@@ -4390,7 +4428,8 @@ static void lodsb_prefix_faults(uint8_t prefix)
         if (next == 0xac || (prefix == 0x26 &&
             (next == 0x01 || next == 0x89 || next == 0x8a || next == 0xc7 ||
              next == 0xc4 || next == 0x81 || next == 0x38 || next == 0x8b ||
-             next == 0x0b || next == 0xc6 || next == 0x88 || next == 0xff)))
+             next == 0x0b || next == 0xc6 || next == 0x88 || next == 0xff ||
+             next == 0xa0)))
             continue;
         segment[1] = next;
         value = 0;
@@ -6043,6 +6082,7 @@ int main(void)
     split_operands();
     mul_word_memory();
     cs_byte_immediate();
+    es_direct_byte();
     es_indirect_call();
     es_push_word();
     es_byte_register();

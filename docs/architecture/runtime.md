@@ -251,7 +251,9 @@ Fetching `C7` costs one unit, including on failure. Faults restore IP to `C7` wi
 
 `A3` stores AX at DS:offset and `A1` loads AX from DS:offset. Fetch the 16-bit offset through CS immediately after the opcode, with no ModR/M byte. Use the current DS for the data word. Both words are little-endian and may be odd. Only IP and the destination change; FLAGS are preserved. A store can change the next instruction, including through a segment alias.
 
-The opcode costs one unit. An incomplete offset gives `CPU_FETCH` before any data access. An incomplete data word gives `CPU_MEMORY` without changing AX or writing either byte. Both faults restore IP to the opcode. A word starting at `FFFFh` fails in either role. Direct AL moves (`A0`, `A2`) and prefixed forms remain unsupported.
+The opcode costs one unit. An incomplete offset gives `CPU_FETCH` before any data access. An incomplete data word gives `CPU_MEMORY` without changing AX or writing either byte. Both faults restore IP to the opcode. A word starting at `FFFFh` fails in either role. Bare `A0` and `A2` remain unsupported.
+
+`MOV AL,ES:moffs8` (`26 A0 iw`) fetches a little-endian offset through CS and reads one checked byte through ES. An odd offset or `FFFFh` is valid when mapped. Success costs one unit, advances IP by four and preserves AH and FLAGS. A missing offset byte gives `CPU_FETCH`; a missing source gives `CPU_MEMORY`. Both faults restore IP to the prefix and preserve AX. The normal guest map starts at `01FF:0000`, so `0040:004A` is unmapped. No BIOS data is synthesized.
 
 ## Saving and restoring DS
 

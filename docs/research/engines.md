@@ -53,14 +53,14 @@ requirements for binaries and checking individual archive members' terms.
 
 ## FreeDOS MORE — external research only
 
-Static inspection of the local `more.zip` (69,829 bytes, SHA-256
-`a968c39b4de3a946f0d8e3138668991b97c328c8c95f2a380e249e6fd11da91e`).
+The external `more.zip` has 69,829 bytes and SHA-256
+`a968c39b4de3a946f0d8e3138668991b97c328c8c95f2a380e249e6fd11da91e`.
 `APPINFO/MORE.LSM` identifies Jim Hall’s MORE 4.3a, maintained by Imre,
 modified 2026-03-13.7, with [FDOS/more](https://github.com/FDOS/more)
 as primary site. The [FreeDOS 1.4 catalogue](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/html/en/base/more/20260313.7/index.html)
 lists CRC32 `6279fa2a`, which matches the local archive. A fresh read of
 the [base package](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/base/more.zip)
-matched the archive SHA-256 above. Select `BIN/MORE.EXE` for the first comparison.
+matched the archive SHA-256 above. The comparison used `BIN/MORE.EXE` exclusively.
 
 | Archive member | Bytes | SHA-256 |
 |---|---:|---|
@@ -72,7 +72,34 @@ and permits GPLv2 or later. See `DOC/MORE/GPL-20.TXT` and
 `DOC/MORE/README`. Keep the archive, executables and source external.
 Before any redistribution verify each component’s terms, preserve notices
 and licence text and provide corresponding source under the applicable GPL.
-Static inspection only. Execution requires separate approval.
+[Phase 2O](more-reference.md) used the pinned binary for an independent
+FreeDOS capture and isolated redirected comparisons on Linux, 68000 vamos
+and two emulated Kickstart 1.3 profiles. Scope was three short inputs,
+no arguments and bounded diagnostics. The alternate binary stayed unused.
+
+## FreeDOS TEE — external research only
+
+[FreeDOS 1.4 TEE](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/pkg-html/tee.html)
+2.0.3a, revision 20260218.6, credits Jim Hall and lists Alex Malozemoff as
+maintainer. Checked the [Unix package](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/unix/tee.zip)
+in memory against the catalogue CRC32 `8ef01a0d` and SHA-1
+`f5b8f7e2bf814901d6639d30df68373923964166`. The 53,706-byte archive has SHA-256
+`c1e392e1212f5431e359506a5d8b44fbc1087d17b1bfdc2a75ae8ae728da4de7`.
+
+| Archive member | Bytes | SHA-256 |
+|---|---:|---|
+| `BIN/TEE.EXE` | 12,315 | `3978d0c741d8b2289547e78650426a5515c827eece6797d0c66648429a907d03` |
+| `BIN/_TEE.EXE` | 10,548 | `e64d50564546d13d05aeea101e351860b8f3efe30e165d38bd6d207ab379a69a` |
+
+`SOURCE/TEE/TEE.C` passes the remaining argument count to `outtee` after
+option parsing. At zero operands it reserves one slot for stdout (handle 1),
+skips the named-file loops and copies counted reads from handle 0 to handle 1.
+This supports planning a redirected comparison of `BIN/TEE.EXE`. Actual DOS
+output, status and runtime dependencies still need an independent capture.
+`APPINFO/TEE.LSM` lists GPLv2 and `TEE.C` permits GPLv2 or later. Keep the
+package external. Verify component licences, retain notices and provide
+corresponding source before redistribution.
+This review was static. No TEE executable was launched.
 
 ## Redistribution gate
 

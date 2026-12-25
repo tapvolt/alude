@@ -1,6 +1,6 @@
 # Roadmap
 
-**Phase 2N complete — [redirected SORT acceptance](docs/research/sort-reference.md#phase-2n--redirected-sort-acceptance).** Next: [Phase 2O — MORE](#phase-2o--more-with-short-redirected-input).
+**Phase 2O complete — [short redirected MORE](docs/research/more-reference.md#alude-comparison).** Next: [Phase 2P — TEE](#phase-2p--tee-without-file-operands).
 
 ## Phase 0 — foundations
 
@@ -323,7 +323,7 @@
 
 ## Phase 2O — MORE with short redirected input
 
-- [ ] Review the [external MORE package](docs/research/engines.md#freedos-more--external-research-only), select one executable by hash and confirm the permitted runs. Capture independent FreeDOS stdout bytes and exit status first for empty input, short CRLF lines and an unterminated final line. Use redirected stdin and stdout without arguments and stay below one screen.
+- [x] Pin [BIN/MORE.EXE](docs/research/engines.md#freedos-more--external-research-only) and capture the [independent FreeDOS reference](docs/research/more-reference.md#independent-freedos-reference) for three short redirected cases without arguments.
 - [x] Support `MOV CS:m8,imm8` (`2E C6 /0`). Synthetic tests cover the direct store at 0210:00F0, next-instruction modification, BP addressing and faults.
 - [x] Support memory-only `CALL word ES:[BX+disp8]` and the other ES memory forms (`26 FF /2`). Synthetic tests cover the encoding at 0210:0210, odd BP sources, stack aliasing, RET and fault atomicity.
 - [x] Support memory-only `MOV r16,CS:m16` (`2E 8B /r`) at 0210:10B7. Synthetic tests cover BX=121Ah, odd BP self-load, prefix rollback and register rejection.
@@ -332,9 +332,15 @@
 - [x] Implement [unsigned word DIV](docs/decisions/0028-word-divide.md) (`F7 /6`) at 0210:1FD4. Original CPU and CLI tests cover 2 divided by 10, 32-bit dividends, aliases, odd memory sources and atomic divide errors.
 - [x] Support [checked far `RETF imm16`](docs/architecture/runtime.md#same-cs-returns) (`CA iw`). Synthetic cases check full immediate fetch, frame and target fault ordering, unsigned cleanup and SP wrap. Both `CA` and `CB` accept mapped aliases and distinct mapped segments.
 - [x] Support memory-only `CMP ES:m8,imm8` (`26 80 /7 ib`) at 0210:0F00. Synthetic tests check both JNE paths, all ModR/M bytes, odd BP operands, flags and fault rollback.
-- [x] Add [per-launch redirected stream aliases](docs/decisions/0029-stream-handles.md) for INT 21h/AH=45h at IP 1CD6h, 3Eh and 46h. The original [COM probe](tests/fixtures/handles.asm) verifies shared input and output aliases, an opaque handle 2 and slot reuse. The external comparison remains pending.
+- [x] Add [per-launch redirected stream aliases](docs/decisions/0029-stream-handles.md) for INT 21h/AH=45h at IP 1CD6h, 3Eh and 46h. The original [COM probe](tests/fixtures/handles.asm) verifies shared input and output aliases, an opaque handle 2 and slot reuse.
 - [x] Support [byte immediate ADC](docs/architecture/runtime.md#add-with-carry) (`80 /2 ib`) at 0210:013F. Original tests cover AH and its low sibling, all byte registers, odd DS and SS operands, flags and faults.
-- [ ] Compare the same cases under isolation, starting on the host. Check for prompts, console dependencies and newline changes. Reproduce the first divergence with an original fixture before implementing a general fix. Leave interactive paging and file arguments for later.
+- [x] [Match redirected MORE](docs/research/more-reference.md#alude-comparison) on Linux, 68000 vamos and two emulated Kickstart 1.3 profiles. All 12 comparisons matched exact stdout and status, including CR CR LF expansion and a final line without CRLF. Console paging and file arguments remain open.
+
+## Phase 2P — TEE without file operands
+
+- [x] [Review the TEE source](docs/research/engines.md#freedos-tee--external-research-only) for a zero-operand path. It copies stdin to stdout without opening an output file.
+- [ ] Confirm permission for the pinned `BIN/TEE.EXE` and capture independent FreeDOS results first. Run `TEE.EXE <INPUT.TXT >RESULT.TXT` with no switches or file operands. Use zero bytes, `Alpha\r\nBeta\r\n`, `Alpha\r\nBeta` and the binary bytes `41 00 1A FF 42`. Check input echo, raw stdout and independent exit status for each.
+- [ ] Compare under isolation starting on the host, then 68000 vamos and both Kickstart profiles within the authorised scope. Stop at the first difference and reproduce it with an original fixture. Keep file creation, append mode, named files and interactive use out of scope.
 
 ## Later, not implemented
 

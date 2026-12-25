@@ -331,7 +331,9 @@ The jump costs one unit including the target check, even on failure. Success cha
 
 Unprefixed `CALL r/m16` (`FF /2`) uses the same absolute offset, segment defaults and decode checks as [indirect JMP](#near-indirect-jumps). Unlike relative `CALL` (`E8`), it never adds the fall-through IP to the operand. `FF D0`–`FF D7` select AX through DI. `CALL SP` uses the **original** SP. A memory call reads the entire word before any stack write, even if the push will replace the operand.
 
-Read the operand (`CPU_MEMORY` for a bad word), check one byte at CS:target (`CPU_FETCH` if unmapped), then push the IP immediately past the full encoding. Unlike the jump, the call checks SS:(SP−2). SP wraps to 16 bits, but both bytes must fit: SP=0 pushes at `FFFEh`, SP=1 gives `CPU_MEMORY`. Any fault restores IP to `FF` without changing SP or writing either byte.
+The ES override (`26 FF /2`) accepts only memory forms. ES supplies the target word even for BP addressing. CS still selects the callee and SS the return slot. A prefixed call saves the IP after all 3–5 bytes and reports faults at the prefix.
+
+Read the operand (`CPU_MEMORY` for a bad word), check one byte at CS:target (`CPU_FETCH` if unmapped), then push the IP immediately past the full encoding. Unlike the jump, the call checks SS:(SP−2). SP wraps to 16 bits, but both bytes must fit: SP=0 pushes at `FFFEh`, SP=1 gives `CPU_MEMORY`. Any fault restores IP to the instruction start without changing SP or writing either byte.
 
 Success changes only IP, SP and the two little-endian return bytes. CS is not pushed and FLAGS are unchanged. Near `RET` pops the saved IP. Each call costs one unit, including a call to itself. Spending the last unit stops at the target with the push committed. The next fetch sees any code replaced by the push; a fault there does not undo the call.
 

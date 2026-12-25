@@ -562,6 +562,69 @@ static void mul_word_memory(void)
     }
 }
 
+static void es_indirect_call(void)
+{
+    /* BX+2 selects ES:0008. BP+0 selects an odd ES offset. */
+    static const uint8_t code[] = {0x26, 0xff, 0x57, 2};
+    for (unsigned form = 0; form < 3; ++form) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        cpu.reg[BX] = 6;
+        memcpy(segment, code, sizeof code);
+        segment[0x20] = 0xc3;
+        if (form)
+            segment[2] = 0x56; /* [BP+disp8] */
+        if (form == 2)
+            cpu.es = cpu.ss; /* source aliases the return slot */
+        uint16_t offset = form ? cpu.reg[BP] : 8;
+        if (form)
+            segment[3] = 0;
+        assert(guest_write16(&map, cpu.es, offset, 0x120));
+        Cpu expected = cpu;
+        uint8_t value;
+        size_t budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip = 0x120;
+        expected.reg[SP] -= 2;
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", form == 1 ? "[ \x01]" : "[Ee]", "[\x04\x01]");
+        budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip = 0x104;
+        expected.reg[SP] += 2;
+        check_cpu(&cpu, &expected);
+    }
+
+    static const struct {
+        uint8_t modrm;
+        size_t length;
+        CpuStop stop;
+    } faults[] = {
+        {0x57, 3, CPU_FETCH},           /* missing disp8 */
+        {0xd0, 0x3203, CPU_UNSUPPORTED}, /* CALL AX */
+        {0x17, 0x2202, CPU_MEMORY},     /* source high byte absent */
+        {0x17, 0x3202, CPU_FETCH},      /* CS:00FF before stack check */
+        {0x17, 0x3202, CPU_MEMORY}      /* stack high byte absent */
+    };
+    for (unsigned i = 0; i < sizeof faults / sizeof faults[0]; ++i) {
+        GuestMemory map = split_map();
+        map.length = faults[i].length;
+        memcpy(segment, code, sizeof code);
+        segment[2] = faults[i].modrm;
+        uint8_t low = faults[i].stop == CPU_FETCH ? 0xff : 0x20;
+        segment[0x2201] = low;
+        segment[0x2202] = low == 0xff ? 0 : 1;
+        Cpu cpu = split_cpu;
+        cpu.reg[BX] = 0x301;
+        Cpu expected = cpu;
+        size_t budget = 1;
+        uint8_t value;
+        assert(cpu_run(&cpu, &map, &budget, &value) == faults[i].stop && !budget);
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", low == 0xff ? "[\xff\0]" : "[ \x01]", "[Ss]");
+    }
+}
+
 static void es_push_word(void)
 {
     GuestMemory map = split_map();
@@ -605,7 +668,7 @@ static void es_push_word(void)
         check_windows("[Dd]", "[Ee]", "[Ss]");
     }
     for (unsigned ext = 0; ext < 8; ++ext) {
-        if (ext == 6)
+        if (ext == 2 || ext == 6)
             continue;
         map = split_map();
         segment[2] = (uint8_t)(7 | (ext << 3));
@@ -5943,6 +6006,7 @@ int main(void)
     code_window();
     split_operands();
     mul_word_memory();
+    es_indirect_call();
     es_push_word();
     es_byte_register();
     es_byte_immediate();

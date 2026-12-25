@@ -352,6 +352,14 @@ static CpuStop push_word(Cpu *cpu, GuestMemory *memory, uint16_t value)
     return CPU_OK;
 }
 
+static CpuStop call_near(Cpu *cpu, GuestMemory *memory, uint16_t target)
+{
+    uint16_t return_ip = cpu->ip;
+    if (!set_target(memory, cpu, target))
+        return CPU_FETCH;
+    return push_word(cpu, memory, return_ip);
+}
+
 static CpuStop push_operand(Cpu *cpu, GuestMemory *memory, uint16_t word, int is_sp)
 {
     /* Both encodings of 8086 PUSH SP save the decremented value. */
@@ -411,13 +419,13 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix)
         return CPU_FETCH;
     if (next == 0xc4)
         return load_far_pointer(cpu, memory, &modrm, cpu->es, &cpu->es);
-    if (next == 0xff) { /* PUSH ES:m16 */
+    if (next == 0xff) { /* Near CALL or PUSH through ES */
         uint16_t word;
-        if (!modrm.is_memory || modrm.reg != 6)
+        if (!modrm.is_memory || (modrm.reg != 2 && modrm.reg != 6))
             return CPU_UNSUPPORTED;
         if (!guest_read16(memory, cpu->es, modrm.offset, &word))
             return CPU_MEMORY;
-        return push_word(cpu, memory, word);
+        return modrm.reg == 2 ? call_near(cpu, memory, word) : push_word(cpu, memory, word);
     }
     if (next == 0x8b || next == 0x0b) { /* MOV or OR r16,ES:m16 */
         uint16_t word;
@@ -917,13 +925,12 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
                     goto fault;
                 continue;
             }
-            uint16_t return_ip = cpu->ip;
-            if (!set_target(memory, cpu, (uint16_t)operand))
-                goto fetch_fault;
             if (modrm.reg == 2) {
-                stop = push_word(cpu, memory, return_ip);
+                stop = call_near(cpu, memory, (uint16_t)operand);
                 if (stop != CPU_OK)
                     goto fault;
+            } else if (!set_target(memory, cpu, (uint16_t)operand)) {
+                goto fetch_fault;
             }
         } else if (op >= 0xe0u && op <= 0xe3u) {
             uint8_t byte;

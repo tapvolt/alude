@@ -1005,8 +1005,10 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             if (!set_target(memory, cpu, target))
                 goto fetch_fault;
             cpu->reg[SP] = (uint16_t)(cpu->reg[SP] + 2u + adjustment);
-        } else if (op == 0xcb) { /* RETF within the current CS only */
-            uint16_t sp = cpu->reg[SP], target, saved_cs;
+        } else if (op == 0xcb || op == 0xca) { /* RETF or RETF imm16 */
+            uint16_t sp = cpu->reg[SP], target, saved_cs, adjustment = 0;
+            if (op == 0xca && !fetch_word(memory, cpu->cs, &cpu->ip, &adjustment))
+                goto fetch_fault;
             /* SP can wrap between stack words, never within one. */
             if (!guest_read16(memory, cpu->ss, sp, &target) ||
                 !guest_read16(memory, cpu->ss, (uint16_t)(sp + 2u), &saved_cs)) {
@@ -1017,7 +1019,7 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 goto fetch_fault;
             cpu->cs = saved_cs;
             cpu->ip = target;
-            cpu->reg[SP] = (uint16_t)(sp + 4u);
+            cpu->reg[SP] = (uint16_t)(sp + 4u + adjustment);
         } else if (op == 0xcd) {
             if (!fetch_byte(memory, cpu->cs, &cpu->ip, value))
                 goto fetch_fault;

@@ -700,8 +700,12 @@ printf '\274\375\377\313' > "$image" # MOV SP,FFFDh; RETF cannot read CS at FFFF
 reject 'invalid guest memory access (IP=0103, value=00)'
 printf '\016\270\006\001\120\313\364' > "$image" # RETF to HLT
 reject 'unsupported opcode (IP=0106, value=F4)'
-printf '\312\000\000' > "$image" # RETF imm16
-reject 'unsupported opcode (IP=0100, value=CA)'
+printf '\016\270\010\001\120\312\003\000\315\040' > "$image" # PUSH CS; PUSH 0108h; RETF 3; INT 20h
+check_output '' "$image"
+printf '\270\377\377\120\270\000\001\120\312\002\000' > "$image" # FFFF:0100 above 1 MiB
+reject 'invalid instruction fetch (IP=0108, value=00)'
+printf '\270\001\002\120\270\373\000\120\312\002\000\315\040' > "$image" # 0201:00FB aliases 0200:010B
+check_output '' "$image"
 printf '\056\313' > "$image" # CS override on RETF
 reject 'unsupported opcode (IP=0100, value=2E)'
 printf '\017' > "$image" # POP CS

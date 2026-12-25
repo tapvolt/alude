@@ -2169,6 +2169,85 @@ static void push_cs_call(void)
     assert(!memcmp(segment + 0x31fe, "[\x05\x01\x00\x10]", 6));
 }
 
+static void retf_adjustment(void)
+{
+    static const struct {
+        uint16_t cleanup, final_sp;
+    } cases[] = {
+        {0, 0x303}, {3, 0x306}, {0x8001, 0x8304}, {0xfcfd, 0}, {0xffff, 0x302}
+    };
+    GuestMemory map = split_map();
+    Cpu initial = split_cpu;
+    initial.reg[SP] = 0x2ff;
+    segment[0] = 0xca;
+    memcpy(segment + 0x31fe, "[\x09\x01\x00\x10]", 6);
+    /* The map ends immediately after the frame. Cleanup skips unmapped bytes. */
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        Cpu cpu = initial, expected = cpu;
+        segment[1] = (uint8_t)cases[i].cleanup;
+        segment[2] = (uint8_t)(cases[i].cleanup >> 8);
+        expected.ip = 0x109;
+        expected.reg[SP] = cases[i].final_sp;
+        size_t budget = 1;
+        uint8_t value;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment + 0x31fe, "[\x09\x01\x00\x10]", 6));
+    }
+
+    static const struct {
+        size_t length;
+        uint16_t ip, cs;
+        CpuStop stop;
+    } faults[] = {
+        {1, 0x109, 0x1000, CPU_FETCH},
+        {2, 0x109, 0x1000, CPU_FETCH},
+        {0x31ff, 0x109, 0x1000, CPU_MEMORY},
+        {0x3200, 0x109, 0x1000, CPU_MEMORY},
+        {0x3201, 0x109, 0x1000, CPU_MEMORY},
+        {0x3202, 0x00ff, 0xffff, CPU_MEMORY},
+        {0x3203, 0x00ff, 0xffff, CPU_FETCH},
+        {0x3203, 0x00ff, 0x1000, CPU_FETCH}
+    };
+    for (size_t i = 0; i < sizeof faults / sizeof faults[0]; ++i) {
+        Cpu cpu = initial;
+        assert(guest_write16(&map, cpu.ss, 0x2ff, faults[i].ip));
+        assert(guest_write16(&map, cpu.ss, 0x301, faults[i].cs));
+        uint8_t frame[6], value = 0;
+        memcpy(frame, segment + 0x31fe, sizeof frame);
+        GuestMemory short_map = limited(map, faults[i].length);
+        size_t budget = 2;
+        assert(cpu_run(&cpu, &short_map, &budget, &value) == faults[i].stop && budget == 1);
+        check_cpu(&cpu, &initial);
+        assert(!memcmp(segment + 0x31fe, frame, sizeof frame));
+    }
+
+    /* Preserve the exact saved pair for an alias and a distinct mapped target. */
+    for (unsigned cs = 0x1001; cs <= 0x1100; cs += 0xff) {
+        Cpu cpu = initial, expected = cpu;
+        uint16_t target = cs == 0x1001 ? 0xf9 : 0x109;
+        memcpy(segment, "\xca\x03\x00", 3);
+        assert(guest_write16(&map, cpu.ss, 0x2ff, target));
+        assert(guest_write16(&map, cpu.ss, 0x301, (uint16_t)cs));
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.cs = (uint16_t)cs;
+        expected.ip = target;
+        expected.reg[SP] = 0x306;
+        check_cpu(&cpu, &expected);
+    }
+
+    Cpu cpu = copy_cpu;
+    cpu.reg[SP] = 0xfffe;
+    Cpu expected = cpu;
+    memcpy(wide + COM_ENTRY, "\xca\x03\x00", 3);
+    memcpy(wide + 0xfffe, "\x09\x01", 2);
+    memcpy(wide, "\x00\x10", 2);
+    assert(step(&cpu, wide_map) == CPU_BUDGET);
+    expected.reg[SP] = 5;
+    expected.ip = 0x109;
+    check_cpu(&cpu, &expected);
+}
+
 static void retf_alias(void)
 {
     /* STOSB through ES:0009 replaces HLT at CS:0109. DS is unmapped.
@@ -3391,7 +3470,8 @@ static void split_faults(void)
         {{0x8f, 0xc0}, 2, 0x303, 2, CPU_UNSUPPORTED}, /* not the one-byte POP AX */
         {{0x0e}, 1, 0x303, 1, CPU_MEMORY}, /* PUSH CS: opcode fits, stack does not */
         {{0xcb}, 1, 0x303, 1, CPU_MEMORY}, /* RETF: no follower needed */
-        {{0xca}, 1, 0x303, 1, CPU_UNSUPPORTED}, /* RETF imm16 */
+        {{0xca, 1}, 2, 0x303, 2, CPU_FETCH}, /* immediate before stack */
+        {{0x2e, 0xca}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x2e, 0xcb}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x06}, 1, 0x303, 1, CPU_MEMORY}, /* PUSH ES with unmapped stack */
         {{0x9c}, 1, 0x303, 1, CPU_MEMORY}, /* PUSHF with unmapped stack */
@@ -6289,6 +6369,7 @@ int main(void)
     push_cs_wrap();
     push_cs_budget();
     push_cs_call();
+    retf_adjustment();
     retf_alias();
     retf_faults();
     retf_segments();

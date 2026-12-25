@@ -330,6 +330,7 @@
 - [x] Decode `MOV AL,ES:moffs8` (`26 A0 iw`) at 0210:023F. Synthetic tests cover mapped byte reads and the strict CPU fault at 0040:004A.
 - [x] [Report unavailable display geometry](docs/decisions/0027-display-geometry.md) to DOS data loads at 044Ah–044Dh. Test the original COM probe, aliases, map priority and strict execution boundaries.
 - [x] Implement [unsigned word DIV](docs/decisions/0028-word-divide.md) (`F7 /6`) at 0210:1FD4. Original CPU and CLI tests cover 2 divided by 10, 32-bit dividends, aliases, odd memory sources and atomic divide errors.
+- [x] Support [checked far `RETF imm16`](docs/architecture/runtime.md#same-cs-returns) (`CA iw`). Synthetic cases check full immediate fetch, frame and target fault ordering, unsigned cleanup and SP wrap. Both `CA` and `CB` accept mapped aliases and distinct mapped segments.
 - [ ] Compare the same cases under isolation, starting on the host. Check for prompts, console dependencies and newline changes. Reproduce the first divergence with an original fixture before implementing a general fix. Leave interactive paging and file arguments for later.
 
 ## Later, not implemented

@@ -345,14 +345,18 @@ Success changes only IP, SP and the two little-endian return bytes. CS is not pu
 
 ## Same-CS returns
 
-Unprefixed `RETF` (`CB`) restores a mapped CS:IP, including segment aliases.
-[Checked far transfers](../decisions/0025-far-transfers.md) supersede the former same-CS restriction. `PUSH CS; CALL r/m16; RETF` costs three separate units. `RETF imm16` (`CA`) remains unsupported.
+Unprefixed `RETF` (`CB`) and `RETF imm16` (`CA iw`) restore the exact
+mapped CS:IP pair, including segment aliases, under
+[decision 0025](../decisions/0025-far-transfers.md). Fetch the unsigned
+little-endian byte count for `CA` through the original CS before reading
+the stack. Missing immediate bytes give `CPU_FETCH`.
+`PUSH CS; CALL r/m16; RETF` costs three separate units.
 
-1. Read IP at SS:SP, then CS at SS:(SP+2), without moving SP. Either incomplete word gives `CPU_MEMORY`, even if IP is already invalid. SP wraps between words, not within them. Starting at `FFFCh` ends at zero; `FFFEh` reads the second word at zero and ends at two. `FFFDh` and `FFFFh` fail on the second and first words respectively.
+1. Read IP at SS:SP, then CS at SS:(SP+2), without moving SP. Either incomplete word gives `CPU_MEMORY`, even if IP is already invalid. SP wraps between words, not within them. Before cleanup, starting at `FFFCh` ends at zero; `FFFEh` reads the second word at zero and ends at two. `FFFDh` and `FFFFh` fail on the second and first words respectively.
 2. Require one mapped byte at the saved CS:IP (`CPU_FETCH` if missing).
-3. Set CS:IP and advance SP by four modulo 65,536. Preserve every other register, all FLAGS bits and memory, including the frame.
+3. Set CS:IP and advance SP by four plus the unsigned adjustment (zero for `CB`) modulo 65,536. Skip cleanup bytes without reading or validating them. Preserve every other register, all FLAGS bits and memory, including the frame.
 
-Fetching `CB` costs one unit, even on failure. Faults leave IP at `CB` and the frame unconsumed. Exact exhaustion on success gives `CPU_BUDGET` at the target. Only the next unit decodes the current bytes there; a later fault does not undo the return.
+Fetching either opcode costs one unit, even on failure. Faults leave IP at the opcode and the frame unconsumed. Exact exhaustion on success gives `CPU_BUDGET` at the target. Only the next unit decodes the current bytes there; a later fault does not undo the return.
 
 ## Execution bounds
 

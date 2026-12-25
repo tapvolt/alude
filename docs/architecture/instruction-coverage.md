@@ -29,7 +29,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Word pushes](runtime.md#pushing-a-register-or-memory-word) | Unprefixed `PUSH r16` (`50`–`57`) and `PUSH r/m16` (`FF /6`), all eight registers and all 24 memory forms |
 | [ES and FLAGS stack operations](runtime.md#es-and-flags-stack-operations) | Unprefixed `PUSH ES` (`06`), `POP ES` (`07`) and `PUSHF` (`9C`) |
 | Stack and calls | `PUSH SS` (`16`), `POP r16` (`58`–`5F`), unprefixed [PUSH CS (`0E`)](runtime.md#saving-cs), [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL` (`E8`), near `RET`, `RET imm16` |
-| [Far transfers](runtime.md#same-cs-returns) | `RETF` (`CB`) and direct far JMP (`EA`) to mapped CS:IP |
+| [Far transfers](runtime.md#same-cs-returns) | `RETF` (`CB`), `RETF imm16` (`CA iw`) and direct far JMP (`EA`) accept mapped CS:IP pairs. `CA` skips an unsigned byte count after the frame. |
 | [Unsigned word division](runtime.md#unsigned-word-division) | Unprefixed `DIV r/m16` (`F7 /6`) uses DX:AX and a checked register or memory divisor. Divide errors stop before writing either result. |
 | [SORT arithmetic](runtime.md#sort-startup-arithmetic) | Register ADC byte (`10`), NOT byte (`F6 /2`), SHL byte by CL (`D2 /4`), unsigned MUL AX by r/m16 (`F7 /4`, register or memory), SBB r/m16,imm8 (`83 /3`) |
 | [DOS display data](guest-memory.md#unavailable-display-geometry) | The [display probe](../../tests/fixtures/display.asm) reads column and page-size values through ES. CPU-only tests retain strict mapping by default. |
@@ -108,7 +108,7 @@ It can therefore produce `FFFFh`; the register-only encoding is unsupported.
 `PUSH DS` and `POP DS` preserve FLAGS and use SS even when DS is unmapped.
 `PUSH CS` saves the segment value without changing CS. A following near call
 pushes only IP in a separate instruction. `POP CS` (`0F`), SS stack
-forms, immediate `PUSH` and `RETF imm16` (`CA`) remain unsupported.
+forms and immediate `PUSH` remain unsupported.
 
 `CB` checks both SS words before testing CS equality and then the target
 byte. A different saved CS gives `CPU_UNSUPPORTED` even for an alias.

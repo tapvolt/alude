@@ -512,6 +512,59 @@ static void split_operands(void)
     check_cpu(&cpu, &expected);
 }
 
+static void es_word_reads(void)
+{
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu;
+    cpu.reg[BX] = 0x2ff;
+    Cpu expected = cpu;
+    memcpy(segment, "\x26\x8b\x47\x02\x26\x0b\x47\x04", 8);
+    memcpy(segment + 0x2201, "\x01\x00\x00\x80", 4);
+    uint8_t value;
+    for (unsigned step = 0; step < 2; ++step) {
+        size_t budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip += 4;
+        expected.reg[AX] = step ? 0x8001 : 1;
+        if (step)
+            expected.flags = 0x0282; /* IF, SF, odd low-byte parity, reserved bit */
+        check_cpu(&cpu, &expected);
+    }
+    assert(!memcmp(segment + 0x2201, "\x01\x00\x00\x80", 4));
+
+    for (unsigned op = 0x0b; op <= 0x8b; op += 0x80) {
+        cpu = split_cpu;
+        cpu.reg[CX] = 0;
+        expected = cpu;
+        memcpy(segment, "\x26\x00\x4e\x00", 4); /* CX,ES:[BP+0] */
+        segment[1] = (uint8_t)op;
+        segment[0x2201] = 0;
+        segment[0x2202] = 0;
+        for (unsigned length = 1; length <= 3; ++length) {
+            map.length = length;
+            size_t budget = 1;
+            assert(cpu_run(&cpu, &map, &budget, &value) == CPU_FETCH && !budget);
+            check_cpu(&cpu, &expected);
+        }
+        map.length = 0x2202;
+        size_t budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_MEMORY && !budget);
+        check_cpu(&cpu, &expected);
+        map.length = 0x3203;
+        segment[2] = 0xc8;
+        budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_UNSUPPORTED && !budget);
+        check_cpu(&cpu, &expected);
+        segment[2] = 0x4e;
+        budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip += 4;
+        if (op == 0x0b)
+            expected.flags = 0x0246; /* zero and even parity */
+        check_cpu(&cpu, &expected);
+    }
+}
+
 static void es_cmp_word(void)
 {
     GuestMemory map = split_map();
@@ -4061,7 +4114,7 @@ static void lodsb_prefix_faults(uint8_t prefix)
     for (unsigned next = 0; next < 256; ++next) {
         if (next == 0xac || (prefix == 0x26 &&
             (next == 0x01 || next == 0x89 || next == 0x8a || next == 0xc7 ||
-             next == 0xc4 || next == 0x81 || next == 0x38)))
+             next == 0xc4 || next == 0x81 || next == 0x38 || next == 0x8b || next == 0x0b)))
             continue;
         segment[1] = next;
         value = 0;
@@ -5660,6 +5713,7 @@ int main(void)
 
     code_window();
     split_operands();
+    es_word_reads();
     es_cmp_word();
     es_cmp_byte();
     es_cmp_modrm(0x81);

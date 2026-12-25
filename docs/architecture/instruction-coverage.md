@@ -31,7 +31,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | Stack and calls | `PUSH SS` (`16`), `POP r16` (`58`–`5F`), unprefixed [PUSH CS (`0E`)](runtime.md#saving-cs), [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL` (`E8`), near `RET`, `RET imm16` |
 | [Far transfers](runtime.md#same-cs-returns) | `RETF` (`CB`) and direct far JMP (`EA`) to mapped CS:IP |
 | [SORT arithmetic](runtime.md#sort-startup-arithmetic) | Register ADC byte (`10`), NOT byte (`F6 /2`), SHL byte by CL (`D2 /4`), MUL word (`F7 /4`), SBB r/m16,imm8 (`83 /3`) |
-| ES memory override | `26` with ADD (`01`), MOV (`89`, `8A`, `C7 /0`) and LES (`C4`) |
+| ES memory override | `26` with ADD (`01`), MOV (`89`, `8A`, `8B`, `C7 /0`), OR (`0B`) and LES (`C4`) |
 | [Memory POP](runtime.md#popping-a-word-into-memory) | Unprefixed `POP m16` (`8F /0`, `mod` ≠ `11b`), DS or BP-based SS destination only |
 | Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 (`40`–`4F`) and r/m8 (`FE /0`, `/1`) |
 | [ES comparisons](runtime.md#es-comparisons) | `CMP m16,imm16` (`26 81 /7 iw`, 24 forms) and `CMP m8,r8` (`26 38 /r`, 24 forms × 8 registers). ES memory first, no write. |
@@ -66,7 +66,7 @@ for AL minus the byte, moves DI by ±1 according to DF with 16-bit wrap and
 decrements CX. Stop on a match or CX=0, retaining the last comparison flags.
 
 `F2` accepts only `AE`, `F3` only `A4`, `A6` or `AA`, `36` only `AC`, and `26` only `AC` or the
-memory comparisons above (`81 /7` and `38 /r`). A missing
+ES memory forms listed above. A missing
 follower gives `CPU_FETCH`; any other follower gives `CPU_UNSUPPORTED` at
 the prefix before accessing data. Unsupported forms include bare `AE`/`AF`,
 `F2 AF`, `F3 AE`, bare `CMPSB`, `CMPSW`, `STOSW`, `F2 AA`, `F2 A4`, repeated loads

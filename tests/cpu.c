@@ -562,6 +562,35 @@ static void mul_word_memory(void)
     }
 }
 
+static void cs_word_load(void)
+{
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu;
+    cpu.reg[BX] = 0x121a;
+    Cpu expected = cpu;
+    memcpy(segment, "\x2e\x8b\x07", 3); /* MOV AX,CS:[BX] */
+    memcpy(segment + 0x1119, "[\x34\xab]", 4);
+    memcpy(segment + 0x2119, "[Ds]", 4);
+    size_t budget = 1;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.reg[AX] = 0xab34;
+    expected.ip += 3;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0x1119, "[\x34\xab]", 4));
+    assert(!memcmp(segment + 0x2119, "[Ds]", 4));
+
+    cpu = split_cpu;
+    expected = cpu;
+    memcpy(segment, "\x2e\x8b\x6e\x00", 4); /* MOV BP,CS:[BP+0] */
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.reg[BP] = 0x6343;
+    expected.ip += 4;
+    check_cpu(&cpu, &expected);
+    check_windows("[Dd]", "[Ee]", "[Ss]");
+}
+
 static void cs_byte_immediate(void)
 {
     GuestMemory map = split_map();
@@ -3353,7 +3382,8 @@ static void split_faults(void)
         {{0x2e, 0x89, 0x06, 0xff, 0}, 5, 0x303, 0x3203, CPU_MEMORY}, /* CS:00ff unmapped, DS:00ff valid */
         {{0x2e, 0x89, 0xc2}, 3, 0x303, 3, CPU_UNSUPPORTED}, /* register destination */
         {{0x2e, 0x88}, 2, 0x303, 2, CPU_UNSUPPORTED}, /* no byte stores or loads */
-        {{0x2e, 0x8b}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x2e, 0x8b, 0x1e, 1, 3}, 5, 0x303, 0x202, CPU_MEMORY}, /* high byte missing */
+        {{0x2e, 0x8b, 0xc2}, 3, 0x303, 3, CPU_UNSUPPORTED}, /* register source */
         {{0x2e, 0x8c}, 2, 0x303, 2, CPU_FETCH},
         {{0x2e, 0x8c, 0x1e, 1}, 4, 0x303, 4, CPU_FETCH},
         {{0x2e, 0x8c, 0x1e, 1, 3}, 5, 0x303, 0x202, CPU_MEMORY},
@@ -6126,6 +6156,7 @@ int main(void)
     code_window();
     split_operands();
     mul_word_memory();
+    cs_word_load();
     cs_byte_immediate();
     display_geometry();
     es_direct_byte();

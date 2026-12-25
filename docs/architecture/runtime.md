@@ -305,6 +305,8 @@ Both words may be odd. A word at `FFFEh` fits (SP wraps to zero if popped there)
 
 ## CS word stores
 
+`MOV r16,CS:m16` (`2E 8B /r`) decodes the effective offset with the original registers, including when the destination supplies the address. The checked data read uses CS even for BP forms. Both bytes must be readable before the destination changes. Success advances IP past the full encoding, costs one unit and preserves FLAGS and memory. A missing displacement or unreadable word restores IP to the prefix. Register sources are unsupported.
+
 `MOV CS:m8,imm8` (`2E C6 /0`) requires a memory destination. Fetch the entire displacement and immediate before checking the destination byte through CS, even for BP addressing. A successful store preserves all flags and registers except IP. The following fetch sees the modified byte. A truncated operand or inaccessible destination leaves memory intact and reports the prefix IP.
 
 CS also accepts byte SUB (2E 80 /5 ib). Decode the displacement and immediate

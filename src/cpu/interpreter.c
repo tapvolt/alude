@@ -611,7 +611,7 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             CpuModRm modrm;
             if (!fetch_byte(memory, cpu->cs, &cpu->ip, &next))
                 goto fetch_fault;
-            if (next != 0x80 && next != 0x89 && next != 0x8c && next != 0x8e && next != 0x8f &&
+            if (next != 0x80 && next != 0x89 && next != 0x8b && next != 0x8c && next != 0x8e && next != 0x8f &&
                 next != 0xc6 && next != 0xff)
                 goto unsupported;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
@@ -651,10 +651,11 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 stop = pop_memory(cpu, memory, cpu->cs, modrm.offset);
                 if (stop != CPU_OK)
                     goto fault;
-            } else if (next == 0x8e) {
-                if (modrm.reg != 0 && modrm.reg != 3)
+            } else if (next == 0x8b || next == 0x8e) {
+                if (next == 0x8e && modrm.reg != 0 && modrm.reg != 3)
                     goto unsupported;
-                uint16_t *destination = modrm.reg == 0 ? &cpu->es : &cpu->ds;
+                uint16_t *destination = next == 0x8b ? &cpu->reg[modrm.reg]
+                                                    : (modrm.reg == 0 ? &cpu->es : &cpu->ds);
                 if (!guest_data16(memory, mode, cpu->cs, modrm.offset, destination)) {
                     stop = CPU_MEMORY;
                     goto fault;

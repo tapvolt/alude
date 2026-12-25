@@ -512,6 +512,82 @@ static void split_operands(void)
     check_cpu(&cpu, &expected);
 }
 
+static void div_word(void)
+{
+    static const struct {
+        uint8_t modrm;
+        uint16_t dx, ax, bx, quotient, remainder;
+        CpuStop stop;
+    } cases[] = {
+        {0xf3, 0, 2, 10, 0, 2, CPU_BUDGET}, /* DIV BX */
+        {0xf3, 0xfffe, 0xffff, 0xffff, 0xffff, 0xfffe, CPU_BUDGET},
+        {0xf3, 1, 5, 3, 0x5557, 0, CPU_BUDGET},
+        {0xf0, 1, 10, 0, 6554, 6, CPU_BUDGET}, /* DIV AX */
+        {0xf2, 1, 0, 0, 0, 0, CPU_DIVIDE_ERROR}, /* DIV DX always overflows or divides by zero */
+        {0xf3, 0, 7, 0, 0, 0, CPU_DIVIDE_ERROR},
+        {0xf3, 3, 0, 3, 0, 0, CPU_DIVIDE_ERROR},
+        {0xf3, 0xffff, 1, 2, 0, 0, CPU_DIVIDE_ERROR}
+    };
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        cpu.reg[DX] = cases[i].dx;
+        cpu.reg[AX] = cases[i].ax;
+        cpu.reg[BX] = cases[i].bx;
+        cpu.flags = i & 1 ? 0x0ad7 : 0x0246;
+        Cpu expected = cpu;
+        segment[0] = 0xf7;
+        segment[1] = cases[i].modrm;
+        size_t budget = 1;
+        uint8_t value;
+        assert(cpu_run(&cpu, &map, &budget, &value) == cases[i].stop && !budget);
+        if (cases[i].stop == CPU_BUDGET) {
+            expected.ip += 2;
+            expected.reg[AX] = cases[i].quotient;
+            expected.reg[DX] = cases[i].remainder;
+        }
+        check_cpu(&cpu, &expected);
+    }
+
+    /* Distinct DS and SS sources at the same odd offset. */
+    for (unsigned bp = 0; bp < 2; ++bp) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        cpu.reg[DX] = 1;
+        cpu.reg[AX] = 1;
+        Cpu expected = cpu;
+        memcpy(segment, bp ? "\xf7\x76\x00" : "\xf7\x36\x01\x03", 4);
+        memcpy(segment + 0x1201, "\x02\x00", 2);
+        memcpy(segment + 0x3201, "\x04\x00", 2);
+        size_t length = bp ? 3 : 4;
+        uint8_t value;
+        for (size_t n = 1; n < length; ++n) {
+            map.length = n;
+            size_t budget = 1;
+            assert(cpu_run(&cpu, &map, &budget, &value) == CPU_FETCH && !budget);
+            check_cpu(&cpu, &expected);
+        }
+        size_t source = bp ? 0x3201 : 0x1201;
+        map.length = source + 1;
+        size_t budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_MEMORY && !budget);
+        check_cpu(&cpu, &expected);
+        map.length++;
+        segment[source] = 0;
+        budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_DIVIDE_ERROR && !budget);
+        check_cpu(&cpu, &expected);
+        segment[source] = bp ? 4 : 2;
+        budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip += length;
+        expected.reg[AX] = bp ? 0x4000 : 0x8000;
+        expected.reg[DX] = 1;
+        check_cpu(&cpu, &expected);
+        check_windows("[\x02\x00]", "[Ee]", "[\x04\x00]");
+    }
+}
+
 static void mul_word_memory(void)
 {
     static const struct {
@@ -5772,7 +5848,7 @@ static void f7_faults(void)
         {4, {0xf7, 0x1e, 0xff, 0xff}}, /* NEG [FFFFh] */
         {4, {0xf7, 0x84, 2, 0}},       /* /0 requires disp16 but no immediate here */
         {2, {0xf7, 0xc8}},
-        {2, {0xf6, 0x24}}, {2, {0xf7, 0x2c}}, {2, {0xf7, 0xe8}}, {2, {0xf7, 0xf0}}, {2, {0xf7, 0xf8}},
+        {2, {0xf6, 0x24}}, {2, {0xf7, 0x2c}}, {2, {0xf7, 0xe8}}, {2, {0xf6, 0xf0}}, {2, {0xf7, 0x3f}}, {2, {0xf7, 0xf8}},
         {2, {0xf6, 0x14}}, {3, {0xf0, 0xf7, 0xd0}}, {3, {0xf3, 0xf7, 0xd0}},
         {3, {0xf2, 0xf7, 0xd0}}, {3, {0x26, 0xf7, 0xd0}},
         {2, {0xf6, 0xd8}}, {3, {0xf0, 0xf7, 0xd9}}, {3, {0xf3, 0xf7, 0xd9}},
@@ -6155,6 +6231,7 @@ int main(void)
 
     code_window();
     split_operands();
+    div_word();
     mul_word_memory();
     cs_word_load();
     cs_byte_immediate();

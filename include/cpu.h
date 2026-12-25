@@ -34,7 +34,8 @@ typedef enum {
     CPU_UNSUPPORTED,
     CPU_FETCH,
     CPU_MEMORY,
-    CPU_BUDGET
+    CPU_BUDGET,
+    CPU_DIVIDE_ERROR
 } CpuStop;
 
 /* Decode at CS:*ip and advance past the ModR/M byte and any displacement. */
@@ -50,6 +51,7 @@ CpuStop cpu_decode_modrm(const Cpu *cpu, const GuestMemory *memory,
  * Mid-repeat CPU_BUDGET or CPU_MEMORY leaves IP at the prefix, CX remaining
  * and all completed writes, comparisons and index updates committed. Exact
  * completion leaves IP past the follower. A new call decodes afresh.
+ * CPU_DIVIDE_ERROR preserves the dividend, flags and fault IP.
  * Invalid taken targets return CPU_FETCH at the transferring instruction
  * without committing stack or loop-counter changes. */
 CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value);

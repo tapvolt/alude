@@ -748,6 +748,12 @@ printf '\270\006\145\315\041\162\001\364\075\001\000\164\001\364\303' > "$image"
 check_output '' "$image"
 printf '\270\007\145\315\041' > "$image" # AX=6507h
 reject 'unsupported INT 21h function (IP=0103, value=65)'
+printf '\270\002\000\273\012\000\367\363\264\114\315\041' > "$image" # DIV BX, quotient zero
+check_output '' "$image"
+printf '\367\363' > "$image" # BX=0
+reject 'divide error (IP=0100, value=F7)'
+printf '\272\001\000\273\001\000\367\363' > "$image" # DX=BX=1
+reject 'divide error (IP=0106, value=F7)'
 printf '\321\353\303' > "$image" # SHR BX,1; RET
 check_output '' "$image"
 printf '\321\057' > "$image" # SHR word [BX],1

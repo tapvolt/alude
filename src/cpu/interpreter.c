@@ -735,11 +735,12 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             /* Use the original CL, including when CX is the destination. */
             shift_reg(cpu, modrm.rm, op == 0xd2 ? 8 : 16,
                       op == 0xd1 ? 1u : reg8(cpu, CX), modrm.reg == 5);
-        } else if (op == 0xf6 || op == 0xf7) { /* TEST / NOT / NEG registers, MUL r/m16 */
+        } else if (op == 0xf6 || op == 0xf7) { /* TEST / NOT / NEG registers, MUL and DIV r/m16 */
             CpuModRm modrm;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
                 goto fetch_fault;
-            if ((modrm.is_memory && modrm.reg != 4) || (op == 0xf6 && modrm.reg != 2))
+            if ((modrm.is_memory && modrm.reg != 4 && modrm.reg != 6) ||
+                (op == 0xf6 && modrm.reg != 2))
                 goto unsupported;
             if (modrm.reg == 0) { /* TEST r16,imm16 */
                 uint16_t immediate;
@@ -749,11 +750,23 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             } else if (modrm.reg == 2) { /* NOT preserves all flags. */
                 unsigned bits = op == 0xf6 ? 8u : 16u;
                 write_reg(cpu, modrm.rm, bits, ~read_reg(cpu, modrm.rm, bits));
-            } else if (modrm.reg == 4) { /* MUL r/m16, preserving undefined flags */
+            } else if (modrm.reg == 4 || modrm.reg == 6) { /* MUL or DIV r/m16 */
                 unsigned source;
                 stop = read_rm(cpu, memory, mode, &modrm, 16, &source);
                 if (stop != CPU_OK)
                     goto fault;
+                if (modrm.reg == 6) {
+                    uint16_t high = cpu->reg[DX];
+                    /* DX >= divisor includes zero and every quotient over 16 bits. */
+                    if (high >= source) {
+                        stop = CPU_DIVIDE_ERROR;
+                        goto fault;
+                    }
+                    uint32_t dividend = ((uint32_t)high << 16) | cpu->reg[AX];
+                    cpu->reg[AX] = (uint16_t)(dividend / source);
+                    cpu->reg[DX] = (uint16_t)(dividend % source);
+                    continue;
+                }
                 uint32_t product = (uint32_t)cpu->reg[AX] * source;
                 cpu->reg[AX] = (uint16_t)product;
                 cpu->reg[DX] = (uint16_t)(product >> 16);

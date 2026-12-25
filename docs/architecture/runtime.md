@@ -203,7 +203,7 @@ Unprefixed `PUSH ES` (`06`), `POP ES` (`07`) and `PUSHF` (`9C`) use the checked 
 
 `NEG r16` (`F7 /3`, `mod=11b`) replaces the word `x` selected by r/m with `0 − x` modulo 65,536. Unlike [NOT](#register-complement), it recomputes all six arithmetic flags, ignoring incoming carry. CF indicates a nonzero input, AF a nonzero low nibble of the input and OF the single input `8000h` (which remains `8000h`). SF is result bit 15, ZF tests the whole result for zero and PF indicates even parity of its low byte. All other FLAGS bits are preserved.
 
-Both `F7` operations are unprefixed and use only the selected register, even for SP. Fetching `F7` costs one unit. Decode ModR/M and any displacement first: missing bytes give `CPU_FETCH`. Reject memory forms and extensions other than `/2` and `/3` with `CPU_UNSUPPORTED` at `F7` before accessing data (even at `FFFFh`) or fetching an immediate. Both faults leave IP at the opcode and preserve registers, FLAGS and memory. Success advances IP by two, wrapping between bytes if needed.
+Both `F7` operations are unprefixed and use only the selected register, even for SP. Fetching `F7` costs one unit. Decode ModR/M and any displacement first: missing bytes give `CPU_FETCH`. For NOT and NEG reject memory forms with `CPU_UNSUPPORTED` at `F7` before accessing data (even at `FFFFh`) or fetching an immediate. Both faults leave IP at the opcode and preserve registers, FLAGS and memory. Success advances IP by two, wrapping between bytes if needed.
 
 ## Reading segment registers
 
@@ -384,6 +384,22 @@ over its header and clear the remaining load area. CS and SS are relative to
 path is C:\APP.EXE. The host synthetic fixture verifies relocated words
 and status 7. SORT execution remains unverified.
 
+
+## Unsigned word division
+
+Unprefixed `DIV r/m16` (`F7 /6`) divides unsigned DX:AX by the original
+register or checked little-endian word. BP-based addresses use SS and
+other memory forms use DS. Read the divisor before changing AX or DX,
+including `DIV AX` and `DIV DX`. The quotient goes to AX and the remainder
+to DX. All flags are preserved by [decision 0028](../decisions/0028-word-divide.md).
+Success costs one unit and advances IP by the complete instruction length.
+
+Truncation gives `CPU_FETCH` and an unreadable divisor gives `CPU_MEMORY`
+before arithmetic. DX greater than or equal to the divisor gives
+`CPU_DIVIDE_ERROR` before any host division. These faults consume the
+opcode unit, restore IP to `F7` and leave registers, flags and memory intact.
+The DOS runner reports `divide error` with value `F7` and status 10.
+There is no INT 0 dispatch. Byte DIV and signed IDIV remain unsupported.
 
 ## SORT startup arithmetic
 

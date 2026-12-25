@@ -247,6 +247,11 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
             result.error = "execution budget exhausted";
             return result;
         }
+        if (stop == CPU_DIVIDE_ERROR) {
+            result.error = "divide error";
+            result.value = 0xf7;
+            return result;
+        }
         if (stop == CPU_UNSUPPORTED) {
             result.error = "unsupported opcode";
             return result;

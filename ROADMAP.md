@@ -329,6 +329,7 @@
 - [x] Support memory-only `MOV r16,CS:m16` (`2E 8B /r`) at 0210:10B7. Synthetic tests cover BX=121Ah, odd BP self-load, prefix rollback and register rejection.
 - [x] Decode `MOV AL,ES:moffs8` (`26 A0 iw`) at 0210:023F. Synthetic tests cover mapped byte reads and the strict CPU fault at 0040:004A.
 - [x] [Report unavailable display geometry](docs/decisions/0027-display-geometry.md) to DOS data loads at 044Ah–044Dh. Test the original COM probe, aliases, map priority and strict execution boundaries.
+- [x] Implement [unsigned word DIV](docs/decisions/0028-word-divide.md) (`F7 /6`) at 0210:1FD4. Original CPU and CLI tests cover 2 divided by 10, 32-bit dividends, aliases, odd memory sources and atomic divide errors.
 - [ ] Compare the same cases under isolation, starting on the host. Check for prompts, console dependencies and newline changes. Reproduce the first divergence with an original fixture before implementing a general fix. Leave interactive paging and file arguments for later.
 
 ## Later, not implemented

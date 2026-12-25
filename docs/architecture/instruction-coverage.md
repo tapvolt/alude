@@ -30,6 +30,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [ES and FLAGS stack operations](runtime.md#es-and-flags-stack-operations) | Unprefixed `PUSH ES` (`06`), `POP ES` (`07`) and `PUSHF` (`9C`) |
 | Stack and calls | `PUSH SS` (`16`), `POP r16` (`58`–`5F`), unprefixed [PUSH CS (`0E`)](runtime.md#saving-cs), [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL` (`E8`), near `RET`, `RET imm16` |
 | [Far transfers](runtime.md#same-cs-returns) | `RETF` (`CB`) and direct far JMP (`EA`) to mapped CS:IP |
+| [Unsigned word division](runtime.md#unsigned-word-division) | Unprefixed `DIV r/m16` (`F7 /6`) uses DX:AX and a checked register or memory divisor. Divide errors stop before writing either result. |
 | [SORT arithmetic](runtime.md#sort-startup-arithmetic) | Register ADC byte (`10`), NOT byte (`F6 /2`), SHL byte by CL (`D2 /4`), unsigned MUL AX by r/m16 (`F7 /4`, register or memory), SBB r/m16,imm8 (`83 /3`) |
 | [DOS display data](guest-memory.md#unavailable-display-geometry) | The [display probe](../../tests/fixtures/display.asm) reads column and page-size values through ES. CPU-only tests retain strict mapping by default. |
 | ES memory override | `26` with direct `MOV AL,ES:moffs8` (`A0 iw`), ADD (`01`), MOV (`88`, `89`, `8A`, `8B`, `C6 /0`, `C7 /0`), OR (`0B`), LES (`C4`) and memory-only CALL (`FF /2`) and PUSH (`FF /6`) |
@@ -86,7 +87,7 @@ immediate but never access the operand: a truncated encoding gives `CPU_FETCH`,
 a complete one `CPU_UNSUPPORTED` at the original opcode. Other `ADC` encodings
 (`12`–`15`, `80 /2`, `81 /2`), `LOCK` and other `SBB` forms remain unsupported.
 Byte `NEG` (`F6 /3`) is unsupported. `F7` extensions
-`/1` and `/5`–`/7` are rejected after ModR/M and displacement decode,
+`/1`, `/5` and `/7` are rejected after ModR/M and displacement decode,
 without fetching an immediate. In contrast,
 unprefixed `81 /3` fetches its immediate and reads r/m before rejecting the extension:
 an invalid data word gives `CPU_MEMORY` rather than `CPU_UNSUPPORTED`.

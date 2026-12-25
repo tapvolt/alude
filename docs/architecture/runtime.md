@@ -379,7 +379,7 @@ Register ADC (10 /r) samples both byte operands before writing the destination.
 Word SBB (83 /3) subtracts the sign-extended byte and incoming CF. When both
 operands are equal, the incoming borrow determines CF. AF and OF use the
 original operands and final result. Register NOT (F6 /2) complements only the
-selected byte and preserves flags. MUL (F7 /4 register) samples AX and its source
+selected byte and preserves flags. Unprefixed MUL (F7 /4) samples AX and a register or checked memory word (SS for BP, DS otherwise)
 before writing DX:AX. Set CF and OF for nonzero DX, preserving undefined flags.
 SHL r8,CL (D2 /4) uses the original full CL, even for CH or CL. Apply the
 word shift policy at width eight. A zero count preserves all flags.

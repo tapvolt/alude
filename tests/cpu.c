@@ -512,6 +512,56 @@ static void split_operands(void)
     check_cpu(&cpu, &expected);
 }
 
+static void mul_word_memory(void)
+{
+    static const struct {
+        uint8_t code[4];
+        size_t length;
+        size_t source;
+        uint16_t ax, factor, low, high;
+    } cases[] = {
+        {{0xf7, 0x26, 0x5a, 0x27}, 4, 0x365a, 2, 0x7fff, 0xfffe, 0},
+        {{0xf7, 0x66, 0}, 3, 0x3201, 0xffff, 0xffff, 1, 0xfffe}
+    };
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        cpu.reg[AX] = cases[i].ax;
+        cpu.reg[DX] = 0xabcd;
+        if (cases[i].high)
+            cpu.flags &= ~(CPU_FLAG_CF | CPU_FLAG_OF);
+        Cpu expected = cpu;
+        memcpy(segment, cases[i].code, cases[i].length);
+        size_t offset = cases[i].source;
+        segment[offset] = (uint8_t)cases[i].factor;
+        segment[offset + 1] = (uint8_t)(cases[i].factor >> 8);
+        uint8_t value;
+        for (size_t length = 1; length < cases[i].length; ++length) {
+            map.length = length;
+            size_t budget = 1;
+            assert(cpu_run(&cpu, &map, &budget, &value) == CPU_FETCH && !budget);
+            check_cpu(&cpu, &expected);
+        }
+        map.length = offset + 1;
+        size_t budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_MEMORY && !budget);
+        check_cpu(&cpu, &expected);
+        map.length++;
+        budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip += cases[i].length;
+        expected.reg[AX] = cases[i].low;
+        expected.reg[DX] = cases[i].high;
+        if (cases[i].high)
+            expected.flags |= CPU_FLAG_CF | CPU_FLAG_OF;
+        else
+            expected.flags &= ~(CPU_FLAG_CF | CPU_FLAG_OF);
+        check_cpu(&cpu, &expected);
+        assert(segment[offset] == (uint8_t)cases[i].factor);
+        assert(segment[offset + 1] == (uint8_t)(cases[i].factor >> 8));
+    }
+}
+
 static void es_push_word(void)
 {
     GuestMemory map = split_map();
@@ -5455,7 +5505,7 @@ static void f7_faults(void)
         {4, {0xf7, 0x1e, 0xff, 0xff}}, /* NEG [FFFFh] */
         {4, {0xf7, 0x84, 2, 0}},       /* /0 requires disp16 but no immediate here */
         {2, {0xf7, 0xc8}},
-        {2, {0xf7, 0x24}}, {2, {0xf7, 0xe8}}, {2, {0xf7, 0xf0}}, {2, {0xf7, 0xf8}},
+        {2, {0xf6, 0x24}}, {2, {0xf7, 0x2c}}, {2, {0xf7, 0xe8}}, {2, {0xf7, 0xf0}}, {2, {0xf7, 0xf8}},
         {2, {0xf6, 0x14}}, {3, {0xf0, 0xf7, 0xd0}}, {3, {0xf3, 0xf7, 0xd0}},
         {3, {0xf2, 0xf7, 0xd0}}, {3, {0x26, 0xf7, 0xd0}},
         {2, {0xf6, 0xd8}}, {3, {0xf0, 0xf7, 0xd9}}, {3, {0xf3, 0xf7, 0xd9}},
@@ -5838,6 +5888,7 @@ int main(void)
 
     code_window();
     split_operands();
+    mul_word_memory();
     es_push_word();
     es_byte_register();
     es_byte_immediate();

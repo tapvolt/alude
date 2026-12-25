@@ -404,7 +404,7 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix)
         return lods(cpu, memory, prefix == 0x36 ? cpu->ss : cpu->es, 1);
     if (prefix != 0x26 || (next != 0x01 && next != 0x89 && next != 0x8a && next != 0xc7 &&
                            next != 0xc4 && next != 0x81 && next != 0x38 &&
-                           next != 0x8b && next != 0x0b && next != 0xc6))
+                           next != 0x8b && next != 0x0b && next != 0xc6 && next != 0x88))
         return CPU_UNSUPPORTED;
     if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
         return CPU_FETCH;
@@ -432,13 +432,13 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix)
         set_reg8(cpu, modrm.reg, byte);
         return CPU_OK;
     }
-    if (next == 0xc6) { /* MOV ES:m8,imm8 */
-        uint8_t immediate;
-        if (!fetch_byte(memory, cpu->cs, &cpu->ip, &immediate))
+    if (next == 0x88 || next == 0xc6) { /* MOV ES:m8,r8 or imm8 */
+        uint8_t source = reg8(cpu, modrm.reg);
+        if (next == 0xc6 && !fetch_byte(memory, cpu->cs, &cpu->ip, &source))
             return CPU_FETCH;
-        if (!modrm.is_memory || modrm.reg != 0)
+        if (!modrm.is_memory || (next == 0xc6 && modrm.reg != 0))
             return CPU_UNSUPPORTED;
-        return guest_write8(memory, cpu->es, modrm.offset, immediate)
+        return guest_write8(memory, cpu->es, modrm.offset, source)
             ? CPU_OK : CPU_MEMORY;
     }
     if (next == 0x89 || next == 0xc7) { /* MOV ES:m16,r16 or imm16 */

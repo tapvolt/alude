@@ -512,6 +512,42 @@ static void split_operands(void)
     check_cpu(&cpu, &expected);
 }
 
+static void es_byte_register(void)
+{
+    static const struct {
+        uint8_t code[4];
+        size_t length;
+        CpuStop stop;
+        const char *es;
+    } cases[] = {
+        {{0x26, 0x88, 0x07}, 3, CPU_BUDGET, "[Ze]"}, /* [BX],AL */
+        {{0x26, 0x88, 0x66, 0}, 4, CPU_BUDGET, "[Ae]"}, /* [BP+0],AH */
+        {{0x26, 0x88, 0x3f}, 3, CPU_BUDGET, "[\x03" "e]"}, /* [BX],BH */
+        {{0x26, 0x88, 0x86, 1}, 4, CPU_FETCH, "[Ee]"},
+        {{0x26, 0x88, 0xc3}, 3, CPU_UNSUPPORTED, "[Ee]"},
+        {{0x26, 0x88, 0x07}, 3, CPU_MEMORY, "[Ee]"}
+    };
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        cpu.reg[AX] = 0x415a;
+        cpu.reg[BX] = 0x301;
+        Cpu expected = cpu;
+        memcpy(segment, cases[i].code, cases[i].length);
+        if (cases[i].stop == CPU_FETCH)
+            map.length = cases[i].length;
+        if (cases[i].stop == CPU_MEMORY)
+            map.length = 0x2201;
+        size_t budget = 1;
+        uint8_t value;
+        assert(cpu_run(&cpu, &map, &budget, &value) == cases[i].stop && !budget);
+        if (cases[i].stop == CPU_BUDGET)
+            expected.ip += cases[i].length;
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", cases[i].es, "[Ss]");
+    }
+}
+
 static void es_byte_immediate(void)
 {
     static const struct {
@@ -4148,7 +4184,7 @@ static void lodsb_prefix_faults(uint8_t prefix)
         if (next == 0xac || (prefix == 0x26 &&
             (next == 0x01 || next == 0x89 || next == 0x8a || next == 0xc7 ||
              next == 0xc4 || next == 0x81 || next == 0x38 || next == 0x8b ||
-             next == 0x0b || next == 0xc6)))
+             next == 0x0b || next == 0xc6 || next == 0x88)))
             continue;
         segment[1] = next;
         value = 0;
@@ -5747,6 +5783,7 @@ int main(void)
 
     code_window();
     split_operands();
+    es_byte_register();
     es_byte_immediate();
     es_word_reads();
     es_cmp_word();

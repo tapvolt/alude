@@ -1,6 +1,6 @@
 # Phase 2H — guest addresses and DOS blocks
 
-**Steps 1–5 complete.** [Decision 0008](../decisions/0008-guest-memory.md) separates two questions: *is this byte mapped?* and *who owns these paragraphs?* Only the first matters to instruction execution.
+**Steps 1–5 complete.** [Decision 0008](../decisions/0008-guest-memory.md) separates two questions: *is this byte mapped?* and *who owns these paragraphs?* Instruction fetch uses the map. DOS data operands can also query [unavailable display geometry](#unavailable-display-geometry).
 
 [Today](runtime.md) `src/main.c` uses [GuestMemory](../../include/guest_memory.h) to borrow the image destination for `host_read`. It passes the same map to `com_run` for [startup](../../src/dos/com.c), [execution](../../src/cpu/interpreter.c), [DOS input](../../src/dos/input.c) and [DOS output](../../src/dos/output.c). Only DOS uses the separate [block table](../../include/dos_blocks.h). The [historical startup analysis](../research/freedos-find.md#turbo-c-before-and-after-main) suggests why a program might inspect its block end, request the same size and use another segment. It is not execution evidence.
 
@@ -161,3 +161,14 @@ CPU tests supply maps explicitly, never deriving the base from live CS. Short ma
 For subsequent code changes run `make test` at every step, including all [CLI probes](../../tests/cli.sh): relocation, both overlap directions and [synthetic unpacking](../../tests/fixtures/test-unpack.asm) (`ABABAB` plus CRLF, status 0) must stay connected. Run `make test-amiga` for shared code (68000 vamos, replacement OS calls). For startup, OS or build changes run both Kickstart 1.3 FS-UAE profiles where available (ten finite fixtures without settings, then the [configured PSP and stdin probes](../testing.md#kickstart-13-in-fs-uae); not CPU tests or hardware). Preserve `-m68000 -msoft-float -mcrt=nix13` at compile and link, the plain 68000 Hunk without FPU/MMU, and matching Fast-first/any `AllocMem` and `FreeMem` sizes.
 
 **Still open:** What record capacity is justified if guests can allocate additional blocks? What software, if any, requires visible MCBs? [Phase 2I](conventional-ram.md) supplies RAM sizing, configuration, reserves and fallback. Phase 2J allows [DS and ES](../decisions/0012-data-segment-loads.md) and [SS](../decisions/0021-stack-segment-loads.md) loads. Phase 2K adds [inherited stdin](runtime.md#counted-stdin) on POSIX and AmigaDOS. CS changes, guest allocation calls, general handles, files and devices remain out of scope.
+
+## Unavailable display geometry
+
+[Decision 0027](../decisions/0027-display-geometry.md) limits the DOS opt-in
+to CPU byte and word data reads. Try ordinary checked RAM first. On a valid
+map, an entirely unmapped operand wholly inside linear `044Ah..044Dh`
+reads as zero. This includes segment aliases and the odd word at `044Bh`.
+A partial RAM overlap or a word starting at `0449h` or `044Dh` fails
+without changing the read result. The synthetic values occupy no backing
+storage. Fetch, transfer targets and pointers, stack operations, writes,
+borrows, DOS buffers and allocation accounting still require ordinary RAM.

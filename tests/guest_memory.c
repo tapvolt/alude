@@ -119,8 +119,50 @@ static void linear_limit(void)
     assert(bytes[0] == 0xaa && bytes[0xffef] == 0xbb);
 }
 
+static void display_data(void)
+{
+    GuestMemory map = {bytes, sizeof bytes, 0x1ff0, sizeof bytes};
+    GuestDataMode mode = GUEST_DISPLAY_UNAVAILABLE;
+    uint8_t byte = 0xaa;
+    uint16_t word = 0xabba;
+    assert(!guest_data8(&map, GUEST_RAM_ONLY, 0x40, 0x4a, &byte) && byte == 0xaa);
+    assert(!guest_data16(&map, GUEST_RAM_ONLY, 0x40, 0x4c, &word) && word == 0xabba);
+    for (unsigned offset = 0x49; offset <= 0x4e; ++offset) {
+        int inside = offset >= 0x4a && offset <= 0x4d;
+        byte = 0xaa;
+        word = 0xabba;
+        assert(guest_data8(&map, mode, 0x40, offset, &byte) == inside);
+        assert(byte == (inside ? 0 : 0xaa));
+        int whole = inside && offset < 0x4d;
+        assert(guest_data16(&map, mode, 0x41, offset - 16, &word) == whole);
+        assert(word == (whole ? 0 : 0xabba));
+        assert(!guest_mapped(&map, 0x40, offset));
+        assert(!guest_write8(&map, 0x40, offset, 1));
+        assert(!guest_write16(&map, 0x40, offset, 1));
+    }
+    const uint8_t *span;
+    assert(!guest_borrow(&map, 0x40, 0x4a, 1, &span));
+    assert(!guest_data8(&map, mode, 0x40, 0x4a, NULL));
+    assert(!guest_data16(&map, mode, 0x40, 0x4a, NULL));
+    map.base = 0x44a;
+    map.length = 2;
+    bytes[0] = 0x34;
+    bytes[1] = 0x12;
+    assert(guest_data8(&map, mode, 0, 0x44a, &byte) && byte == 0x34);
+    assert(guest_data16(&map, mode, 0, 0x44a, &word) && word == 0x1234);
+    assert(!guest_data16(&map, mode, 0, 0x44b, &word) && word == 0x1234);
+    map.base = 0x44b;
+    assert(!guest_data16(&map, mode, 0, 0x44a, &word) && word == 0x1234);
+    map.length = 0;
+    assert(!guest_data8(&map, mode, 0, 0x44a, &byte) && byte == 0x34);
+    assert(!guest_data16(NULL, mode, 0, 0x44a, &word) && word == 0x1234);
+    map.length = map.capacity + 1;
+    assert(!guest_data16(&map, mode, 0, 0x44a, &word) && word == 0x1234);
+}
+
 int main(void)
 {
+    display_data();
     image_span();
     com_addresses();
     word_boundaries();

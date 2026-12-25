@@ -54,4 +54,8 @@ CpuStop cpu_decode_modrm(const Cpu *cpu, const GuestMemory *memory,
  * without committing stack or loop-counter changes. */
 CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value);
 
+/* Explicit data-read policy for callers that supply a guest environment. */
+CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
+                          uint8_t *value, GuestDataMode mode);
+
 #endif

@@ -594,6 +594,51 @@ static void cs_byte_immediate(void)
     assert(!memcmp(segment + 0x3200, "[Ss]", 4));
 }
 
+static void display_geometry(void)
+{
+    GuestMemory map = {segment, sizeof segment, 0x1ff0, sizeof segment};
+    static const struct {
+        uint8_t code[6];
+        CpuStop stop;
+    } cases[] = {
+        {{0x26, 0xa0, 0x4a, 0}, CPU_BUDGET}, /* ES:004A */
+        {{0xa1, 0x3b, 0}, CPU_BUDGET},       /* odd DS word */
+        {{0x26, 0xa0, 0x49, 0}, CPU_MEMORY},
+        {{0xa1, 0x3d, 0}, CPU_MEMORY},
+        {{0x26, 0xc6, 6, 0x4a, 0, 1}, CPU_MEMORY},
+        {{0xa3, 0x3a, 0}, CPU_MEMORY},
+        {{0x58}, CPU_MEMORY},                /* POP AX */
+        {{0xff, 0x16, 0x3a, 0}, CPU_MEMORY}  /* indirect CALL pointer */
+    };
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        Cpu cpu = split_cpu;
+        cpu.cs = 0x200;
+        cpu.es = cpu.ss = 0x40;
+        cpu.ds = 0x41; /* DS:003B aliases ES:004B */
+        cpu.reg[SP] = 0x4a;
+        Cpu expected = cpu;
+        memcpy(segment + 0x110, cases[i].code, 6);
+        size_t budget = 1;
+        uint8_t value;
+        assert(cpu_run_with_data(&cpu, &map, &budget, &value, GUEST_DISPLAY_UNAVAILABLE)
+               == cases[i].stop && !budget);
+        if (cases[i].stop == CPU_BUDGET) {
+            expected.reg[AX] = i ? 0 : 0x1200;
+            expected.ip += i ? 3 : 4;
+        }
+        check_cpu(&cpu, &expected);
+    }
+    Cpu cpu = split_cpu;
+    cpu.cs = 0x40;
+    cpu.ip = 0x4a;
+    Cpu expected = cpu;
+    size_t budget = 1;
+    uint8_t value;
+    assert(cpu_run_with_data(&cpu, &map, &budget, &value, GUEST_DISPLAY_UNAVAILABLE)
+           == CPU_FETCH && budget == 1);
+    check_cpu(&cpu, &expected);
+}
+
 static void es_direct_byte(void)
 {
     static const uint16_t offsets[] = {0x004a, 0x0301, 0xffff};
@@ -6082,6 +6127,7 @@ int main(void)
     split_operands();
     mul_word_memory();
     cs_byte_immediate();
+    display_geometry();
     es_direct_byte();
     es_indirect_call();
     es_push_word();

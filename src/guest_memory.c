@@ -44,6 +44,40 @@ int guest_read8(const GuestMemory *memory, uint16_t segment, uint16_t offset, ui
     return 1;
 }
 
+/* A partial RAM overlap must still fail as a single checked access. */
+static int unavailable_display(const GuestMemory *memory, GuestDataMode mode,
+                               uint16_t segment, uint16_t offset, unsigned width)
+{
+    if (mode != GUEST_DISPLAY_UNAVAILABLE || !guest_valid(memory))
+        return 0;
+    uint32_t start = (uint32_t)segment * 16ul + offset;
+    uint32_t end = start + width;
+    return start >= 0x44au && end <= 0x44eu &&
+           (end <= memory->base || start >= memory->base + memory->length);
+}
+
+int guest_data8(const GuestMemory *memory, GuestDataMode mode, uint16_t segment,
+                uint16_t offset, uint8_t *value)
+{
+    if (guest_read8(memory, segment, offset, value))
+        return 1;
+    if (!value || !unavailable_display(memory, mode, segment, offset, 1))
+        return 0;
+    *value = 0;
+    return 1;
+}
+
+int guest_data16(const GuestMemory *memory, GuestDataMode mode, uint16_t segment,
+                 uint16_t offset, uint16_t *value)
+{
+    if (guest_read16(memory, segment, offset, value))
+        return 1;
+    if (!value || !unavailable_display(memory, mode, segment, offset, 2))
+        return 0;
+    *value = 0;
+    return 1;
+}
+
 int guest_write8(GuestMemory *memory, uint16_t segment, uint16_t offset, uint8_t value)
 {
     uint8_t *p;

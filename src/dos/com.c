@@ -231,7 +231,8 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
         return result;
     for (;;) {
         uint8_t vector = 0;
-        CpuStop stop = cpu_run(&cpu, memory, &budget, &vector);
+        CpuStop stop = cpu_run_with_data(&cpu, memory, &budget, &vector,
+                                         GUEST_DISPLAY_UNAVAILABLE);
         result.ip = cpu.ip;
         result.value = vector;
         if (stop == CPU_FETCH) {

@@ -24,6 +24,13 @@ int guest_write8(GuestMemory *memory, uint16_t segment, uint16_t offset, uint8_t
 int guest_read16(const GuestMemory *memory, uint16_t segment, uint16_t offset, uint16_t *value);
 int guest_write16(GuestMemory *memory, uint16_t segment, uint16_t offset, uint16_t value);
 
+/* Only CPU data operands may opt into unavailable display geometry. */
+typedef enum { GUEST_RAM_ONLY, GUEST_DISPLAY_UNAVAILABLE } GuestDataMode;
+int guest_data8(const GuestMemory *memory, GuestDataMode mode, uint16_t segment,
+                uint16_t offset, uint8_t *value);
+int guest_data16(const GuestMemory *memory, GuestDataMode mode, uint16_t segment,
+                 uint16_t offset, uint16_t *value);
+
 /* Setup and I/O borrows end before guest execution. An empty borrow on a
  * valid map succeeds with NULL. Failure leaves the output unchanged. */
 int guest_borrow(const GuestMemory *memory, uint16_t segment, uint16_t offset,

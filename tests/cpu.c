@@ -930,6 +930,33 @@ static void push_immediate_byte(void)
     }
 }
 
+static void es_store_ds(void)
+{
+    static const uint8_t direct[] = {0x26, 0x8c, 0x1e, 0x3e, 0x08};
+    static const uint8_t bp[] = {0x26, 0x8c, 0x5e, 0x02};
+    GuestMemory map = split_map();
+    for (unsigned i = 0; i < 2; ++i) {
+        Cpu cpu = split_cpu;
+        cpu.ds = 0x1123;
+        Cpu expected = cpu;
+        size_t length = i ? sizeof bp : sizeof direct;
+        size_t offset = i ? 0x303 : 0x83e;
+        memcpy(segment, i ? bp : direct, length);
+        memcpy(segment + 0x1130 + offset - 1, "[Dd]", 4);
+        memcpy(segment + 0x1f00 + offset - 1, "[Ee]", 4);
+        memcpy(segment + 0x2f00 + offset - 1, "[Ss]", 4);
+        size_t budget = 1;
+        uint8_t value;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip += length;
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment, i ? bp : direct, length));
+        assert(!memcmp(segment + 0x1130 + offset - 1, "[Dd]", 4));
+        assert(!memcmp(segment + 0x1f00 + offset - 1, "[\x23\x11]", 4));
+        assert(!memcmp(segment + 0x2f00 + offset - 1, "[Ss]", 4));
+    }
+}
+
 static void es_push_word(void)
 {
     GuestMemory map = split_map();
@@ -3678,6 +3705,16 @@ static void split_faults(void)
         {{0x2e, 0x88}, 2, 0x303, 2, CPU_UNSUPPORTED}, /* no byte stores or loads */
         {{0x2e, 0x8b, 0x1e, 1, 3}, 5, 0x303, 0x202, CPU_MEMORY}, /* high byte missing */
         {{0x2e, 0x8b, 0xc2}, 3, 0x303, 3, CPU_UNSUPPORTED}, /* register source */
+        {{0x26, 0x8c, 0x1e, 1, 3}, 5, 0x303, 0x2202, CPU_MEMORY}, /* partial ES word */
+        {{0x26, 0x8c, 0x1e, 0xff, 0xff}, 5, 0x303, 0x3203, CPU_MEMORY},
+        {{0x26, 0x8c, 0xd8}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x26, 0x8c, 0x06, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
+        {{0x26, 0x8c, 0x0e, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
+        {{0x26, 0x8c, 0x16, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
+        {{0x26, 0x8c, 0x26, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
+        {{0x26, 0x8c, 0x2e, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
+        {{0x26, 0x8c, 0x36, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
+        {{0x26, 0x8c, 0x3e, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
         {{0x2e, 0x8c}, 2, 0x303, 2, CPU_FETCH},
         {{0x2e, 0x8c, 0x1e, 1}, 4, 0x303, 4, CPU_FETCH},
         {{0x2e, 0x8c, 0x1e, 1, 3}, 5, 0x303, 0x202, CPU_MEMORY},
@@ -4798,7 +4835,7 @@ static void lodsb_prefix_faults(uint8_t prefix)
             (next == 0x01 || next == 0x89 || next == 0x8a || next == 0xc7 ||
              next == 0xc4 || next == 0x80 || next == 0x81 || next == 0x38 || next == 0x8b ||
              next == 0x0b || next == 0xc6 || next == 0x88 || next == 0xff ||
-             next == 0xa0)))
+             next == 0xa0 || next == 0x8c)))
             continue;
         segment[1] = next;
         value = 0;
@@ -6535,6 +6572,7 @@ int main(void)
     es_direct_byte();
     es_indirect_call();
     push_immediate_byte();
+    es_store_ds();
     es_push_word();
     es_byte_register();
     es_byte_immediate();

@@ -512,6 +512,61 @@ static void split_operands(void)
     check_cpu(&cpu, &expected);
 }
 
+static void es_push_word(void)
+{
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu;
+    cpu.reg[BX] = 0x301;
+    Cpu expected = cpu;
+    memcpy(segment, "\x26\xff\x77\x02\x26\xff\x37", 7);
+    memcpy(segment + 0x2201, "abcd", 4);
+    memcpy(segment + 0x31fe, "[....]", 6);
+    uint8_t value;
+    for (unsigned step = 0; step < 2; ++step) {
+        size_t budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip += step ? 3 : 4;
+        expected.reg[SP] -= 2;
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment + 0x31fe, step ? "[abcd]" : "[..cd]", 6));
+        assert(!memcmp(segment + 0x2201, "abcd", 4));
+    }
+
+    static const struct {
+        uint8_t modrm;
+        size_t length;
+        CpuStop stop;
+    } faults[] = {
+        {0x77, 3, CPU_FETCH},       /* missing disp8 */
+        {0xf0, 0x3203, CPU_UNSUPPORTED}, /* register PUSH */
+        {0x37, 0x2202, CPU_MEMORY}, /* only source low byte */
+        {0x37, 0x3202, CPU_MEMORY}  /* only stack low byte */
+    };
+    for (unsigned i = 0; i < sizeof faults / sizeof faults[0]; ++i) {
+        map = split_map();
+        map.length = faults[i].length;
+        segment[2] = faults[i].modrm;
+        cpu = split_cpu;
+        cpu.reg[BX] = 0x301;
+        expected = cpu;
+        size_t budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &value) == faults[i].stop && !budget);
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", "[Ee]", "[Ss]");
+    }
+    for (unsigned ext = 0; ext < 8; ++ext) {
+        if (ext == 6)
+            continue;
+        map = split_map();
+        segment[2] = (uint8_t)(7 | (ext << 3));
+        cpu = split_cpu;
+        size_t budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_UNSUPPORTED && !budget);
+        check_cpu(&cpu, &split_cpu);
+        check_windows("[Dd]", "[Ee]", "[Ss]");
+    }
+}
+
 static void es_byte_register(void)
 {
     static const struct {
@@ -4184,7 +4239,7 @@ static void lodsb_prefix_faults(uint8_t prefix)
         if (next == 0xac || (prefix == 0x26 &&
             (next == 0x01 || next == 0x89 || next == 0x8a || next == 0xc7 ||
              next == 0xc4 || next == 0x81 || next == 0x38 || next == 0x8b ||
-             next == 0x0b || next == 0xc6 || next == 0x88)))
+             next == 0x0b || next == 0xc6 || next == 0x88 || next == 0xff)))
             continue;
         segment[1] = next;
         value = 0;
@@ -5783,6 +5838,7 @@ int main(void)
 
     code_window();
     split_operands();
+    es_push_word();
     es_byte_register();
     es_byte_immediate();
     es_word_reads();

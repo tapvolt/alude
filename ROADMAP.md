@@ -311,6 +311,7 @@
 - [x] [Host diagnosis](docs/research/sort-reference.md) at 640 and 73 KiB. Add directional MOVSW, CS byte subtraction and bare SCASW.
 - [x] Verify the checked far transfers and unpacker arithmetic. At 73 KiB SCASW faults outside the arena. At 640 KiB all four host cases reach INT 21h/AH=65h.
 - [x] Implement `CBW` (`98`). CPU tests check sign extension at 00h, 7Fh, 80h and FFh with stale AH, one-byte IP advance and preserved flags and other registers.
+- [x] Support `PUSH ES:m16` (`26 FF /6`) at 0210:074B. CPU tests check odd source and stack words, push order and fault atomicity.
 - [x] Support memory-only `MOV ES:m8,r8` (`26 88 /r`) at 0210:1328. CPU tests cover AL, AH, BH, BP override, preserved state and faults.
 - [x] Support `MOV ES:m8,imm8` (`26 C6 /0`) at 0210:12FF with checked byte stores, BP override and fault tests.
 - [x] Support memory-only `MOV r16,ES:m16` and `OR r16,ES:m16`. CPU tests cover the pair at 0210:0B50 with synthetic odd operands, BP addressing, flags and faults.

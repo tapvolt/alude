@@ -404,12 +404,21 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix)
         return lods(cpu, memory, prefix == 0x36 ? cpu->ss : cpu->es, 1);
     if (prefix != 0x26 || (next != 0x01 && next != 0x89 && next != 0x8a && next != 0xc7 &&
                            next != 0xc4 && next != 0x81 && next != 0x38 &&
-                           next != 0x8b && next != 0x0b && next != 0xc6 && next != 0x88))
+                           next != 0x8b && next != 0x0b && next != 0xc6 && next != 0x88 &&
+                           next != 0xff))
         return CPU_UNSUPPORTED;
     if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
         return CPU_FETCH;
     if (next == 0xc4)
         return load_far_pointer(cpu, memory, &modrm, cpu->es, &cpu->es);
+    if (next == 0xff) { /* PUSH ES:m16 */
+        uint16_t word;
+        if (!modrm.is_memory || modrm.reg != 6)
+            return CPU_UNSUPPORTED;
+        if (!guest_read16(memory, cpu->es, modrm.offset, &word))
+            return CPU_MEMORY;
+        return push_word(cpu, memory, word);
+    }
     if (next == 0x8b || next == 0x0b) { /* MOV or OR r16,ES:m16 */
         uint16_t word;
         if (!modrm.is_memory)

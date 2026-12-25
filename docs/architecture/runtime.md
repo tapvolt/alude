@@ -283,7 +283,9 @@ Only the word, those five flags and IP can change. Exact exhaustion stops at the
 
 Unprefixed `PUSH r/m16` (`FF /6`) saves **data**, not a return IP. There is no CS target check, even for `FFFFh`. `FF F0`–`FF F7` act like `50`–`57`: save the original register except for [`PUSH SP`](../decisions/0016-push-sp.md), where both `FF F4` and `54` save the decremented SP. `FF 34` reads `[SI]`, not SP.
 
-For memory, compute the 16-bit effective offset using the original registers. Read the whole word through SS for BP-based addresses or DS otherwise, including direct disp16. Only then write it little-endian at SS:(SP−2) and commit SP. Exact and one-byte overlaps through aliases use the original word. Odd words work. SP=0 pushes at `FFFEh`; SP=1 fails. Either word starting at `FFFFh` or missing a mapped byte gives `CPU_MEMORY` at `FF` with no state change.
+The ES override (`26 FF /6`) accepts only memory sources. It reads through ES even for BP forms and always pushes through SS. Fetch, unsupported-form and memory faults report the prefix IP. A successful prefixed push consumes one unit and advances IP by 3–5 bytes.
+
+For unprefixed memory, compute the 16-bit effective offset using the original registers. Read the whole word through SS for BP-based addresses or DS otherwise, including direct disp16. Only then write it little-endian at SS:(SP−2) and commit SP. Exact and one-byte overlaps through aliases use the original word. Odd words work. SP=0 pushes at `FFFEh`; SP=1 fails. Either word starting at `FFFFh` or missing a mapped byte gives `CPU_MEMORY` at `FF` with no state change.
 
 Success changes only IP, SP and the two stack bytes, preserving every FLAGS bit. IP advances past the full encoding (2–4 bytes). Exact exhaustion gives `CPU_BUDGET` there without fetching. A later fetch sees any overwritten code and cannot undo the push.
 

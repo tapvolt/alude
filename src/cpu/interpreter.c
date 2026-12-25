@@ -694,11 +694,11 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
             } else {
                 exchange_regs(cpu, modrm.reg, modrm.rm, op == 0x86 ? 8u : 16u);
             }
-        } else if (op == 0xd1 || op == 0xd2 || op == 0xd3) { /* SHL r16,1 or SHL r8/r16,CL or SHR r16,CL */
+        } else if (op == 0xd1 || op == 0xd2 || op == 0xd3) { /* SHL/SHR r16,1 or CL, SHL r8,CL */
             CpuModRm modrm;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
                 goto fetch_fault;
-            if (modrm.is_memory || (modrm.reg != 4 && (op != 0xd3 || modrm.reg != 5)))
+            if (modrm.is_memory || (modrm.reg != 4 && (op == 0xd2 || modrm.reg != 5)))
                 goto unsupported;
             /* Use the original CL, including when CX is the destination. */
             shift_reg(cpu, modrm.rm, op == 0xd2 ? 8 : 16,

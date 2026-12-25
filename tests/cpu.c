@@ -3124,6 +3124,8 @@ static void split_faults(void)
         {{0xa3, 1, 3}, 3, 0x303, 0x1202, CPU_MEMORY},
         {{0xd0}, 1, 1, 1, CPU_UNSUPPORTED}, /* implicit one, byte */
         {{0xd1}, 1, 1, 1, CPU_FETCH},
+        {{0xd1, 0x2f}, 2, 1, 2, CPU_UNSUPPORTED}, /* SHR [BX],1 */
+        {{0xd2, 0xe8}, 2, 1, 2, CPU_UNSUPPORTED}, /* SHR AL,CL */
         {{0xd2, 0x24}, 2, 1, 2, CPU_UNSUPPORTED}, /* byte memory by CL */
         {{0xc0}, 1, 1, 1, CPU_UNSUPPORTED}, /* immediate counts */
         {{0xc1}, 1, 1, 1, CPU_UNSUPPORTED},
@@ -5206,6 +5208,37 @@ static void expect_shift(Cpu *cpu, unsigned dest, int right)
     cpu->reg[dest] = word;
 }
 
+static void shr_word_one(void)
+{
+    static const struct {
+        uint8_t modrm;
+        uint16_t input, result, flags;
+    } cases[] = {
+        {0xe8, 3, 1, CPU_FLAG_CF},
+        {0xe8, 0x8000, 0x4000, CPU_FLAG_OF | CPU_FLAG_PF},
+        {0xeb, 0, 0, CPU_FLAG_ZF | CPU_FLAG_PF},
+        {0xe9, 0x8007, 0x4003, CPU_FLAG_CF | CPU_FLAG_OF | CPU_FLAG_PF}
+    };
+    uint8_t code[] = {0xd1, 0};
+    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        Cpu cpu = split_cpu;
+        code[1] = cases[i].modrm;
+        unsigned dest = code[1] & 7u;
+        cpu.reg[dest] = cases[i].input;
+        cpu.flags = CPU_FLAG_DF | CPU_FLAG_IF | CPU_FLAG_AF | CPU_FLAG_SF |
+                    CPU_FLAG_ZF | CPU_FLAG_PF | CPU_FLAG_CF | CPU_FLAG_OF;
+        Cpu expected = cpu;
+        expected.ip += 2;
+        expected.reg[dest] = cases[i].result;
+        expected.flags = CPU_FLAG_DF | CPU_FLAG_IF | cases[i].flags;
+        size_t budget = 1;
+        uint8_t value;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        check_cpu(&cpu, &expected);
+    }
+}
+
 static void shift_registers(void)
 {
     /* Only the encoding is mapped. SP is data; CX supplies its own count. */
@@ -6035,6 +6068,7 @@ int main(void)
     neg_registers();
     neg_wrap();
     f7_faults();
+    shr_word_one();
     shift_registers();
     shift_faults();
     argument_path_instructions();

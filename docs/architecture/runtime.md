@@ -181,7 +181,7 @@ Unprefixed `D3 /4` (`SHL`, also `SAL`) and `D3 /5` (`SHR`) require `mod=11b`. Re
 
 Fetch `D3`, ModR/M and any displacement through CS before testing the form, even with CL=0. Missing bytes give `CPU_FETCH`. Memory forms and other extensions give `CPU_UNSUPPORTED` reporting `D3` without operand access. Both faults preserve guest state at the opcode. Fetching `D3` pays one unit regardless of count or later decode failure. Success advances IP by two with 16-bit wrap; exact exhaustion stops there before another fetch.
 
-Unprefixed `SHL r16,1` (`D1 /4`, `mod=11b`) uses the same single-bit result and flags independently of CL. Other `D1` forms follow the same decode and rejection order as `D3`.
+Unprefixed register `SHL r16,1` (`D1 /4`) and `SHR r16,1` (`D1 /5`) use the same single-bit result and flags independently of CL. Other `D1` forms follow the same decode and rejection order as `D3`.
 
 ## Register immediate TEST
 

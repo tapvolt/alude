@@ -36,7 +36,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | ES memory override | `26` with direct `MOV AL,ES:moffs8` (`A0 iw`), ADD (`01`), MOV (`88`, `89`, `8A`, `8B`, `C6 /0`, `C7 /0`), OR (`0B`), LES (`C4`) and memory-only CALL (`FF /2`) and PUSH (`FF /6`) |
 | [Memory POP](runtime.md#popping-a-word-into-memory) | Unprefixed `POP m16` (`8F /0`, `mod` ≠ `11b`), DS or BP-based SS destination only |
 | Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 (`40`–`4F`) and r/m8 (`FE /0`, `/1`) |
-| [ES comparisons](runtime.md#es-comparisons) | `CMP m16,imm16` (`26 81 /7 iw`, 24 forms) and `CMP m8,r8` (`26 38 /r`, 24 forms × 8 registers). ES memory first, no write. |
+| [ES comparisons](runtime.md#es-comparisons) | `CMP m8,imm8` (`26 80 /7 ib`, 24 forms), `CMP m16,imm16` (`26 81 /7 iw`, 24 forms) and `CMP m8,r8` (`26 38 /r`, 24 forms × 8 registers). ES memory first, no write. |
 | [Memory word increment and decrement](runtime.md#decrementing-a-memory-word) | Unprefixed `INC m16` (`FF /0`) and `DEC m16` (`FF /1`), all 24 memory forms. |
 | [Set carry](runtime.md#set-carry) | Unprefixed `STC` (`F9`), one byte and one unit. Sets CF without changing any other FLAGS bit. `CLC` and `CMC` remain unsupported. |
 | [Guest interrupt flag](runtime.md#guest-interrupt-flag) | Unprefixed `CLI` (`FA`) clears IF and `STI` (`FB`) sets IF. Neither masks software `INT` or affects host interrupts. |

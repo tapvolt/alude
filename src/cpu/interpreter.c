@@ -421,7 +421,7 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         return CPU_OK;
     }
     if (prefix != 0x26 || (next != 0x01 && next != 0x89 && next != 0x8a && next != 0xc7 &&
-                           next != 0xc4 && next != 0x81 && next != 0x38 &&
+                           next != 0xc4 && next != 0x80 && next != 0x81 && next != 0x38 &&
                            next != 0x8b && next != 0x0b && next != 0xc6 && next != 0x88 &&
                            next != 0xff))
         return CPU_UNSUPPORTED;
@@ -497,13 +497,20 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         if (!guest_data16(memory, mode, cpu->es, modrm.offset, &word))
             return CPU_MEMORY;
         flags_sub(cpu, word, immediate, word - immediate, 16, 0);
-    } else { /* CMP m8, r8 */
+    } else { /* CMP ES:m8,imm8 or ES:m8,r8 */
         uint8_t byte, source;
+        if (next == 0x80) {
+            if (!fetch_byte(memory, cpu->cs, &cpu->ip, &source))
+                return CPU_FETCH;
+            if (modrm.reg != 7)
+                return CPU_UNSUPPORTED;
+        } else {
+            source = reg8(cpu, modrm.reg);
+        }
         if (!modrm.is_memory)
             return CPU_UNSUPPORTED;
         if (!guest_data8(memory, mode, cpu->es, modrm.offset, &byte))
             return CPU_MEMORY;
-        source = reg8(cpu, modrm.reg);
         flags_sub(cpu, byte, source, byte - source, 8, 0);
     }
     return CPU_OK;

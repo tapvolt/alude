@@ -1069,6 +1069,53 @@ static void es_cmp_byte(void)
     check_windows("[Dd]", "[Ee]", "[Ss]");
 }
 
+static void es_cmp_immediate_byte(void)
+{
+    for (unsigned byte = 0; byte <= 1; ++byte) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        cpu.reg[BX] = 0x301;
+        Cpu expected = cpu;
+        memcpy(segment, "\x26\x80\x3f\x00\x75\x02", 6); /* CMP ES:[BX],0; JNE +2 */
+        segment[0x2201] = (uint8_t)byte;
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.ip += 4;
+        expected.flags = 0x0202 | (byte ? 0 : CPU_FLAG_ZF | CPU_FLAG_PF);
+        check_cpu(&cpu, &expected);
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.ip += byte ? 4 : 2;
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", byte ? "[\x01" "e]" : "[\0e]", "[Ss]");
+    }
+
+    static const struct {
+        uint8_t left, right;
+        uint16_t flags;
+    } cases[] = {
+        {0x80, 1, CPU_FLAG_OF | CPU_FLAG_AF}, /* 7Fh */
+        {0, 0xff, CPU_FLAG_CF | CPU_FLAG_AF}, /* 01h */
+        {0x7f, 0xff, CPU_FLAG_CF | CPU_FLAG_OF | CPU_FLAG_SF}, /* 80h */
+        {0xff, 0, CPU_FLAG_SF | CPU_FLAG_PF}
+    };
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        cpu.flags = 0xffff;
+        Cpu expected = cpu;
+        memcpy(segment, "\x26\x80\x7e\x00", 4); /* CMP ES:[BP+0],imm8 */
+        segment[4] = cases[i].right;
+        segment[0x2201] = cases[i].left;
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.ip += 5;
+        expected.flags = 0xf72a | cases[i].flags;
+        check_cpu(&cpu, &expected);
+        char es[] = "[Ee]";
+        es[1] = (char)cases[i].left;
+        check_windows("[Dd]", es, "[Ss]");
+        assert(segment[4] == cases[i].right);
+    }
+}
+
 static void es_cmp_modrm(uint8_t op)
 {
     static const uint8_t sources[] = {1, 2, 3, 7, 0x91, 0x42, 0x63, 0}; /* AL through BH */
@@ -1104,7 +1151,9 @@ static void es_cmp_modrm(uint8_t op)
             memcpy(bytes + length, "\xfd\xff", 2);
             length += 2;
         }
-        if (op == 0x81) {
+        if (op == 0x80)
+            bytes[length++] = 0xff;
+        else if (op == 0x81) {
             memcpy(bytes + length, "\x39\x8b", 2);
             length += 2;
         }
@@ -1114,7 +1163,7 @@ static void es_cmp_modrm(uint8_t op)
             if (op == 0x81)
                 memcpy(bytes + data, "\x39\x8b", 2);
             else
-                bytes[data] = sources[reg];
+                bytes[data] = op == 0x80 ? 0xff : sources[reg];
         }
         memcpy(original, bytes, sizeof bytes);
 
@@ -4652,13 +4701,13 @@ static void lodsb_prefix_faults(uint8_t prefix)
     check_cpu(&cpu, &split_cpu);
     assert(!memcmp(segment + COM_ENTRY, code, sizeof code));
 
-    /* es_cmp_modrm checks both comparisons with the same two-byte limit. */
+    /* es_cmp_modrm checks all three comparisons with the same two-byte limit. */
     map = limited(split_map(), 2);
     segment[0] = prefix;
     for (unsigned next = 0; next < 256; ++next) {
         if (next == 0xac || (prefix == 0x26 &&
             (next == 0x01 || next == 0x89 || next == 0x8a || next == 0xc7 ||
-             next == 0xc4 || next == 0x81 || next == 0x38 || next == 0x8b ||
+             next == 0xc4 || next == 0x80 || next == 0x81 || next == 0x38 || next == 0x8b ||
              next == 0x0b || next == 0xc6 || next == 0x88 || next == 0xff ||
              next == 0xa0)))
             continue;
@@ -6324,6 +6373,8 @@ int main(void)
     es_word_reads();
     es_cmp_word();
     es_cmp_byte();
+    es_cmp_immediate_byte();
+    es_cmp_modrm(0x80);
     es_cmp_modrm(0x81);
     es_cmp_modrm(0x38);
     es_cmp_wrap();

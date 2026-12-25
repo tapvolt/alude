@@ -595,21 +595,26 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
             CpuModRm modrm;
             if (!fetch_byte(memory, cpu->cs, &cpu->ip, &next))
                 goto fetch_fault;
-            if (next != 0x80 && next != 0x89 && next != 0x8c && next != 0x8e && next != 0x8f && next != 0xff)
+            if (next != 0x80 && next != 0x89 && next != 0x8c && next != 0x8e && next != 0x8f &&
+                next != 0xc6 && next != 0xff)
                 goto unsupported;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
                 goto fetch_fault;
             if (!modrm.is_memory)
                 goto unsupported;
-            if (next == 0x80) { /* SUB byte [CS:offset], imm8 */
+            if (next == 0x80 || next == 0xc6) { /* SUB or MOV CS:m8,imm8 */
                 uint8_t immediate, *target;
-                if (modrm.reg != 5)
+                if (modrm.reg != (next == 0x80 ? 5 : 0))
                     goto unsupported;
                 if (!fetch_byte(memory, cpu->cs, &cpu->ip, &immediate))
                     goto fetch_fault;
                 if (!guest_borrow_mut(memory, cpu->cs, modrm.offset, 1, &target)) {
                     stop = CPU_MEMORY;
                     goto fault;
+                }
+                if (next == 0xc6) {
+                    *target = immediate;
+                    continue;
                 }
                 unsigned result = *target - immediate;
                 flags_sub(cpu, *target, immediate, result, 8, 0);

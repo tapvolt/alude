@@ -303,6 +303,8 @@ Both words may be odd. A word at `FFFEh` fits (SP wraps to zero if popped there)
 
 ## CS word stores
 
+`MOV CS:m8,imm8` (`2E C6 /0`) requires a memory destination. Fetch the entire displacement and immediate before checking the destination byte through CS, even for BP addressing. A successful store preserves all flags and registers except IP. The following fetch sees the modified byte. A truncated operand or inaccessible destination leaves memory intact and reports the prefix IP.
+
 CS also accepts byte SUB (2E 80 /5 ib). Decode the displacement and immediate
 before borrowing the destination byte at CS:offset. The subtraction uses the
 ordinary byte flags and writes the low byte, including for self-modifying code.

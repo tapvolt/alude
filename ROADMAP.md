@@ -324,6 +324,7 @@
 ## Phase 2O — MORE with short redirected input
 
 - [ ] Review the [external MORE package](docs/research/engines.md#freedos-more--external-research-only), select one executable by hash and confirm the permitted runs. Capture independent FreeDOS stdout bytes and exit status first for empty input, short CRLF lines and an unterminated final line. Use redirected stdin and stdout without arguments and stay below one screen.
+- [x] Support `MOV CS:m8,imm8` (`2E C6 /0`). Synthetic tests cover the direct store at 0210:00F0, next-instruction modification, BP addressing and faults.
 - [x] Support memory-only `CALL word ES:[BX+disp8]` and the other ES memory forms (`26 FF /2`). Synthetic tests cover the encoding at 0210:0210, odd BP sources, stack aliasing, RET and fault atomicity.
 - [ ] Compare the same cases under isolation, starting on the host. Check for prompts, console dependencies and newline changes. Reproduce the first divergence with an original fixture before implementing a general fix. Leave interactive paging and file arguments for later.
 

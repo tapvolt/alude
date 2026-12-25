@@ -562,6 +562,38 @@ static void mul_word_memory(void)
     }
 }
 
+static void cs_byte_immediate(void)
+{
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu;
+    cpu.ip = 0x1e1;
+    memcpy(segment + 0xe1, "\x2e\xc6\x06\xe7\x01\x72\xf4\x02\x90", 9);
+    segment[0x10e7] = 0x55; /* DS:01E7 */
+    Cpu expected = cpu;
+    uint8_t value;
+    size_t budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip = 0x1e7;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0xe6, "\x72\x72\x02", 3));
+    assert(segment[0x10e7] == 0x55);
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip = 0x1eb; /* fetched patched JB +2 with carry set */
+    check_cpu(&cpu, &expected);
+
+    cpu = split_cpu;
+    expected = cpu;
+    memcpy(segment, "\x2e\xc6\x46\x00\xa5", 5); /* MOV byte CS:[BP+0],A5h */
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip += 5;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0x200, "[\xa5" "c]", 4));
+    assert(!memcmp(segment + 0x1200, "[Dd]", 4));
+    assert(!memcmp(segment + 0x3200, "[Ss]", 4));
+}
+
 static void es_indirect_call(void)
 {
     /* BX+2 selects ES:0008. BP+0 selects an odd ES offset. */
@@ -3122,7 +3154,7 @@ static void split_faults(void)
     /* CS:00ff is below the map, but DS/ES/SS:00ff are mapped. Shorten
      * the map by one to leave only the low byte of SS:0301. */
     static const struct {
-        uint8_t code[5], length;
+        uint8_t code[6], length;
         uint16_t sp;
         size_t mapped_length;
         CpuStop stop;
@@ -3244,6 +3276,10 @@ static void split_faults(void)
         {{0x2e, 0x8c, 0x1e, 1, 3}, 5, 0x303, 0x202, CPU_MEMORY},
         {{0x2e, 0x8c, 0xd8}, 3, 0x303, 3, CPU_UNSUPPORTED},
         {{0x2e, 0x8c, 6, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
+        {{0x2e, 0xc6, 6, 1, 3, 0x72}, 6, 0x303, 0x201, CPU_MEMORY},
+        {{0x2e, 0xc6, 0xc0}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x2e, 0xc6, 0x0f}, 3, 0x303, 0x3203, CPU_UNSUPPORTED},
+        {{0x2e, 0xc6, 0x3f}, 3, 0x303, 0x3203, CPU_UNSUPPORTED},
         {{0x2e, 0x80, 0x2e, 1, 3}, 5, 0x303, 5, CPU_FETCH},
         {{0x2e, 0x80, 0xe8}, 3, 0x303, 3, CPU_UNSUPPORTED},
         {{0x2e, 0x80, 0x06, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
@@ -6006,6 +6042,7 @@ int main(void)
     code_window();
     split_operands();
     mul_word_memory();
+    cs_byte_immediate();
     es_indirect_call();
     es_push_word();
     es_byte_register();

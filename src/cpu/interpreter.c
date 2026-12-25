@@ -870,6 +870,14 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             stop = pop_word(cpu, memory, op == 0x07 ? &cpu->es : &cpu->ds);
             if (stop != CPU_OK)
                 goto fault;
+        } else if (op == 0x6a) { /* PUSH sign-extended imm8 */
+            uint8_t byte;
+            if (!fetch_byte(memory, cpu->cs, &cpu->ip, &byte))
+                goto fetch_fault;
+            uint16_t word = (uint16_t)(byte & 0x80u ? byte | 0xff00u : byte);
+            stop = push_word(cpu, memory, word);
+            if (stop != CPU_OK)
+                goto fault;
         } else if (op >= 0x50u && op <= 0x57u) {
             stop = push_operand(cpu, memory, cpu->reg[op & 7u], op == 0x54);
             if (stop != CPU_OK)

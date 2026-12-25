@@ -326,6 +326,8 @@ Only the word, those five flags and IP can change. Exact exhaustion stops at the
 
 ## Pushing a register or memory word
 
+Unprefixed `6A ib` (80186+ guest extension) fetches the immediate before accessing SS. Sign-extend bit 7 through bits 8–15 and push the resulting word with FLAGS preserved. Success advances IP by two and consumes one budget unit. A missing byte gives `CPU_FETCH`. An incomplete destination gives `CPU_MEMORY` with both stack bytes and SP preserved. Opcode `68` remains unsupported.
+
 Unprefixed `PUSH r/m16` (`FF /6`) saves **data**, not a return IP. There is no CS target check, even for `FFFFh`. `FF F0`–`FF F7` act like `50`–`57`: save the original register except for [`PUSH SP`](../decisions/0016-push-sp.md), where both `FF F4` and `54` save the decremented SP. `FF 34` reads `[SI]`, not SP.
 
 The ES override (`26 FF /6`) accepts only memory sources. It reads through ES even for BP forms and always pushes through SS. Fetch, unsupported-form and memory faults report the prefix IP. A successful prefixed push consumes one unit and advances IP by 3–5 bytes.

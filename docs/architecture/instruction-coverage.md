@@ -26,7 +26,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Directional byte scans](runtime.md#directional-byte-scans) | `REPNE SCASB` (`F2 AE`, also `REPNZ SCASB`), AL compared with ES:DI, bare `SCASW` (`AF`) compares AX with ES:DI |
 | [Repeated byte comparison](runtime.md#execution-bounds) | `REPE CMPSB` (`F3 A6`), DS:SI compared with ES:DI |
 | [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) through DS:SI; `ES:LODSB` (`26 AC`, AL) through ES:SI and `SS:LODSB` (`36 AC`, AL) through SS:SI |
-| [Word pushes](runtime.md#pushing-a-register-or-memory-word) | Unprefixed `PUSH r16` (`50`–`57`) and `PUSH r/m16` (`FF /6`), all eight registers and all 24 memory forms |
+| [Word pushes](runtime.md#pushing-a-register-or-memory-word) | Unprefixed `PUSH imm8` (`6A ib`, sign-extended word, 80186+), `PUSH r16` (`50`–`57`) and `PUSH r/m16` (`FF /6`), all eight registers and all 24 memory forms |
 | [ES and FLAGS stack operations](runtime.md#es-and-flags-stack-operations) | Unprefixed `PUSH ES` (`06`), `POP ES` (`07`) and `PUSHF` (`9C`) |
 | Stack and calls | `PUSH SS` (`16`), `POP r16` (`58`–`5F`), unprefixed [PUSH CS (`0E`)](runtime.md#saving-cs), [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL` (`E8`), near `RET`, `RET imm16` |
 | [Far transfers](runtime.md#same-cs-returns) | `RETF` (`CB`), `RETF imm16` (`CA iw`) and direct far JMP (`EA`) accept mapped CS:IP pairs. `CA` skips an unsigned byte count after the frame. |
@@ -108,7 +108,7 @@ It can therefore produce `FFFFh`; the register-only encoding is unsupported.
 `PUSH DS` and `POP DS` preserve FLAGS and use SS even when DS is unmapped.
 `PUSH CS` saves the segment value without changing CS. A following near call
 pushes only IP in a separate instruction. `POP CS` (`0F`), SS stack
-forms and immediate `PUSH` remain unsupported.
+forms and `PUSH imm16` (`68`) remain unsupported.
 
 `CB` checks both SS words before testing CS equality and then the target
 byte. A different saved CS gives `CPU_UNSUPPORTED` even for an alias.

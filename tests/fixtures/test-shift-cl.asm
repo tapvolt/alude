@@ -34,6 +34,10 @@ org 0x100
     shl cx, 4               ; C1 E1 04
     cmp cx, 0x10
     jne failed
+    push byte -128
+    pop ax
+    cmp ax, 0xff80
+    jne failed
     cpu 8086
     cmp sp, bp
     jne failed

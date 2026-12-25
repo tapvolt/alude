@@ -899,6 +899,37 @@ static void es_indirect_call(void)
     }
 }
 
+static void push_immediate_byte(void)
+{
+    static const struct {
+        uint8_t byte;
+        uint16_t sp;
+        uint16_t word;
+    } cases[] = {
+        {0x00, 0x303, 0x0000}, {0x7f, 0x305, 0x007f},
+        {0x80, 0, 0xff80}, {0xff, 0x307, 0xffff}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        Cpu cpu = split_cpu;
+        cpu.ss = 0x1000;
+        cpu.reg[SP] = cases[i].sp;
+        Cpu expected = cpu;
+        expected.ip += 2;
+        expected.reg[SP] -= 2;
+        size_t offset = expected.reg[SP];
+        memset(wide + offset - 1, 0xa5, 4);
+        wide[COM_ENTRY] = 0x6a;
+        wide[COM_ENTRY + 1] = cases[i].byte;
+        size_t budget = 1;
+        uint8_t value;
+        assert(cpu_run(&cpu, &wide_map, &budget, &value) == CPU_BUDGET && !budget);
+        check_cpu(&cpu, &expected);
+        assert(wide[offset - 1] == 0xa5 && wide[offset + 2] == 0xa5);
+        assert(wide[offset] == (cases[i].word & 0xffu));
+        assert(wide[offset + 1] == cases[i].word >> 8);
+    }
+}
+
 static void es_push_word(void)
 {
     GuestMemory map = split_map();
@@ -3558,6 +3589,10 @@ static void split_faults(void)
         {{0xe8, 0xfd, 0xff}, 3, 0x303, 0x3202, CPU_MEMORY}, /* valid target */
         {{0xc2, 6, 0}, 3, 0x301, 0x3202, CPU_MEMORY},      /* RET: incomplete word */
         {{0xc2, 6, 0}, 3, 0x301, 0x3203, CPU_FETCH},       /* RET: target 7353 */
+        {{0x6a}, 1, 0x303, 1, CPU_FETCH}, /* missing byte before bad stack */
+        {{0x6a, 0x80}, 2, 0x303, 0x3202, CPU_MEMORY}, /* low byte only */
+        {{0x6a, 0xff}, 2, 1, 0x3203, CPU_MEMORY}, /* word at FFFF */
+        {{0x68}, 1, 0x303, 1, CPU_UNSUPPORTED},
         {{0x50}, 1, 0x303, 0x3202, CPU_MEMORY},
         {{0x5c}, 1, 0x301, 0x3202, CPU_MEMORY},
         {{0x1e}, 1, 0x303, 0x3202, CPU_MEMORY}, /* SS:0301 low byte only */
@@ -6499,6 +6534,7 @@ int main(void)
     display_arithmetic();
     es_direct_byte();
     es_indirect_call();
+    push_immediate_byte();
     es_push_word();
     es_byte_register();
     es_byte_immediate();

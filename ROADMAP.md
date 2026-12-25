@@ -338,6 +338,7 @@
 
 ## Phase 2P — TEE without file operands
 
+- [x] Support [sign-extended PUSH imm8](docs/architecture/runtime.md#pushing-a-register-or-memory-word) (`6A ib`) for TEE startup.
 - [x] Support register-only [SHL r16,imm8](docs/architecture/runtime.md#word-shifts-by-cl) for TEE startup (`C1 E1 04`).
 
 - [x] [Review the TEE source](docs/research/engines.md#freedos-tee--external-research-only) for a zero-operand path. It copies stdin to stdout without opening an output file.

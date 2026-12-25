@@ -51,6 +51,29 @@ archive and executable SHA-256 digests locally. Keep both external. Redistributi
 requires preserving notices and licence, meeting GPLv2 corresponding source
 requirements for binaries and checking individual archive members' terms.
 
+## FreeDOS MORE — external research only
+
+Static inspection of the local `more.zip` (69,829 bytes, SHA-256
+`a968c39b4de3a946f0d8e3138668991b97c328c8c95f2a380e249e6fd11da91e`).
+`APPINFO/MORE.LSM` identifies Jim Hall’s MORE 4.3a, maintained by Imre,
+modified 2026-03-13.7, with [FDOS/more](https://github.com/FDOS/more)
+as primary site. The [FreeDOS 1.4 catalogue](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/html/en/base/more/20260313.7/index.html)
+lists CRC32 `6279fa2a`, which matches the local archive. A fresh read of
+the [base package](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/base/more.zip)
+matched the archive SHA-256 above. Select `BIN/MORE.EXE` for the first comparison.
+
+| Archive member | Bytes | SHA-256 |
+|---|---:|---|
+| `BIN/MORE.EXE` | 6,942 | `d57bba5d16674ed48f6bb5bf8634bc55f33d14d1171df9d52e4a425fc6a57239` |
+| `BIN/_MORE.EXE` | 5,873 | `d2c4d26b1e0b6ce521d9ed1c5f3037dcc659b866cc9defcc1bf2ac80e9b416bc` |
+
+The LSM lists GPLv2. `SOURCE/MORE/MORE.C` credits Jim Hall (1994–2002)
+and permits GPLv2 or later. See `DOC/MORE/GPL-20.TXT` and
+`DOC/MORE/README`. Keep the archive, executables and source external.
+Before any redistribution verify each component’s terms, preserve notices
+and licence text and provide corresponding source under the applicable GPL.
+Static inspection only. Execution requires separate approval.
+
 ## Redistribution gate
 
 Before importing anything, record exact files, revisions, copyright holders and compatible terms here. Distributing a combined GPL derivative generally requires GPL-compatible licensing, notices, licence and corresponding source or a compliant offer. MIT requires preserving notices; CC0 does not clear third-party rights. Running tools separately is not copying an emulator. No ALUDE distribution licence has been selected yet.

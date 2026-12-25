@@ -1,6 +1,6 @@
 # Roadmap
 
-**Phase 2L complete — [FIND acceptance](#phase-2l--find-acceptance).** Phase 2N reached DOS AH=65h in [SORT startup](docs/research/sort-reference.md#follow-up-after-scasw) at 640 KiB.
+**Phase 2N complete — [redirected SORT acceptance](docs/research/sort-reference.md#phase-2n--redirected-sort-acceptance).** Next: [Phase 2O — MORE](#phase-2o--more-with-short-redirected-input).
 
 ## Phase 0 — foundations
 
@@ -304,9 +304,9 @@
 ## Phase 2M — bounded MZ startup
 
 - [x] Load an original relocated MZ fixture and exit via INT 21h on host.
-- [ ] Verify [SORT](docs/research/engines.md#freedos-sort--external-research-only) against independent DOS captures once boot media and Bochs are available.
+- [x] Compare the [pinned SORT MZ](docs/research/engines.md#freedos-sort--external-research-only) with the [independent FreeDOS capture](docs/research/sort-reference.md#independent-freedos-capture).
 
-## Phase 2N — SORT startup
+## Phase 2N — SORT acceptance
 
 - [x] [Host diagnosis](docs/research/sort-reference.md) at 640 and 73 KiB. Add directional MOVSW, CS byte subtraction and bare SCASW.
 - [x] Verify the checked far transfers and unpacker arithmetic. At 73 KiB SCASW faults outside the arena. At 640 KiB all four host cases reach INT 21h/AH=65h.
@@ -319,7 +319,12 @@
 - [x] Support `MOV ES:m8,imm8` (`26 C6 /0`) at 0210:12FF with checked byte stores, BP override and fault tests.
 - [x] Support memory-only `MOV r16,ES:m16` and `OR r16,ES:m16`. CPU tests cover the pair at 0210:0B50 with synthetic odd operands, BP addressing, flags and faults.
 - [x] [Report unavailable collation](docs/decisions/0026-collation.md) for AX=6506h. Synthetic tests cover carry, AX=1, mapped and unmapped pointers and unsupported neighbors.
-- [ ] Verify the normal build against the FreeDOS reference. The diagnostic observed a warning attempt on handle 2, which currently returns invalid handle.
+- [x] [Match all four redirected ASCII cases](docs/research/sort-reference.md#phase-2n--redirected-sort-acceptance) on host, 68000 vamos and both emulated Kickstart 1.3 profiles. The stock A500 passed at 128 KiB guest RAM. The attempted handle 2 warning returns invalid handle. The 73 and 96 KiB faults remain documented.
+
+## Phase 2O — MORE with short redirected input
+
+- [ ] Review the [external MORE package](docs/research/engines.md#freedos-more--external-research-only), select one executable by hash and confirm the permitted runs. Capture independent FreeDOS stdout bytes and exit status first for empty input, short CRLF lines and an unterminated final line. Use redirected stdin and stdout without arguments and stay below one screen.
+- [ ] Compare the same cases under isolation, starting on the host. Check for prompts, console dependencies and newline changes. Reproduce the first divergence with an original fixture before implementing a general fix. Leave interactive paging and file arguments for later.
 
 ## Later, not implemented
 

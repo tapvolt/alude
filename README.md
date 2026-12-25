@@ -4,9 +4,7 @@ ALUDE is an experimental DOS compatibility layer for classic Amigas. The goal is
 
 ALUDE interprets the program’s x86 instructions and handles its DOS calls using AmigaOS. It doesn’t emulate a whole PC, so you don’t need a PC BIOS, a DOS installation or a separate boot disk for DOS.
 
-[SORT startup](docs/research/sort-reference.md) reaches DOS function 65h at 640 KiB. Sorting is still unverified.
-
-**What runs today:** small 16-bit `.COM` programs and a [bounded MZ startup test](docs/architecture/runtime.md#bounded-mz-startup). General DOS applications don’t work yet. The first real-world target is the unmodified FreeDOS `FIND` utility.
+**What runs today:** small 16-bit `.COM` programs and [bounded MZ executables](docs/architecture/runtime.md#bounded-mz-startup). The original FreeDOS [FIND](docs/research/find-reference.md#step-3-alude-comparison) and [SORT](docs/research/sort-reference.md#phase-2n--redirected-sort-acceptance) utilities passed the documented redirected cases on Linux, 68000 vamos and two emulated Kickstart 1.3 A500 profiles. Both utilities stay external. General DOS applications remain outside the verified scope.
 
 ## What you can try
 
@@ -218,8 +216,9 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation. They r
   [Logical word shifts by CL](docs/architecture/runtime.md#word-shifts-by-cl) support `SHL` and `SHR` on registers only. They use the full eight-bit count and cost one unit even at CL=0.
   Unprefixed [`CLI` and `STI`](docs/architecture/runtime.md#guest-interrupt-flag) clear and set the guest interrupt flag. They never mask software `INT` calls or change host interrupts.
   Unprefixed [`MOV SS,r/m16`](docs/decisions/0021-stack-segment-loads.md) loads SS from a register or memory without changing SP or flags. A push from SP=0 in the entry stack segment overwrites the zero return word. Restoring SS and SP alone won’t restore that word for `RET`.
-- **Next:** Compare the unmodified utility externally with the FreeDOS reference, subject to the documented execution scope.
-- **Later:** support DOS `.EXE` files, controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
+- **Verified:** [SORT](docs/research/sort-reference.md#phase-2n--redirected-sort-acceptance) matched four FreeDOS ASCII cases with redirected stdin and stdout, including duplicates and a final line without CRLF. The stock 512 KiB Chip-only A500 profile used 128 KiB guest RAM. SORT falls back when the collation table is unavailable.
+- **Next:** [MORE](ROADMAP.md#phase-2o--more-with-short-redirected-input). Capture an independent DOS reference for short redirected input before changing the interpreter.
+- **Later:** broaden DOS executable support and add controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 
 The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.
 

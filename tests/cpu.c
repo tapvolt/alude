@@ -699,6 +699,60 @@ static void cs_byte_immediate(void)
     assert(!memcmp(segment + 0x3200, "[Ss]", 4));
 }
 
+static void display_arithmetic(void)
+{
+    GuestMemory map = {segment, sizeof segment, 0x1ff0, sizeof segment};
+    static const uint8_t writes[][6] = {
+        {0x80, 0x16, 0x4a, 0, 0},    /* ADC byte [004A],0 */
+        {0x83, 0x16, 0x4b, 0, 0},    /* ADC odd word [004B],0 */
+        {0x81, 0x06, 0x4c, 0, 0, 0}, /* ADD word [004C],0 */
+        {0xfe, 0x06, 0x4a, 0}, {0xfe, 0x0e, 0x4a, 0},
+        {0x00, 0x06, 0x4a, 0}, {0x01, 0x06, 0x4a, 0},
+        {0x08, 0x06, 0x4a, 0}, {0x09, 0x06, 0x4a, 0},
+        {0x20, 0x06, 0x4a, 0}, {0x21, 0x06, 0x4a, 0},
+        {0x28, 0x06, 0x4a, 0}, {0x29, 0x06, 0x4a, 0},
+        {0x30, 0x06, 0x4a, 0}, {0x31, 0x06, 0x4a, 0}
+    };
+    Cpu initial = split_cpu;
+    initial.cs = 0x200;
+    initial.ip = 0;
+    initial.ds = 0x40;
+    initial.flags = 0x0202;
+    initial.reg[AX] = 0;
+    uint8_t value;
+    for (unsigned i = 0; i < sizeof writes / sizeof writes[0]; ++i) {
+        Cpu cpu = initial;
+        memcpy(segment + 16, writes[i], sizeof writes[i]);
+        size_t budget = 1;
+        assert(cpu_run_with_data(&cpu, &map, &budget, &value, GUEST_DISPLAY_UNAVAILABLE)
+               == CPU_MEMORY && !budget);
+        check_cpu(&cpu, &initial);
+        assert(!memcmp(segment + 16, writes[i], sizeof writes[i]));
+    }
+
+    /* Read-only CMP, TEST and ADD AX,[004A] can still consume zero. */
+    static const struct {
+        uint8_t code[6], length;
+    } reads[] = {
+        {{0x80, 0x3e, 0x4a, 0, 0}, 5},
+        {{0x81, 0x3e, 0x4a, 0, 0, 0}, 6},
+        {{0x83, 0x3e, 0x4a, 0, 0}, 5},
+        {{0x38, 0x06, 0x4a, 0}, 4}, {{0x39, 0x06, 0x4a, 0}, 4},
+        {{0x84, 0x06, 0x4a, 0}, 4}, {{0x85, 0x06, 0x4a, 0}, 4},
+        {{0x03, 0x06, 0x4a, 0}, 4}
+    };
+    for (unsigned i = 0; i < sizeof reads / sizeof reads[0]; ++i) {
+        Cpu cpu = initial, expected = initial;
+        memcpy(segment + 16, reads[i].code, reads[i].length);
+        size_t budget = 1;
+        assert(cpu_run_with_data(&cpu, &map, &budget, &value, GUEST_DISPLAY_UNAVAILABLE)
+               == CPU_BUDGET && !budget);
+        expected.ip += reads[i].length;
+        expected.flags |= CPU_FLAG_ZF | CPU_FLAG_PF;
+        check_cpu(&cpu, &expected);
+    }
+}
+
 static void display_geometry(void)
 {
     GuestMemory map = {segment, sizeof segment, 0x1ff0, sizeof segment};
@@ -5439,10 +5493,63 @@ static void adc_chain(void)
     check_cpu(&cpu, &expected);
 }
 
+static void adc_immediate_byte(void)
+{
+    static const struct {
+        uint8_t left, immediate, carry, result;
+        uint16_t flags;
+    } cases[] = {
+        {0, 0, 0, 0, CPU_FLAG_ZF | CPU_FLAG_PF},
+        {0, 0, 1, 1, 0},
+        {0xff, 0, 1, 0, CPU_FLAG_CF | CPU_FLAG_AF | CPU_FLAG_PF | CPU_FLAG_ZF},
+        {0x7f, 0, 1, 0x80, CPU_FLAG_OF | CPU_FLAG_AF | CPU_FLAG_SF},
+        {0x80, 0xff, 1, 0x80, CPU_FLAG_CF | CPU_FLAG_AF | CPU_FLAG_SF},
+        {0x80, 0x80, 0, 0, CPU_FLAG_CF | CPU_FLAG_OF | CPU_FLAG_ZF | CPU_FLAG_PF}
+    };
+    for (unsigned rm = 0; rm < 8; ++rm) {
+        for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+            Cpu cpu = copy_cpu;
+            unsigned dest = rm & 3u;
+            segment[COM_ENTRY] = 0x80;
+            segment[COM_ENTRY + 1] = (uint8_t)(0xd0 + rm); /* 80 D4 00 for AH */
+            segment[COM_ENTRY + 2] = cases[i].immediate;
+            cpu.reg[dest] = rm < 4 ? 0x5a00u | cases[i].left :
+                            ((unsigned)cases[i].left << 8) | 0x5au;
+            cpu.flags = (cpu.flags & ~CPU_FLAG_CF) | cases[i].carry;
+            uint16_t result = rm < 4 ? 0x5a00u | cases[i].result :
+                              ((unsigned)cases[i].result << 8) | 0x5au;
+            check_adc(cpu, dest, 3, result, cases[i].flags);
+        }
+    }
+
+    /* Odd offsets, distinct segments. A missing byte must preserve flags and IP. */
+    for (unsigned bp = 0; bp < 2; ++bp) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        cpu.reg[BX] = 0x301;
+        Cpu expected = cpu;
+        memcpy(segment, bp ? "\x80\x56\x00\x00" : "\x80\x17\xff", bp ? 4 : 3);
+        size_t index = bp ? 0x3201 : 0x1201;
+        segment[index] = bp ? 0x7f : 0;
+        map.length = index;
+        assert(step(&cpu, map) == CPU_MEMORY);
+        check_cpu(&cpu, &expected);
+        check_windows(bp ? "[Dd]" : "[\0d]", "[Ee]", bp ? "[\x7f" "s]" : "[Ss]");
+        ++map.length;
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.ip += bp ? 4 : 3;
+        expected.flags = 0x0202 | CPU_FLAG_AF |
+            (bp ? CPU_FLAG_OF | CPU_FLAG_SF : CPU_FLAG_CF | CPU_FLAG_ZF | CPU_FLAG_PF);
+        check_cpu(&cpu, &expected);
+        check_windows(bp ? "[Dd]" : "[\0d]", "[Ee]", bp ? "[\x80" "s]" : "[Ss]");
+    }
+}
+
 static void adc_faults(void)
 {
     /* Truncation must fault before touching any effective address. */
     static const struct { uint8_t length, bytes[5]; } forms[] = {
+        {3, {0x80, 0xd4, 0}}, {4, {0x80, 0x56, 0, 1}}, {5, {0x80, 0x16, 1, 3, 1}},
         {2, {0x11, 0xc0}}, {3, {0x83, 0xd1, 1}},
         {2, {0x11, 0x04}}, {3, {0x83, 0x14, 1}}, /* [SI] */
         {3, {0x11, 0x44, 1}}, {5, {0x83, 0x94, 2, 0, 1}},
@@ -5450,7 +5557,7 @@ static void adc_faults(void)
     };
     static const uint8_t unsupported[][4] = {
         {0x10, 0x04}, {0x12, 0xc0}, {0x13, 0xc0}, {0x14, 1}, {0x15, 1, 0},
-        {0x80, 0xd0, 1}, {0x81, 0xd0, 1, 0}, {0x81, 0xd8, 1, 0}, /* SBB */
+        {0x80, 0xd8, 1}, {0x81, 0xd0, 1, 0}, {0x81, 0xd8, 1, 0}, /* SBB */
         {0xf0, 0x11, 0xc0}, {0x26, 0x83, 0xd1, 1}, {0xf3, 0x11, 0xc0}
     };
     Cpu cpu = copy_cpu;
@@ -6365,6 +6472,7 @@ int main(void)
     cs_word_load();
     cs_byte_immediate();
     display_geometry();
+    display_arithmetic();
     es_direct_byte();
     es_indirect_call();
     es_push_word();
@@ -6510,6 +6618,7 @@ int main(void)
     sbb_wrapped_borrow();
     adc_high_byte();
     adc_chain();
+    adc_immediate_byte();
     adc_faults();
     not_registers();
     not_wrap();

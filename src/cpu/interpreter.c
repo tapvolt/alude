@@ -894,7 +894,7 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 cpu->ip = instruction_ip;
                 return CPU_UNSUPPORTED;
             }
-            stop = read_rm(cpu, memory, mode, &modrm, 8, &a);
+            stop = read_rm(cpu, memory, GUEST_RAM_ONLY, &modrm, 8, &a);
             if (stop != CPU_OK)
                 goto fault;
             result = modrm.reg ? (a - 1u) & 0xffu : a + 1u;
@@ -1049,18 +1049,20 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
                     goto fetch_fault;
                 immediate = op == 0x83 ? (uint16_t)(int16_t)(int8_t)byte : byte;
             }
-            stop = read_rm(cpu, memory, mode, &modrm, bits, &a);
+            /* Only CMP can read synthetic data. Every other form writes back. */
+            GuestDataMode operand_mode = modrm.reg == 7 ? mode : GUEST_RAM_ONLY;
+            stop = read_rm(cpu, memory, operand_mode, &modrm, bits, &a);
             if (stop != CPU_OK)
                 goto fault;
             switch (modrm.reg) {
             case 0: result = a + immediate; flags_add(cpu, a, immediate, result, bits, 0); break;
             case 1: result = a | immediate; flags_logic(cpu, result, bits); break;
-            case 2: { /* ADC r/m16, sign-extended imm8 */
-                if (op != 0x83)
+            case 2: { /* ADC r/m8,imm8 or r/m16,sign-extended imm8 */
+                if (op == 0x81)
                     goto unsupported;
                 uint32_t sum = (uint32_t)a + immediate + (cpu->flags & CPU_FLAG_CF);
-                flags_add(cpu, a, immediate, sum, 16, 0);
-                result = (uint16_t)sum;
+                flags_add(cpu, a, immediate, sum, bits, 0);
+                result = sum & mask;
                 break;
             }
             case 3: { /* SBB r/m16, sign-extended imm8 */
@@ -1175,7 +1177,8 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 destination = read_reg(cpu, modrm.reg, bits);
                 stop = read_rm(cpu, memory, mode, &modrm, bits, &source);
             } else {
-                stop = read_rm(cpu, memory, mode, &modrm, bits, &destination);
+                GuestDataMode operand_mode = (op & 0xf8u) == 0x38u ? mode : GUEST_RAM_ONLY;
+                stop = read_rm(cpu, memory, operand_mode, &modrm, bits, &destination);
                 source = read_reg(cpu, modrm.reg, bits);
             }
             if (stop != CPU_OK)

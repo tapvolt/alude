@@ -172,3 +172,10 @@ A partial RAM overlap or a word starting at `0449h` or `044Dh` fails
 without changing the read result. The synthetic values occupy no backing
 storage. Fetch, transfer targets and pointers, stack operations, writes,
 borrows, DOS buffers and allocation accounting still require ordinary RAM.
+
+Read-modify-write instructions require the entire destination in writable
+RAM **before** computing flags. This includes byte INC/DEC, arithmetic and
+logical memory destinations and immediate groups `80`, `81` and `83`.
+A synthetic zero cannot supply the old value for a store. A fault consumes
+one opcode unit and restores IP, registers and FLAGS. Read-only CMP and
+TEST and memory sources for register results retain the DOS data policy.

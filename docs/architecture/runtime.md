@@ -191,11 +191,26 @@ Unprefixed `CLI` (`FA`) clears IF (FLAGS bit 9, `0200h`); `STI` (`FB`) sets it i
 
 ## Add with carry
 
-`11 /r` selects two word registers and takes its source from the reg field. `83 /2 ib` sign-extends the immediate byte to 16 bits and accepts a word register or checked memory destination. BP-based addressing uses SS and other forms use DS. Both read the original operands and CF before writing, even for self-addition. SP is ordinary data, not a stack access.
+Unprefixed `11 /r` selects two word registers. `80 /2 ib` uses an immediate
+byte and a byte register (including AH through BH) or a checked memory byte.
+`83 /2 ib` sign-extends the immediate to a word for a register or memory word.
+BP-based addresses use SS and other addresses use DS. Sample both operands
+and incoming CF before writing. A byte destination preserves its sibling.
 
-The low 16 bits of `destination + source + incoming CF` replace the destination. CF reports carry out of bit 15, AF carry out of bit 3 and OF signed overflow. SF and ZF reflect the word result; PF indicates even parity of its low byte. All other flags are unchanged.
+Store the low 8 or 16 bits of destination + source + incoming CF. CF reports
+carry from the top bit, AF carry from bit 3 and OF signed overflow at that
+width. SF and ZF use the stored result. PF checks even parity of its low
+byte. Other flags are preserved.
 
-Both forms cost one unit once the opcode is fetched. Decode the full instruction, including any displacement and immediate, before accessing data. Missing encoding bytes give `CPU_FETCH`. A memory form of `11` gives `CPU_UNSUPPORTED` before data access. An invalid `83 /2` word, including one starting at `FFFFh`, gives `CPU_MEMORY`. These faults preserve the instruction IP, flags and operands.
+Each form costs one unit on opcode fetch. Fetch all displacement and
+immediate bytes before reading data. Truncation gives `CPU_FETCH`. A memory
+form of `11` is unsupported. Unmapped byte or word operands give `CPU_MEMORY`
+with the original IP, flags and operands intact. A byte fits at `FFFFh`.
+A word there faults. `81 /2` remains unsupported.
+
+Before changing flags, an ADC memory destination must pass the strict RAM
+read for its full width. [Unavailable display geometry](guest-memory.md#unavailable-display-geometry)
+can supply a comparison operand but cannot back a read-modify-write.
 
 ## Word shifts by CL
 

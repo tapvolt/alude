@@ -16,6 +16,18 @@ org 0x100
     cmp cx, 3
     jne failed
 
+    mov ax, 0xff5a
+    cmp ax, 0xffff      ; seed CF
+    adc ah, 0           ; 80 D4 00, FFh + carry wraps to zero
+    jnc failed
+    jnz failed
+    cmp ax, 0x005a
+    jne failed
+    adc ah, 0           ; equal comparison cleared carry
+    jne failed
+    cmp ax, 0x005a
+    jne failed
+
     mov bx, 1
     mov dx, message
     mov cx, message_end - message

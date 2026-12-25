@@ -333,6 +333,7 @@
 - [x] Support [checked far `RETF imm16`](docs/architecture/runtime.md#same-cs-returns) (`CA iw`). Synthetic cases check full immediate fetch, frame and target fault ordering, unsigned cleanup and SP wrap. Both `CA` and `CB` accept mapped aliases and distinct mapped segments.
 - [x] Support memory-only `CMP ES:m8,imm8` (`26 80 /7 ib`) at 0210:0F00. Synthetic tests check both JNE paths, all ModR/M bytes, odd BP operands, flags and fault rollback.
 - [x] Add [per-launch redirected stream aliases](docs/decisions/0029-stream-handles.md) for INT 21h/AH=45h at IP 1CD6h, 3Eh and 46h. The original [COM probe](tests/fixtures/handles.asm) verifies shared input and output aliases, an opaque handle 2 and slot reuse. The external comparison remains pending.
+- [x] Support [byte immediate ADC](docs/architecture/runtime.md#add-with-carry) (`80 /2 ib`) at 0210:013F. Original tests cover AH and its low sibling, all byte registers, odd DS and SS operands, flags and faults.
 - [ ] Compare the same cases under isolation, starting on the host. Check for prompts, console dependencies and newline changes. Reproduce the first divergence with an original fixture before implementing a general fix. Leave interactive paging and file arguments for later.
 
 ## Later, not implemented

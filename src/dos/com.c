@@ -294,6 +294,11 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
             dos_get_vector(&cpu, &vectors);
             continue;
         }
+        if (cpu.reg[AX] == 0x6506) { /* No extended country collating table. */
+            cpu.reg[AX] = 1; /* DOS invalid function */
+            cpu.flags |= CPU_FLAG_CF;
+            continue;
+        }
         if (result.value == 0x3f)
             result.error = dos_input(&cpu, memory);
         else if (result.value == 0x47)

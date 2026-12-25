@@ -31,6 +31,10 @@ INT 1Ah/AH=00h returns [nominal noon](../decisions/0017-bios-ticks.md) on every 
 
 Any nonzero AH stops with `unsupported INT 1Ah function` (status 10, IP of `CD`, value AH). No time setting, RTC or other BIOS service is supported.
 
+## Unavailable collation table
+
+INT 21h with AX=`6506h` returns [invalid function](../decisions/0026-collation.md) with carry set and AX=1. All other flags and registers are preserved apart from normal IP advancement. The service leaves memory untouched and ignores ES:DI and CX. Other AH=65h requests stop at the INT with an unsupported-function diagnostic.
+
 ## DOS version
 
 INT 21h/AH=30h ignores incoming AL and reports [DOS 3.30](../decisions/0010-dos-version.md): AL=3 and AH=30 decimal (`1Eh`), so AX=`1E03h`. BH (OEM) and BL:CX (serial) are zero. All other registers, including DX, and the entire FLAGS word are preserved. The query accesses no guest data or host services. The INT costs one unit; execution resumes after the vector with the remaining budget.

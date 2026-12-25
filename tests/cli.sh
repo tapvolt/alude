@@ -743,6 +743,10 @@ printf '\323\370' > "$image" # SAR AX,CL
 reject 'unsupported opcode (IP=0100, value=D3)'
 printf '\321\343\367\306\001\000\303' > "$image" # SHL BX,1; TEST SI,1; RET
 check_output '' "$image"
+printf '\270\006\145\315\041\162\001\364\075\001\000\164\001\364\303' > "$image" # AX=6506h; require CF and AX=1; RET
+check_output '' "$image"
+printf '\270\007\145\315\041' > "$image" # AX=6507h
+reject 'unsupported INT 21h function (IP=0103, value=65)'
 printf '\321\353\303' > "$image" # SHR BX,1; RET
 check_output '' "$image"
 printf '\321\057' > "$image" # SHR word [BX],1

@@ -317,7 +317,8 @@
 - [x] Support memory-only `MOV ES:m8,r8` (`26 88 /r`) at 0210:1328. CPU tests cover AL, AH, BH, BP override, preserved state and faults.
 - [x] Support `MOV ES:m8,imm8` (`26 C6 /0`) at 0210:12FF with checked byte stores, BP override and fault tests.
 - [x] Support memory-only `MOV r16,ES:m16` and `OR r16,ES:m16`. CPU tests cover the pair at 0210:0B50 with synthetic odd operands, BP addressing, flags and faults.
-- [ ] Capture AL and the service arguments, reproduce the requested DOS operation and obtain the independent DOS reference before acceptance.
+- [x] [Report unavailable collation](docs/decisions/0026-collation.md) for AX=6506h. Synthetic tests cover carry, AX=1, mapped and unmapped pointers and unsupported neighbors.
+- [ ] Verify the normal build against the FreeDOS reference. The diagnostic observed a warning attempt on handle 2, which currently returns invalid handle.
 
 ## Later, not implemented
 

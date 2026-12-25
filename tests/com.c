@@ -708,6 +708,40 @@ static void vector_runs(DosVector *pairs)
     }
 }
 
+static void collation_query(DosVector *pairs)
+{
+    /* The mapped pointer names the code itself. FFFF:FFFF is unmapped. */
+    static const uint8_t image[] = {
+        0xbf, 0, 1,                         /* MOV DI,0100h */
+        0xbb, 0xff, 0xff, 0xba, 0xff, 0xff, /* BX=DX=FFFFh */
+        0xb9, 5, 0,                         /* MOV CX,5 */
+        0x39, 0xdb,                         /* CMP BX,BX: CF clear, ZF set */
+        0xb8, 6, 0x65, 0xcd, 0x21,
+        0x72, 1, 0xf4,                      /* require carry */
+        0x74, 1, 0xf4,                      /* ZF preserved */
+        0x3d, 1, 0, 0x74, 1, 0xf4,         /* AX=1 */
+        0x8e, 0xc3, 0x89, 0xdf,             /* ES=DI=FFFFh */
+        0x39, 0xd8,                         /* CMP AX,BX: CF set, ZF clear */
+        0xb8, 6, 0x65, 0xcd, 0x21,
+        0x72, 1, 0xf4, 0x75, 1, 0xf4,      /* carry and nonzero */
+        0x3d, 1, 0, 0x74, 1, 0xf4,
+        0x83, 0xf9, 5, 0x74, 1, 0xf4,      /* CX unchanged */
+        0x39, 0xda, 0x74, 1, 0xf4,         /* DX=BX */
+        0x39, 0xdf, 0x74, 1, 0xf4,         /* DI=BX */
+        0x8c, 0xc0, 0x39, 0xd8, 0x74, 1, 0xf4, /* ES=BX */
+        0xcd, 0x20
+    };
+    ComResult result = readonly_run(pairs, image, sizeof image);
+    assert(!result.error && !result.value);
+    uint8_t other[] = {0xb8, 5, 0x65, 0xcd, 0x21};
+    for (unsigned al = 5; al <= 7; al += 2) {
+        other[1] = (uint8_t)al;
+        result = readonly_run(pairs, other, sizeof other);
+        assert(result.error && !strcmp(result.error, "unsupported INT 21h function"));
+        assert(result.ip == COM_ENTRY + 3 && result.value == 0x65);
+    }
+}
+
 static void interrupts_after_cli(DosVector *pairs)
 {
     static const uint8_t image[] = {
@@ -1097,6 +1131,7 @@ int main(void)
     assert(pairs);
     vector_services(pairs);
     vector_runs(pairs);
+    collation_query(pairs);
     interrupts_after_cli(pairs);
     tick_runs(pairs);
     tick_vector(pairs);

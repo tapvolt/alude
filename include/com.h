@@ -58,13 +58,28 @@ void dos_get_vector(Cpu *cpu, const DosVectors *vectors);
  * execution (including guest errors in CF); a diagnostic leaves state intact. */
 const char *dos_resize_program(Cpu *cpu, struct DosBlocks *blocks);
 
+/* Per-run stream identities. No guest table or host descriptors. */
+enum { DOS_HANDLE_COUNT = 20 };
+enum { DOS_CLOSED, DOS_STDIN, DOS_STDOUT, DOS_OPAQUE };
+typedef struct {
+    uint8_t slots[DOS_HANDLE_COUNT];
+} DosHandles;
+
+static inline uint8_t dos_stream(const DosHandles *handles, uint16_t number)
+{
+    return number < DOS_HANDLE_COUNT ? handles->slots[number] : DOS_CLOSED;
+}
+
+/* AH=3Eh,45h,46h: close, duplicate or force a stream alias. */
+void dos_change_handle(Cpu *cpu, DosHandles *handles);
+
 /* INT 21h/AH=3Fh: read stdin. NULL resumes execution; a fatal error
  * leaves the CPU unchanged, but host I/O cannot be rolled back. */
-const char *dos_input(Cpu *cpu, GuestMemory *memory);
+const char *dos_input(Cpu *cpu, GuestMemory *memory, const DosHandles *handles);
 
 /* Returning INT 21h output services. NULL resumes execution; on error the
  * CPU is unchanged, but the host may have written a prefix. */
-const char *dos_output(Cpu *cpu, const GuestMemory *memory);
+const char *dos_output(Cpu *cpu, const GuestMemory *memory, const DosHandles *handles);
 
 /* Supply private scratch outside guest memory for this call only. The slots
  * need no initialisation and may be reused after any return. */

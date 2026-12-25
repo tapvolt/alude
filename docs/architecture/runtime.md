@@ -3,7 +3,7 @@
 1. `src/main.c` accepts `ALUDE program.com [arguments ...]`. Only `argv[1]` names the program. The CLI validates the entire command tail before [optional host settings discovery](conventional-ram.md#discovery). It [acquires conventional RAM](#host-allocation), clears the successful allocation, maps it at linear `01FF0h` and borrows a [checked destination](guest-memory.md#one-translation-for-every-access) at `0200:0100` for `host_read`. The 65,279 bytes through `FFFEh` include one oversize probe byte, so no seek is needed. A failed check skips the host read. Either check or read failure returns status 10 without execution. No guest operation takes a path. For files the POSIX adapter uses stdio; the Amiga adapter uses native DOS `Open`/`Read`/`Close`.
 2. `src/dos/com.c` receives the same `GuestMemory`, the explicit program block byte count, image length and separate command tail. `com_start` accepts 1–65,278 bytes, checking for MZ/ZM (see [MZ startup](#bounded-mz-startup) for the MZ branch) with two guest byte reads only when both bytes are in the image. COM has no magic number: this is a size and format gate, not proof of valid code. After validating the tail, it borrows the full 64 KiB window at `0200:0000` and the [environment](#dos-environment) at `01FF:0000`. It validates the [program extent](conventional-ram.md#from-a-successful-allocation-to-a-dos-program) and [both blocks](guest-memory.md#dos-accounting-not-protection) owned by PSP `0200h`, checking that the exclusive program end fits a word before changing any bytes. It fills the environment, clears the PSP, writes `CD 20`, the validated end at `0002h` (`00 12` at 72 KiB, `00 A0` at 640 KiB), the environment segment at `002Ch` and the counted tail. It preserves the image and zeros the rest of the window including the return word, leaving any extra RAM and guards untouched. Only then does it set CS=DS=ES=SS=`0200h`, IP=`0100h`, SP=`FFFEh`, FLAGS=`0202h` (IF set, DF clear) and all remaining general registers to zero. Setup failure leaves the map contents, CPU and block table unchanged and prevents execution. No relocations.
 3. `com_run` owns the table until it returns. Guest writes to the PSP do not change ownership. The guest can [resize its program block](#program-block-resize) but cannot allocate or free blocks. `com_run` passes only the map, not the table, to `cpu_run_with_data` with [unavailable display geometry](guest-memory.md#unavailable-display-geometry) on entry and after each returning interrupt. The interpreter uses [checked logical addresses](guest-memory.md#access-and-commit-order), including for odd little-endian words. It makes no OS calls and never borrows guest bytes. The loader uses file length for validation and zero-fill. The CPU sees the map, not the file length. Copied or modified instructions can execute anywhere in the [COM segment](#execution-bounds). The initial-stack `RET` still reaches the PSP's `INT 20h`. Each COM run has a [one-million-unit execution budget](#execution-bounds), retained across intercepted interrupts. It bounds guest work, not time blocked in host I/O. See [instruction coverage](instruction-coverage.md).
-4. Interrupts are intercepted, not dispatched through a guest vector table or stack. INT 1Ah/AH=00h returns [fixed BIOS ticks](#fixed-bios-ticks). INT 20h returns 0 and INT 21h/AH=4Ch returns AL. INT 21h/AH=30h returns the [guest DOS version](#dos-version), AH=19h/47h report the [current drive and directory](#current-drive-and-directory) and AH=25h/35h set and get [guest interrupt vectors](#guest-interrupt-vectors). [Input](../../src/dos/input.c) and [output](../../src/dos/output.c) use the same map as the CPU. AH=3Fh reads [counted stdin](#counted-stdin). AH=02h writes DL and returns it in AL. AH=09h reads DS:DX bytewise until the first `$`, without wrapping at `FFFFh`. Reaching the mapping or offset limit first gives `unterminated DOS string` with no output. Only after finding `$` does it borrow the preceding bytes for one write (none for empty text) and return `$` in AL on success. AH=40h writes [counted stdout](#counted-stdout). Output bytes, including CRLF, are preserved. Errors report the INT's original IP and either AH for a recognised service family or the vector number for an unknown interrupt. Returning calls resume after the INT with the remaining budget.
+4. Interrupts are intercepted, not dispatched through a guest vector table or stack. INT 1Ah/AH=00h returns [fixed BIOS ticks](#fixed-bios-ticks). INT 20h returns 0 and INT 21h/AH=4Ch returns AL. INT 21h/AH=30h returns the [guest DOS version](#dos-version), AH=19h/47h report the [current drive and directory](#current-drive-and-directory) and AH=25h/35h set and get [guest interrupt vectors](#guest-interrupt-vectors). [Input](../../src/dos/input.c) and [output](../../src/dos/output.c) use the same map as the CPU. AH=3Eh/45h/46h manage [stream handles](#redirected-stream-handles). AH=3Fh reads [counted stdin](#counted-stdin). AH=02h writes DL and returns it in AL. AH=09h reads DS:DX bytewise until the first `$`, without wrapping at `FFFFh`. Reaching the mapping or offset limit first gives `unterminated DOS string` with no output. Only after finding `$` does it borrow the preceding bytes for one write (none for empty text) and return `$` in AL on success. AH=40h writes [counted stdout](#counted-stdout). Output bytes, including CRLF, are preserved. Errors report the INT's original IP and either AH for a recognised service family or the vector number for an unknown interrupt. Returning calls resume after the INT with the remaining budget.
 
 ## Host allocation
 
@@ -77,9 +77,31 @@ Both guest errors leave the partition unchanged. Preserve all other registers an
 
 Only the host records change on resize. Do not read or update PSP:0002, move the stack, clear released bytes, alter the map or call the host. Even after shrinking to the PSP, code and stack in the free suffix remain accessible under the same checks. See [decision 0018](../decisions/0018-program-resize.md) for the evidence and limits. AH=48h and 49h remain unsupported.
 
+## Redirected stream handles
+
+Each `com_run` starts with [20 private slots](../decisions/0029-stream-handles.md).
+Handle 0 selects redirected input, 1 selects stdout and 2 is opaque.
+Slots 3–19 start closed. The table lives across returning interrupts and
+expires on every normal or error exit. Guest PSP writes cannot affect it.
+
+| INT 21h | Operation | Success with CF clear |
+|---|---|---|
+| AH=45h | Copy the open BX stream into the lowest free slot, including a closed standard slot | AX is the new handle |
+| AH=3Eh | Close only the open BX slot | AX preserved |
+| AH=46h | Copy the open BX stream onto CX, replacing an open or closed destination. A valid self-copy succeeds. | AX preserved |
+
+Use the full unsigned 16-bit numbers. Validate the source before any change.
+An out-of-range or closed source, or an out-of-range force destination,
+returns CF set with AX=6. A valid duplicate with no space gives CF set
+and AX=4. Failure leaves all slots unchanged. The calls preserve every
+register except the stated AX result and every flag except CF. Each costs
+one INT unit. No call touches guest buffers or opens, duplicates or closes
+host resources. An alias retains its stream when the original is replaced.
+AH=02h and AH=09h still write directly to the original output stream.
+
 ## Counted stdin
 
-INT 21h/AH=3Fh checks all 16 bits of BX before considering CX or DS:DX. Any handle other than `0000h` returns AX=6 with CF set, without accessing memory or stdin. For handle 0, CX=0 returns AX=0 with CF clear without looking up the address or testing the stream for EOF.
+INT 21h/AH=3Fh checks all 16 bits of BX before considering CX or DS:DX. Only an open input alias succeeds. Closed, opaque, output and out-of-range handles return AX=6 with CF set before memory or stdin access. For an input alias, CX=0 returns AX=0 with CF clear without looking up the address or testing the stream for EOF.
 
 For positive CX, borrow the **entire writable range** at live DS:DX with `guest_borrow_mut`. The last byte may be at `FFFFh`, but no byte may wrap or fall outside the mapping. Failure stops with `invalid DOS read buffer` before touching the destination or consuming input, even at EOF.
 
@@ -91,7 +113,7 @@ A negative count or one above CX stops with `standard input read failed`. Both f
 
 ## Counted stdout
 
-INT 21h/AH=40h checks the full `BX` first. Only `BX=0001h` selects stdout. Any other handle returns `AX=0006h` with CF set, even for an empty or invalid buffer. No buffer is accessed and the guest resumes. This is not a host descriptor or a general DOS handle table.
+INT 21h/AH=40h checks the full `BX` first. Any open alias of the original output stream selects stdout. Any other handle returns `AX=0006h` with CF set, even for an empty or invalid buffer. No buffer is accessed and the guest resumes.
 
 For stdout, zero `CX` requires no address lookup, even for unmapped `DS:DX`. Otherwise borrow exactly `CX` read-only bytes at `DS:DX` through [guest memory](guest-memory.md#one-translation-for-every-access). The exclusive offset end may be `10000h`. An invalid range stops execution with `DOS write exceeds COM segment`, status 10, the INT's IP and value `40h`, without emitting any bytes from that call.
 

@@ -8,6 +8,7 @@
 /* Reuse one backing with a guard paragraph on either side of the largest arena. */
 static uint8_t bytes[16 + 16 + 647168 + 16];
 static GuestMemory memory = {bytes, sizeof bytes, 0x1ff0, 16 + 65536 + 1};
+static const DosHandles standard = {{DOS_STDIN, DOS_STDOUT, DOS_OPAQUE}};
 static const Cpu sentinel = {
     {0x09ab, 4, 0x101, 1, 0xfffc, 6, 7, 8},
     0x1000, 0x1100, 0x1200, 0x1300, 0x3456, 0x0ed7
@@ -376,8 +377,8 @@ static void missing_cpu(void)
     assert(com_start(NULL, &blocks, &memory, 65536, 1, NULL, 0));
     assert(com_start(&cpu, NULL, &memory, 65536, 1, NULL, 0));
     check_cpu(&cpu, &sentinel);
-    assert(dos_output(NULL, &memory));
-    assert(dos_input(NULL, &memory));
+    assert(dos_output(NULL, &memory, &standard));
+    assert(dos_input(NULL, &memory, &standard));
     ComResult result = com_run(&memory, SEGMENT_SIZE, 1, NULL, 0, NULL);
     assert(result.error && !strcmp(result.error, "missing DOS vector storage"));
     for (size_t i = 0; i < sizeof bytes; ++i)
@@ -389,14 +390,14 @@ static void check_return(Cpu cpu, const GuestMemory *map, uint16_t ax, uint16_t 
     Cpu expected = cpu;
     expected.reg[AX] = ax;
     expected.flags = flags;
-    assert(!dos_output(&cpu, map));
+    assert(!dos_output(&cpu, map, &standard));
     check_cpu(&cpu, &expected);
 }
 
 static void check_failure(Cpu cpu, const GuestMemory *map, const char *diagnostic)
 {
     Cpu before = cpu;
-    const char *error = dos_output(&cpu, map);
+    const char *error = dos_output(&cpu, map, &standard);
     assert(error && !strcmp(error, diagnostic));
     check_cpu(&cpu, &before);
 }
@@ -923,14 +924,14 @@ static void check_read(Cpu cpu, GuestMemory *map, uint16_t ax, uint16_t flags)
     Cpu expected = cpu;
     expected.reg[AX] = ax;
     expected.flags = flags;
-    assert(!dos_input(&cpu, map));
+    assert(!dos_input(&cpu, map, &standard));
     check_cpu(&cpu, &expected);
 }
 
 static void check_read_failure(Cpu cpu, GuestMemory *map, const char *diagnostic)
 {
     Cpu before = cpu;
-    const char *error = dos_input(&cpu, map);
+    const char *error = dos_input(&cpu, map, &standard);
     assert(error && !strcmp(error, diagnostic));
     check_cpu(&cpu, &before);
 }
@@ -1009,6 +1010,121 @@ static void read_limit(void)
     assert(input.calls == 1 && input.consumed == 1 && !bytes[0xffff]);
     assert(bytes[0] == 0xa5 && bytes[0xfffe] == 0xa5 && bytes[65536] == 0xa5);
     memset(&input, 0, sizeof input);
+}
+
+static void handle_changes(void)
+{
+    DosHandles handles = standard;
+    Cpu cpu = sentinel;
+    cpu.reg[BX] = 0;
+    cpu.reg[AX] = 0x45ab;
+    Cpu expected = cpu;
+    expected.flags &= ~CPU_FLAG_CF;
+    for (unsigned n = 3; n < DOS_HANDLE_COUNT; ++n) {
+        cpu.reg[AX] = 0x45ab;
+        dos_change_handle(&cpu, &handles);
+        expected.reg[AX] = n;
+        check_cpu(&cpu, &expected);
+        assert(handles.slots[n] == DOS_STDIN);
+    }
+    static const struct {
+        uint16_t function, source, target, error;
+    } failures[] = {
+        {0x45, 0, 0, 4}, {0x45, 0x100, 0, 6}, {0x3e, 0xffff, 0, 6},
+        {0x46, 0, 0x101, 6}, {0x46, 0x100, 1, 6}, {0x46, DOS_HANDLE_COUNT, 1, 6}
+    };
+    for (size_t i = 0; i < sizeof failures / sizeof failures[0]; ++i) {
+        DosHandles before = handles;
+        cpu.reg[AX] = failures[i].function << 8;
+        cpu.reg[BX] = failures[i].source;
+        cpu.reg[CX] = failures[i].target;
+        cpu.flags &= ~CPU_FLAG_CF;
+        expected = cpu;
+        expected.reg[AX] = failures[i].error;
+        expected.flags |= CPU_FLAG_CF;
+        dos_change_handle(&cpu, &handles);
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(&handles, &before, sizeof handles));
+    }
+    cpu.reg[AX] = 0x4607;
+    cpu.reg[BX] = cpu.reg[CX] = 2;
+    expected = cpu;
+    expected.flags &= ~CPU_FLAG_CF;
+    dos_change_handle(&cpu, &handles);
+    check_cpu(&cpu, &expected);
+    assert(handles.slots[2] == DOS_OPAQUE);
+    cpu.reg[AX] = 0x3e55;
+    cpu.reg[BX] = 5;
+    expected = cpu;
+    dos_change_handle(&cpu, &handles);
+    check_cpu(&cpu, &expected);
+    assert(!handles.slots[5]);
+    cpu.reg[AX] = 0x4600;
+    cpu.reg[CX] = 1;
+    dos_change_handle(&cpu, &handles);
+    assert(cpu.reg[AX] == 6 && (cpu.flags & CPU_FLAG_CF) && handles.slots[1] == DOS_STDOUT);
+    cpu.reg[BX] = 1;
+    cpu.reg[AX] = 0x4500;
+    dos_change_handle(&cpu, &handles);
+    assert(cpu.reg[AX] == 5 && !(cpu.flags & CPU_FLAG_CF) && handles.slots[5] == DOS_STDOUT);
+}
+
+static void handle_aliases(void)
+{
+    DosHandles handles = standard;
+    Cpu cpu = sentinel;
+    cpu.reg[BX] = 0;
+    cpu.reg[AX] = 0x3e00;
+    dos_change_handle(&cpu, &handles);
+    assert(!handles.slots[0] && !(cpu.flags & CPU_FLAG_CF));
+    dos_change_handle(&cpu, &handles);
+    assert(cpu.reg[AX] == 6 && (cpu.flags & CPU_FLAG_CF));
+    cpu.reg[AX] = 0x4500;
+    dos_change_handle(&cpu, &handles);
+    assert(cpu.reg[AX] == 6 && (cpu.flags & CPU_FLAG_CF));
+    cpu.reg[BX] = 2;
+    cpu.reg[AX] = 0x4500;
+    dos_change_handle(&cpu, &handles);
+    assert(!cpu.reg[AX] && !(cpu.flags & CPU_FLAG_CF) && handles.slots[0] == DOS_OPAQUE);
+    cpu.reg[BX] = 0;
+    cpu.reg[AX] = 0x3f00;
+    assert(!dos_input(&cpu, NULL, &handles));
+    assert(cpu.reg[AX] == 6 && (cpu.flags & CPU_FLAG_CF) && !input.calls);
+    cpu.reg[AX] = 0x4000;
+    assert(!dos_output(&cpu, NULL, &handles));
+    assert(cpu.reg[AX] == 6 && (cpu.flags & CPU_FLAG_CF) && !output.calls);
+
+    /* A full table can still replace an open slot without allocating. */
+    memset(handles.slots, DOS_STDIN, sizeof handles.slots);
+    handles.slots[1] = DOS_STDOUT;
+    cpu.reg[BX] = 1;
+    cpu.reg[CX] = 0;
+    cpu.reg[AX] = 0x46ab;
+    Cpu expected = cpu;
+    expected.flags &= ~CPU_FLAG_CF;
+    dos_change_handle(&cpu, &handles);
+    check_cpu(&cpu, &expected);
+    assert(handles.slots[0] == DOS_STDOUT && handles.slots[1] == DOS_STDOUT);
+    cpu.reg[BX] = 0;
+    cpu.reg[AX] = 0x4000;
+    cpu.reg[CX] = 0;
+    assert(!dos_output(&cpu, NULL, &handles));
+    assert(!cpu.reg[AX] && !(cpu.flags & CPU_FLAG_CF) && !output.calls);
+    cpu.reg[AX] = 0x3f00;
+    assert(!dos_input(&cpu, NULL, &handles));
+    assert(cpu.reg[AX] == 6 && (cpu.flags & CPU_FLAG_CF) && !input.calls);
+}
+
+static void handle_reset(DosVector *pairs)
+{
+    static const uint8_t close_input[] = {0xb4, 0x3e, 0xcd, 0x21, 0xcd, 0x20};
+    static const uint8_t duplicate[] = {
+        0xb4, 0x45, 0xcd, 0x21, 0x3d, 3, 0, 0x74, 1, 0xf4, 0xcd, 0x20
+    };
+    ComResult result = readonly_run(pairs, close_input, sizeof close_input);
+    assert(!result.error && !result.value);
+    result = readonly_run(pairs, duplicate, sizeof duplicate);
+    assert(!result.error && !result.value);
 }
 
 static void read_runs(DosVector *pairs)
@@ -1138,6 +1254,9 @@ int main(void)
     tick_faults(pairs);
     resize_runs(pairs);
     resize_budget(pairs);
+    handle_changes();
+    handle_aliases();
+    handle_reset(pairs);
     read_runs(pairs);
     interrupt_budget(pairs, 0x19, 0x47, 0x21);
     interrupt_budget(pairs, 0x30, 0x00, 0x1a);

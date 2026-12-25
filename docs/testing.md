@@ -197,6 +197,15 @@ Both CLI suites require `PUSH CS; XOR AX,AX; PUSH AX; RETF` to exit silently via
 
 The [CLI tests](../tests/cli.sh) isolate `HOME` and the vamos `S:` volume to avoid using personal settings. Both suites check settings discovery, errors and guest-visible memory sizes. The host-only recording adapter checks that the CLI handles workspace failure before settings discovery, releases the workspace last and clears and releases exactly the successful guest allocation, including after fallback. Neither vector set/get nor program resize requires extra host calls. After fallback from 288 to 256 KiB, shrink and failed expansion report maximum BH=`3Eh` and still release the original 253,968 bytes.
 
+## Redirected stream aliases
+
+`make test` and `make test-amiga` assemble the original
+[handles probe](../tests/fixtures/handles.asm) with NASM. Both CLI suites
+redirect `AB` into `build/test-handles.com` and require exactly `AB` and
+status zero. To repeat on the host, run
+`printf AB | ./build/alude build/test-handles.com`. The COM unit suite also
+checks table exhaustion, error priority, reuse and fresh launch state.
+
 ## Redirected stdin
 
 Both `make test` and `make test-amiga` run the same [8086 echo probe](../tests/fixtures/test-stdin.asm) with isolated settings and finite input. The 68000 Hunk uses AmigaDOS `Input` and `Read` under vamos, not a ROM Shell. The [CLI checks](../tests/cli.sh) require status 0, empty stderr and exact stdout with `cmp` for an empty file, a seven-byte file (`41 00 24 1A 80 FF 42`) and 521 bytes supplied both as a file and through a pipe. In the file, CR ends the first 256-byte read and LF starts the second. NUL, `$`, `1Ah`, `80h`, `FFh` and the final nine bytes survive without translation or an added newline. Pipe chunk sizes can vary.

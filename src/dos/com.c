@@ -213,11 +213,43 @@ const char *dos_resize_program(Cpu *cpu, DosBlocks *blocks)
     return NULL;
 }
 
+void dos_change_handle(Cpu *cpu, DosHandles *handles)
+{
+    uint16_t source = cpu->reg[BX];
+    uint16_t target = cpu->reg[CX];
+    uint8_t stream = dos_stream(handles, source);
+    unsigned function = cpu->reg[AX] >> 8;
+    if (stream == DOS_CLOSED || (function == 0x46 && target >= DOS_HANDLE_COUNT)) {
+        cpu->reg[AX] = 6; /* invalid handle */
+        cpu->flags |= CPU_FLAG_CF;
+        return;
+    }
+
+    if (function == 0x3e) {
+        handles->slots[source] = DOS_CLOSED;
+    } else if (function == 0x45) {
+        for (target = 0; target < DOS_HANDLE_COUNT; ++target)
+            if (handles->slots[target] == DOS_CLOSED)
+                break;
+        if (target == DOS_HANDLE_COUNT) {
+            cpu->reg[AX] = 4; /* too many open files */
+            cpu->flags |= CPU_FLAG_CF;
+            return;
+        }
+        handles->slots[target] = stream;
+        cpu->reg[AX] = target;
+    } else { /* AH=46h: source was sampled before replacing the destination. */
+        handles->slots[target] = stream;
+    }
+    cpu->flags &= ~CPU_FLAG_CF;
+}
+
 ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
                   const uint8_t *tail, size_t length, DosVector pairs[DOS_VECTOR_COUNT])
 {
     Cpu cpu;
     DosBlocks blocks;
+    DosHandles handles = {{DOS_STDIN, DOS_STDOUT, DOS_OPAQUE}};
     /* Only this run's bitmap can make a scratch slot visible. */
     DosVectors vectors = {.pairs = pairs};
     ComResult result = {0};
@@ -305,14 +337,18 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
             cpu.flags |= CPU_FLAG_CF;
             continue;
         }
+        if (result.value == 0x3e || result.value == 0x45 || result.value == 0x46) {
+            dos_change_handle(&cpu, &handles);
+            continue;
+        }
         if (result.value == 0x3f)
-            result.error = dos_input(&cpu, memory);
+            result.error = dos_input(&cpu, memory, &handles);
         else if (result.value == 0x47)
             result.error = dos_current_directory(&cpu, memory);
         else if (result.value == 0x4a)
             result.error = dos_resize_program(&cpu, &blocks);
         else
-            result.error = dos_output(&cpu, memory);
+            result.error = dos_output(&cpu, memory, &handles);
         if (result.error)
             return result;
     }

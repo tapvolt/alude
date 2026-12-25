@@ -502,6 +502,8 @@ if [ "$1" = host ]; then
 fi
 rm "$config"
 
+printf 'AB' > "$tmp/in"
+check_output 'AB' build/test-handles.com < "$tmp/in"
 : > "$tmp/in"
 check_echo < "$tmp/in"
 printf 'A\000$\032\200\377B' > "$tmp/in"

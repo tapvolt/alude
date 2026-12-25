@@ -12,7 +12,7 @@ static const char *write_buffer(const Cpu *cpu, const GuestMemory *memory,
     return host_write(buffer, count) ? NULL : "console write failed";
 }
 
-const char *dos_output(Cpu *cpu, const GuestMemory *memory)
+const char *dos_output(Cpu *cpu, const GuestMemory *memory, const DosHandles *handles)
 {
     const char *error;
     if (!cpu)
@@ -44,7 +44,7 @@ const char *dos_output(Cpu *cpu, const GuestMemory *memory)
         return NULL;
     }
     case 0x40:
-        if (cpu->reg[BX] != 1) {
+        if (dos_stream(handles, cpu->reg[BX]) != DOS_STDOUT) {
             cpu->reg[AX] = 6; /* DOS invalid handle */
             cpu->flags |= CPU_FLAG_CF;
             return NULL;

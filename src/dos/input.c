@@ -1,11 +1,11 @@
 #include "com.h"
 #include "host.h"
 
-const char *dos_input(Cpu *cpu, GuestMemory *memory)
+const char *dos_input(Cpu *cpu, GuestMemory *memory, const DosHandles *handles)
 {
     if (!cpu)
         return "invalid CPU state";
-    if (cpu->reg[BX] != 0) {
+    if (dos_stream(handles, cpu->reg[BX]) != DOS_STDIN) {
         cpu->reg[AX] = 6; /* DOS invalid handle */
         cpu->flags |= CPU_FLAG_CF;
         return NULL;

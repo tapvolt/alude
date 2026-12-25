@@ -4352,6 +4352,26 @@ static void exchange_memory_modrm(void)
     }
 }
 
+static void convert_byte_to_word(void)
+{
+    static const uint16_t inputs[] = {0xff00, 0xff7f, 0x0080, 0x00ff};
+    static const uint16_t results[] = {0x0000, 0x007f, 0xff80, 0xffff};
+    GuestMemory map = split_map();
+    segment[0] = 0x98;
+    for (unsigned i = 0; i < sizeof inputs / sizeof inputs[0]; ++i) {
+        Cpu cpu = split_cpu;
+        cpu.reg[AX] = inputs[i];
+        cpu.flags = i & 1u ? 0xffffu : 0;
+        Cpu expected = cpu;
+        expected.reg[AX] = results[i];
+        expected.ip++;
+        size_t budget = 1;
+        uint8_t value;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        check_cpu(&cpu, &expected);
+    }
+}
+
 static void exchange_memory_retry(void)
 {
     GuestMemory map = split_map();
@@ -5862,6 +5882,7 @@ int main(void)
     repeat_wrap();
     backward_repeat();
     exchange_after_copy();
+    convert_byte_to_word();
     register_exchanges();
     exchange_faults();
     exchange_memory_modrm();

@@ -637,6 +637,9 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value)
             }
         } else if (op >= 0x90u && op <= 0x97u) { /* XCHG AX, r16 (90h: NOP) */
             exchange_regs(cpu, AX, op & 7u, 16);
+        } else if (op == 0x98u) { /* CBW */
+            unsigned al = cpu->reg[AX] & 0xffu;
+            cpu->reg[AX] = (uint16_t)(al & 0x80u ? al | 0xff00u : al);
         } else if (op == 0x10 || op == 0x11 || op == 0x86 || op == 0x87) { /* register ADC or XCHG */
             CpuModRm modrm;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)

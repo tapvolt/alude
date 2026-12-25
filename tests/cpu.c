@@ -4602,6 +4602,27 @@ static void convert_byte_to_word(void)
     }
 }
 
+static void convert_word_to_doubleword(void)
+{
+    static const uint16_t inputs[] = {0x0000, 0x7fff, 0x8000, 0xffff};
+    static const uint16_t high[] = {0, 0, 0xffff, 0xffff};
+    GuestMemory map = split_map();
+    segment[0] = 0x99;
+    for (unsigned i = 0; i < sizeof inputs / sizeof inputs[0]; ++i) {
+        Cpu cpu = split_cpu;
+        cpu.reg[AX] = inputs[i];
+        cpu.reg[DX] = 0x5aa5;
+        cpu.flags = i & 1u ? 0x0ad7u : 0x0522u;
+        Cpu expected = cpu;
+        expected.reg[DX] = high[i];
+        expected.ip++;
+        size_t budget = 1;
+        uint8_t value;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        check_cpu(&cpu, &expected);
+    }
+}
+
 static void exchange_memory_retry(void)
 {
     GuestMemory map = split_map();
@@ -6150,6 +6171,7 @@ int main(void)
     backward_repeat();
     exchange_after_copy();
     convert_byte_to_word();
+    convert_word_to_doubleword();
     register_exchanges();
     exchange_faults();
     exchange_memory_modrm();

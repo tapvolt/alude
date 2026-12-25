@@ -310,6 +310,7 @@
 
 - [x] [Host diagnosis](docs/research/sort-reference.md) at 640 and 73 KiB. Add directional MOVSW, CS byte subtraction and bare SCASW.
 - [x] Verify the checked far transfers and unpacker arithmetic. At 73 KiB SCASW faults outside the arena. At 640 KiB all four host cases reach INT 21h/AH=65h.
+- [x] Implement `CWD` (`99`) at IP 1C95h. CPU tests cover AX=0000h, 7FFFh, 8000h and FFFFh with stale DX, mixed flags and a one-instruction budget.
 - [x] Implement `CBW` (`98`). CPU tests check sign extension at 00h, 7Fh, 80h and FFh with stale AH, one-byte IP advance and preserved flags and other registers.
 - [x] Support register-only `SHR r16,1` (`D1 /5`) at 0210:2A99. CPU tests cover AX=3, high bits, zero, BX, CX and flags.
 - [x] Support unprefixed unsigned `MUL m16` (`F7 /4`) at 0210:2A88. CPU tests cover DS direct and odd SS:BP words, DX:AX, carry, overflow and faults.

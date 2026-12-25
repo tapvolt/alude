@@ -3594,7 +3594,7 @@ static void split_faults(void)
         {{0xd2, 0xe8}, 2, 1, 2, CPU_UNSUPPORTED}, /* SHR AL,CL */
         {{0xd2, 0x24}, 2, 1, 2, CPU_UNSUPPORTED}, /* byte memory by CL */
         {{0xc0}, 1, 1, 1, CPU_UNSUPPORTED}, /* immediate counts */
-        {{0xc1}, 1, 1, 1, CPU_UNSUPPORTED},
+        {{0xc1}, 1, 1, 1, CPU_FETCH},
         {{0xa0}, 1, 0x303, 1, CPU_UNSUPPORTED}, /* no direct AL moves */
         {{0xa2}, 1, 0x303, 1, CPU_UNSUPPORTED},
         {{0x2e, 0xa1}, 2, 0x303, 2, CPU_UNSUPPORTED},
@@ -5730,9 +5730,8 @@ static void neg_wrap(void)
 }
 
 /* Independent oracle: move one bit at a time, then count low-byte ones. */
-static void expect_shift(Cpu *cpu, unsigned dest, int right)
+static void expect_shift(Cpu *cpu, unsigned dest, int right, unsigned count)
 {
-    unsigned count = cpu->reg[CX] & 0xffu;
     uint16_t word = cpu->reg[dest];
     unsigned carry = 0, ones = 0;
     cpu->ip += 2;
@@ -5802,7 +5801,7 @@ static void shift_registers(void)
                 cpu.reg[CX] |= count;
                 cpu.flags = set ? 0xffff : 0;
                 Cpu expected = cpu;
-                expect_shift(&expected, byte & 7, byte >= 0xe8);
+                expect_shift(&expected, byte & 7, byte >= 0xe8, count);
                 size_t budget = 1;
                 uint8_t value;
                 assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
@@ -6004,19 +6003,44 @@ static void argument_path_instructions(void)
     check_cpu(&cpu, &expected);
 }
 
-static void shift_faults(void)
+static void immediate_shifts(void)
+{
+    uint8_t code[] = {0xc1, 0, 0};
+    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    for (unsigned dest = 0; dest < 8; ++dest) {
+        code[1] = 0xe0 + dest;
+        for (unsigned count = 0; count <= 255; ++count) {
+            code[2] = count;
+            Cpu cpu = split_cpu;
+            cpu.ip = COM_ENTRY;
+            cpu.reg[CX] = 1;
+            if (dest != CX)
+                cpu.reg[dest] = 0x8001;
+            cpu.flags = dest == CX ? 0x0203 : 0xffff;
+            Cpu expected = cpu;
+            expect_shift(&expected, dest, 0, count);
+            ++expected.ip;
+            size_t budget = 1;
+            uint8_t value;
+            assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+            check_cpu(&cpu, &expected);
+        }
+    }
+}
+
+static void shift_faults(uint8_t opcode)
 {
     /* Odd disp16, unmapped data. Reject only after the last encoding byte. */
     for (unsigned byte = 0; byte < 256; ++byte) {
-        if (byte >= 0xe0 && byte <= 0xef)
+        if (byte >= 0xe0 && byte <= (opcode == 0xc1 ? 0xe7 : 0xef))
             continue;
         unsigned mod = byte >> 6;
-        size_t length = 2;
+        size_t length = opcode == 0xc1 ? 3 : 2;
         if (mod == 2 || (mod == 0 && (byte & 7) == 6))
             length += 2;
         else if (mod == 1)
             length += 1;
-        const uint8_t original[] = {0xd3, byte, 0xff, 0xff};
+        const uint8_t original[] = {opcode, byte, 0xff, 0xff, 4};
         uint8_t code[sizeof original];
         memcpy(code, original, sizeof code);
         GuestMemory map = {code, sizeof code, 0x10101, length};
@@ -6032,7 +6056,7 @@ static void shift_faults(void)
                 if (map.length < length)
                     assert(stop == CPU_FETCH);
                 else
-                    assert(stop == CPU_UNSUPPORTED && value == 0xd3);
+                    assert(stop == CPU_UNSUPPORTED && value == opcode);
                 assert(budget == 1);
                 check_cpu(&cpu, &expected);
                 assert(!memcmp(code, original, sizeof code));
@@ -6627,7 +6651,9 @@ int main(void)
     f7_faults();
     shr_word_one();
     shift_registers();
-    shift_faults();
+    immediate_shifts();
+    shift_faults(0xd3);
+    shift_faults(0xc1);
     argument_path_instructions();
     es_and_flags_stack();
     repe_cmpsb();

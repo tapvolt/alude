@@ -214,6 +214,8 @@ can supply a comparison operand but cannot back a read-modify-write.
 
 ## Word shifts by CL
 
+Unprefixed `C1 /4 ib` with register addressing adds the 80186 guest encoding for SHL r16,imm8. Apply the same full eight-bit count and flag rules below with the immediate in place of CL. This keeps count 32 distinct from zero and leaves the Amiga 68000 baseline intact. Fetch the immediate after any displacement before rejecting memory or other extensions.
+
 Unprefixed `D3 /4` (`SHL`, also `SAL`) and `D3 /5` (`SHR`) require `mod=11b`. Read the original word selected by r/m and all eight bits of the original CL before writing, even for `SHL CX,CL`. SP is data, not a stack access. Zero count preserves the operand and **every** FLAGS bit. Otherwise shift with zero fill, keeping the low 16 bits. Counts of 16 through 255 produce zero, including 32.
 
 - CF is the last bit shifted out. For counts 1–16 use original bit `16 − CL` for SHL or `CL − 1` for SHR, numbering from bit zero. Above 16 clear CF.

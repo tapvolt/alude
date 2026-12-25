@@ -733,15 +733,17 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             } else {
                 exchange_regs(cpu, modrm.reg, modrm.rm, op == 0x86 ? 8u : 16u);
             }
-        } else if (op == 0xd1 || op == 0xd2 || op == 0xd3) { /* SHL/SHR r16,1 or CL, SHL r8,CL */
+        } else if (op == 0xc1 || op == 0xd1 || op == 0xd2 || op == 0xd3) { /* Register shifts */
             CpuModRm modrm;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
                 goto fetch_fault;
-            if (modrm.is_memory || (modrm.reg != 4 && (op == 0xd2 || modrm.reg != 5)))
+            uint8_t count = op == 0xd1 ? 1u : reg8(cpu, CX);
+            if (op == 0xc1 && !fetch_byte(memory, cpu->cs, &cpu->ip, &count))
+                goto fetch_fault;
+            int right = modrm.reg == 5 && (op == 0xd1 || op == 0xd3);
+            if (modrm.is_memory || (modrm.reg != 4 && !right))
                 goto unsupported;
-            /* Use the original CL, including when CX is the destination. */
-            shift_reg(cpu, modrm.rm, op == 0xd2 ? 8 : 16,
-                      op == 0xd1 ? 1u : reg8(cpu, CX), modrm.reg == 5);
+            shift_reg(cpu, modrm.rm, op == 0xd2 ? 8 : 16, count, right);
         } else if (op == 0xf6 || op == 0xf7) { /* TEST / NOT / NEG registers, MUL and DIV r/m16 */
             CpuModRm modrm;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)

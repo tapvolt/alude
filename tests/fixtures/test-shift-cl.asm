@@ -29,6 +29,12 @@ org 0x100
     jz failed
     cmp cx, 2
     jne failed
+    cpu 186
+    mov cx, 1
+    shl cx, 4               ; C1 E1 04
+    cmp cx, 0x10
+    jne failed
+    cpu 8086
     cmp sp, bp
     jne failed
     cmp word [bp], 0        ; entry return word through SS

@@ -41,7 +41,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Set carry](runtime.md#set-carry) | Unprefixed `STC` (`F9`), one byte and one unit. Sets CF without changing any other FLAGS bit. `CLC` and `CMC` remain unsupported. |
 | [Guest interrupt flag](runtime.md#guest-interrupt-flag) | Unprefixed `CLI` (`FA`) clears IF and `STI` (`FB`) sets IF. Neither masks software `INT` or affects host interrupts. |
 | [Add with carry](runtime.md#add-with-carry) | `ADC r16,r16` (`11 /r`), `ADC r/m8,imm8` (`80 /2 ib`) and `ADC r/m16,sign-extended imm8` (`83 /2 ib`) |
-| [Word shifts](runtime.md#word-shifts-by-cl) | Unprefixed `SHL`/`SAL r16,CL` (`D3 E0`–`D3 E7`) and `SHR r16,CL` (`D3 E8`–`D3 EF`), plus `SHL r16,1` (`D1 E0`–`D1 E7`) and `SHR r16,1` (`D1 E8`–`D1 EF`) |
+| [Word shifts](runtime.md#word-shifts-by-cl) | Register `SHL r16,imm8` (`C1 E0`–`C1 E7`, 80186+), unprefixed `SHL`/`SAL r16,CL` (`D3 E0`–`D3 E7`) and `SHR r16,CL` (`D3 E8`–`D3 EF`), plus `SHL r16,1` (`D1 E0`–`D1 E7`) and `SHR r16,1` (`D1 E8`–`D1 EF`) |
 | [Register immediate TEST](runtime.md#register-immediate-test) | Unprefixed `TEST r16,imm16` (`F7 /0`, `mod=11b`) |
 | [Register complement](runtime.md#register-complement) | Unprefixed `NOT r16` (`F7 /2` with `mod=11b`, `F7 D0`–`F7 D7`) |
 | [Register negation](runtime.md#register-negation) | Unprefixed `NEG r16` (`F7 /3` with `mod=11b`, `F7 D8`–`F7 DF`) |
@@ -95,7 +95,7 @@ an invalid data word gives `CPU_MEMORY` rather than `CPU_UNSUPPORTED`.
 `D3` uses the full original CL, not just five bits. Zero preserves all flags;
 nonzero counts use the [shift flag policy](../decisions/0019-word-shifts-by-cl.md).
 Reject memory forms, rotates, `/6` and `SAR` after decoding the complete
-ModR/M and displacement but before data access. Other byte shifts, implicit-one forms other than register `D1 /4` and `D1 /5`, immediate counts (`C0`/`C1`) and prefixes remain unsupported.
+ModR/M and displacement but before data access. Other byte shifts, implicit-one forms other than register `D1 /4` and `D1 /5`, immediate counts outside register `C1 /4` and prefixes remain unsupported.
 
 `8E` decodes the complete displacement before rejecting CS and fields 4–7.
 `MOV SS` accepts `8E D0`–`8E D7` (including SP) and 24 memory forms.

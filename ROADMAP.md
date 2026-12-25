@@ -338,6 +338,8 @@
 
 ## Phase 2P — TEE without file operands
 
+- [x] Support register-only [SHL r16,imm8](docs/architecture/runtime.md#word-shifts-by-cl) for TEE startup (`C1 E1 04`).
+
 - [x] [Review the TEE source](docs/research/engines.md#freedos-tee--external-research-only) for a zero-operand path. It copies stdin to stdout without opening an output file.
 - [ ] Confirm permission for the pinned `BIN/TEE.EXE` and capture independent FreeDOS results first. Run `TEE.EXE <INPUT.TXT >RESULT.TXT` with no switches or file operands. Use zero bytes, `Alpha\r\nBeta\r\n`, `Alpha\r\nBeta` and the binary bytes `41 00 1A FF 42`. Check input echo, raw stdout and independent exit status for each.
 - [ ] Compare under isolation starting on the host, then 68000 vamos and both Kickstart profiles within the authorised scope. Stop at the first difference and reproduce it with an original fixture. Keep file creation, append mode, named files and interactive use out of scope.

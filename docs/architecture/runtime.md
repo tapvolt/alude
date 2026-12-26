@@ -246,7 +246,7 @@ Both `F7` operations are unprefixed and use only the selected register, even for
 
 ## Reading segment registers
 
-The ES override accepts only `26 8C /3` with a memory destination. Decode the full displacement before rejecting other fields or registers. Store DS little-endian through ES even for BP addressing. Validate both bytes before writing. Preserve FLAGS and report faults at the prefix IP.
+The ES override accepts `26 8C /0` (ES) and `26 8C /3` (DS) with memory destinations only. Decode the full displacement before rejecting other fields or registers. Store the selected segment value little-endian through ES even for BP addressing. Validate both bytes before writing. Preserve FLAGS and report faults at the prefix IP.
 
 `MOV r/m16,Sreg` (`8C /r`) copies the segment value itself, not bytes at the address it names. The ModR/M reg field selects ES, CS, SS or DS (0–3). A register destination, including SP, needs no data access. A memory destination uses the normal DS or BP-based SS addressing rule regardless of the source. The instruction leaves FLAGS and all segment registers unchanged. Prefixed `8C` remains unsupported.
 

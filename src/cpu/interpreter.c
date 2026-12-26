@@ -471,10 +471,13 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         return guest_write8(memory, cpu->es, modrm.offset, source)
             ? CPU_OK : CPU_MEMORY;
     }
-    if (next == 0x89 || next == 0x8c || next == 0xc7) { /* MOV ES:m16,r16 or DS or imm16 */
-        if (next == 0x8c && modrm.reg != 3)
-            return CPU_UNSUPPORTED;
-        uint16_t source = next == 0x8c ? cpu->ds : cpu->reg[modrm.reg];
+    if (next == 0x89 || next == 0x8c || next == 0xc7) { /* MOV a word through ES */
+        uint16_t source = cpu->reg[modrm.reg];
+        if (next == 0x8c) {
+            if (modrm.reg != 0 && modrm.reg != 3)
+                return CPU_UNSUPPORTED;
+            source = modrm.reg == 0 ? cpu->es : cpu->ds;
+        }
         if (next == 0xc7 && !fetch_word(memory, cpu->cs, &cpu->ip, &source))
             return CPU_FETCH;
         if (!modrm.is_memory || (next == 0xc7 && modrm.reg != 0))

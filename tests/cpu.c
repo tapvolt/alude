@@ -977,18 +977,27 @@ static void push_immediate_byte(void)
     }
 }
 
-static void es_store_ds(void)
+static void es_store_segment(void)
 {
-    static const uint8_t direct[] = {0x26, 0x8c, 0x1e, 0x3e, 0x08};
-    static const uint8_t bp[] = {0x26, 0x8c, 0x5e, 0x02};
+    static const struct {
+        uint8_t code[5];
+        size_t length;
+        size_t offset;
+        const char *result;
+    } cases[] = {
+        {{0x26, 0x8c, 0x06, 0x60, 0x08}, 5, 0x860, "[\x00\x12]"},
+        {{0x26, 0x8c, 0x46, 0x02}, 4, 0x303, "[\x00\x12]"},
+        {{0x26, 0x8c, 0x1e, 0x3e, 0x08}, 5, 0x83e, "[\x23\x11]"},
+        {{0x26, 0x8c, 0x5e, 0x02}, 4, 0x303, "[\x23\x11]"}
+    };
     GuestMemory map = split_map();
-    for (unsigned i = 0; i < 2; ++i) {
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
         Cpu cpu = split_cpu;
         cpu.ds = 0x1123;
         Cpu expected = cpu;
-        size_t length = i ? sizeof bp : sizeof direct;
-        size_t offset = i ? 0x303 : 0x83e;
-        memcpy(segment, i ? bp : direct, length);
+        size_t length = cases[i].length;
+        size_t offset = cases[i].offset;
+        memcpy(segment, cases[i].code, length);
         memcpy(segment + 0x1130 + offset - 1, "[Dd]", 4);
         memcpy(segment + 0x1f00 + offset - 1, "[Ee]", 4);
         memcpy(segment + 0x2f00 + offset - 1, "[Ss]", 4);
@@ -997,9 +1006,9 @@ static void es_store_ds(void)
         assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
         expected.ip += length;
         check_cpu(&cpu, &expected);
-        assert(!memcmp(segment, i ? bp : direct, length));
+        assert(!memcmp(segment, cases[i].code, length));
         assert(!memcmp(segment + 0x1130 + offset - 1, "[Dd]", 4));
-        assert(!memcmp(segment + 0x1f00 + offset - 1, "[\x23\x11]", 4));
+        assert(!memcmp(segment + 0x1f00 + offset - 1, cases[i].result, 4));
         assert(!memcmp(segment + 0x2f00 + offset - 1, "[Ss]", 4));
     }
 }
@@ -3756,7 +3765,9 @@ static void split_faults(void)
         {{0x26, 0x8c, 0x1e, 1, 3}, 5, 0x303, 0x2202, CPU_MEMORY}, /* partial ES word */
         {{0x26, 0x8c, 0x1e, 0xff, 0xff}, 5, 0x303, 0x3203, CPU_MEMORY},
         {{0x26, 0x8c, 0xd8}, 3, 0x303, 3, CPU_UNSUPPORTED},
-        {{0x26, 0x8c, 0x06, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
+        {{0x26, 0x8c, 0x06, 1, 3}, 5, 0x303, 0x2202, CPU_MEMORY},
+        {{0x26, 0x8c, 0x06, 0xff, 0xff}, 5, 0x303, 0x3203, CPU_MEMORY},
+        {{0x26, 0x8c, 0xc0}, 3, 0x303, 3, CPU_UNSUPPORTED},
         {{0x26, 0x8c, 0x0e, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
         {{0x26, 0x8c, 0x16, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
         {{0x26, 0x8c, 0x26, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
@@ -6685,7 +6696,7 @@ int main(void)
     es_direct_word();
     es_indirect_call();
     push_immediate_byte();
-    es_store_ds();
+    es_store_segment();
     es_push_word();
     es_byte_register();
     es_byte_immediate();

@@ -379,6 +379,8 @@
 
 - [x] Increment a checked [ES word](docs/architecture/runtime.md#es-word-increment) (`26 FF /0`) for GREP.
 
+- [x] Add a checked [ES memory word](docs/architecture/runtime.md#es-word-addition) to a register (`26 03 /r`) for GREP.
+
 - [x] Compare an [ES word](docs/architecture/runtime.md#es-comparisons) with a sign-extended immediate byte (`26 83 /7`) for GREP.
 
 - [x] Compare a checked [ES memory word](docs/architecture/runtime.md#es-comparisons) against a register (`26 39 /r`) for GREP.

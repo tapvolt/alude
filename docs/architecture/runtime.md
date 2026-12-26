@@ -184,9 +184,17 @@ Bare `LODSB` (`AC`) and `LODSW` (`AD`) read DS:SI. `ES:LODSB` (`26 AC`) and `SS:
 
 Only after a successful read, add the width to SI if DF is clear or subtract it if set, wrapping to 16 bits. Every load executes once, even with CX=0. Apart from IP, AL/AX and SI, all registers, FLAGS and memory are unchanged.
 
-Fetch `26` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts `AC`, memory forms of `89 /r`, `8C /2` and `8C /3` and [the direct AX store](#direct-ax-moves) (`A3`); `26` also accepts [ES comparisons](#es-comparisons), [word subtraction](#es-word-subtraction), [byte increment](#es-byte-increment), [word increment](#es-word-increment), [word shift by one](#es-word-shift-by-one) and [byte masks](#es-byte-masks). Other followers, including `AD`, `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
+Fetch `26` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts `AC`, memory forms of `89 /r`, `8C /2` and `8C /3` and [the direct AX store](#direct-ax-moves) (`A3`); `26` also accepts [ES comparisons](#es-comparisons), [word addition](#es-word-addition), [word subtraction](#es-word-subtraction), [byte increment](#es-byte-increment), [word increment](#es-word-increment), [word shift by one](#es-word-shift-by-one) and [byte masks](#es-byte-masks). Other followers, including `AD`, `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
 
 A missing source byte, including the high byte of a word starting at `FFFFh`, gives `CPU_MEMORY`. Never fall back to DS if ES:SI or SS:SI is unmapped. All faults preserve state at the original IP (the prefix for `26 AC` or `36 AC`). Fetching the first byte pays for the entire instruction, even on a later fault. An unmapped first byte gives `CPU_FETCH` without a charge.
+
+## ES word addition
+
+`26 03 /r` adds a checked ES memory word to the word register selected by ModR/M. For `26 03 44 1E`, add the word at ES:[SI+1Eh] to AX. Calculate the address before writing the result, even when BX, BP, SI or DI supplies both the address and the destination. Use ES for BP forms and the same data policy as `26 8B`. The source stays read-only. The reverse form `26 01` still requires writable RAM.
+
+Read both bytes before changing the register or FLAGS. Odd offsets and FFFEh work when fully mapped. A partial word or a word at FFFFh gives `CPU_MEMORY`. A missing ModR/M or displacement gives `CPU_FETCH`. Register sources give `CPU_UNSUPPORTED` reporting `26`. All faults restore the prefix IP and preserve operands and flags.
+
+Ignore incoming carry. Store the low 16 bits of the sum and set CF, PF, AF, ZF, SF and OF using the full sum and low-byte parity. Preserve every other flag and register except IP. Charge one unit including the prefix.
 
 ## ES word subtraction
 

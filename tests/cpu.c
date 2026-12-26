@@ -765,6 +765,8 @@ static void display_geometry(void)
         {{0x26, 0xa1, 0x4b, 0}, CPU_BUDGET}, /* odd ES word */
         {{0xf6, 6, 0x3a, 0, 0xff}, CPU_BUDGET}, /* synthetic DS:003A */
         {{0x26, 0x3a, 6, 0x4a, 0}, CPU_BUDGET}, /* AL versus synthetic zero */
+        {{0x26, 0x03, 6, 0x4a, 0}, CPU_BUDGET},
+        {{0x26, 0x03, 6, 0x4d, 0}, CPU_MEMORY},
         {{0x26, 0x2b, 6, 0x4a, 0}, CPU_BUDGET}, /* checked ES word equals zero */
         {{0x26, 0x2b, 6, 0x4d, 0}, CPU_MEMORY},
         {{0x26, 0x83, 0x3e, 0x4a, 0, 0xff}, CPU_BUDGET},
@@ -809,8 +811,9 @@ static void display_geometry(void)
                 expected.flags = 0x0297; /* 0000h - 1234h = EDCCh */
                 expected.ip += 5;
             } else if (cases[i].code[0] == 0x26 &&
-                (cases[i].code[1] == 0x2b || cases[i].code[1] == 0x3b)) {
-                expected.flags = 0x0202; /* AX=1234h minus zero, odd parity */
+                (cases[i].code[1] == 0x03 || cases[i].code[1] == 0x2b ||
+                 cases[i].code[1] == 0x3b)) {
+                expected.flags = 0x0202; /* AX=1234h plus or minus zero, odd parity */
                 expected.ip += 5;
             } else if (cases[i].code[0] == 0xf6 || cases[i].code[1] == 0x3a) {
                 expected.flags = (split_cpu.flags & ~0x08d5u) | (cases[i].code[0] == 0xf6 ? 0x044 : 0);
@@ -1286,6 +1289,80 @@ static void es_segment_load(void)
     assert(segment[0xffff] == 0xab);
 }
 
+static void es_word_add_source(void)
+{
+    static const struct {
+        uint16_t left, right, result, flags;
+    } cases[] = {
+        {0, 0x00f8, 0x00f8, 0},     /* F8h has odd parity */
+        {0x7fff, 1, 0x8000, 0x894}, /* overflow without carry */
+        {0x8000, 0x8000, 0, 0x845}, /* carry and overflow */
+        {0xffff, 1, 0, 0x055},      /* carry without overflow */
+        {0x00ff, 1, 0x0100, 0x014}, /* PF reflects only the low byte */
+        {0x8001, 1, 0x8002, 0x080}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        for (unsigned carry = 0; carry < 2; ++carry) {
+            GuestMemory map = split_map();
+            Cpu cpu = split_cpu;
+            cpu.reg[AX] = cases[i].left;
+            cpu.reg[SI] = 0x2e3;
+            cpu.flags = carry ? 0xffff : 0x0202;
+            Cpu expected = cpu;
+            memcpy(segment, "\x26\x03\x44\x1e", 4);
+            assert(guest_write16(&map, cpu.es, 0x301, cases[i].right));
+            size_t budget = 1;
+            uint8_t value;
+            assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+            expected.ip += 4;
+            expected.reg[AX] = cases[i].result;
+            expected.flags = (carry ? 0xf72a : 0x0202) | cases[i].flags;
+            check_cpu(&cpu, &expected);
+            uint16_t word;
+            assert(guest_read16(&map, cpu.es, 0x301, &word) && word == cases[i].right);
+            assert(segment[0x2200] == '[' && segment[0x2203] == ']');
+            assert(!memcmp(segment + 0x1200, "[Dd]", 4));
+            assert(!memcmp(segment + 0x3200, "[Ss]", 4));
+        }
+    }
+
+    /* The original destination register also selects the source address. */
+    for (unsigned bp = 0; bp < 2; ++bp) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        unsigned reg = bp ? BP : BX;
+        cpu.reg[reg] = 0x301;
+        Cpu expected = cpu;
+        memcpy(segment, bp ? "\x26\x03\x6e\x00" : "\x26\x03\x1f", bp ? 4 : 3);
+        memcpy(segment + 0x2201, "\x02\x01", 2);
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.ip += bp ? 4 : 3;
+        expected.reg[reg] = 0x403;
+        expected.flags = 0x0206;
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", "[\x02\x01]", "[Ss]");
+    }
+
+    Cpu cpu = copy_cpu;
+    cpu.reg[BX] = 0xfffe;
+    cpu.reg[AX] = 1;
+    Cpu expected = cpu;
+    memcpy(wide + COM_ENTRY, "\x26\x03\x07\x26\x03\x07", 6);
+    memcpy(wide + 0xfffe, "\xff\xff", 2);
+    assert(step(&cpu, limited(wide_map, SEGMENT_SIZE - 1)) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, limited(wide_map, SEGMENT_SIZE)) == CPU_BUDGET);
+    expected.ip += 3;
+    expected.reg[AX] = 0;
+    expected.flags = 0x0257;
+    check_cpu(&cpu, &expected);
+    cpu.reg[BX] = 0xffff;
+    expected = cpu;
+    assert(step(&cpu, wide_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0xfffe, "\xff\xff", 2));
+}
+
 static void es_word_subtract(void)
 {
     static const struct {
@@ -1499,7 +1576,7 @@ static void es_word_reads(void)
     }
     assert(!memcmp(segment + 0x2201, "\x01\x00\x00\x80", 4));
 
-    static const uint8_t ops[] = {0x0b, 0x2b, 0x39, 0x3b, 0x8b};
+    static const uint8_t ops[] = {0x03, 0x0b, 0x2b, 0x39, 0x3b, 0x8b};
     for (size_t i = 0; i < sizeof ops; ++i) {
         uint8_t op = ops[i];
         cpu = split_cpu;
@@ -5079,6 +5156,14 @@ static void split_faults(void)
         {{0x26, 0x29}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x36, 0x39}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x36, 0x3b}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x26, 0x03, 0x44, 0x1e}, 4, 0x303, 0x221f, CPU_MEMORY},
+        {{0x26, 0x03, 6, 1, 3}, 5, 0x303, 0x2202, CPU_MEMORY},
+        {{0x26, 0x03, 0x86, 1, 3}, 5, 0x303, 5, CPU_MEMORY},
+        {{0x26, 0x03, 0xc0}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x26, 0x03, 0xff}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x26, 0x02}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x26, 0x04}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x36, 0x03}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x26, 0x2b, 6, 1}, 4, 0x303, 4, CPU_FETCH},
         {{0x26, 0x2b, 6, 1, 3}, 5, 0x303, 0x2202, CPU_MEMORY},
         {{0x26, 0x2b, 0x04}, 3, 0x303, 0x2201, CPU_MEMORY},
@@ -6502,7 +6587,7 @@ static void lodsb_prefix_faults(uint8_t prefix)
     segment[0] = prefix;
     for (unsigned next = 0; next < 256; ++next) {
         if (next == 0xac || (prefix == 0x36 && (next == 0xa3 || next == 0x8c || next == 0x8e || next == 0x89)) || (prefix == 0x26 &&
-            (next == 0x01 || next == 0x89 || next == 0x8a || next == 0xc7 ||
+            (next == 0x01 || next == 0x03 || next == 0x89 || next == 0x8a || next == 0xc7 ||
              next == 0xc4 || next == 0x80 || next == 0x81 || next == 0x83 || next == 0x38 || next == 0x3a || next == 0x8b || next == 0x8e ||
              next == 0x0b || next == 0x2b || next == 0x39 || next == 0x3b || next == 0xc6 || next == 0x88 || next == 0xd1 || next == 0xfe || next == 0xff ||
              next == 0xa0 || next == 0xa1 || next == 0xa2 || next == 0x8c)))
@@ -8514,6 +8599,7 @@ int main(void)
     es_segment_load();
     es_memory_compare_word();
     es_word_compare();
+    es_word_add_source();
     es_word_subtract();
     es_word_reads();
     es_cmp_word();

@@ -4214,6 +4214,12 @@ static void split_faults(void)
         {{0x2e, 0x88}, 2, 0x303, 2, CPU_UNSUPPORTED}, /* no byte stores or loads */
         {{0x2e, 0x8b, 0x1e, 1, 3}, 5, 0x303, 0x202, CPU_MEMORY}, /* high byte missing */
         {{0x2e, 0x8b, 0xc2}, 3, 0x303, 3, CPU_UNSUPPORTED}, /* register source */
+        {{0x13}, 1, 0x303, 1, CPU_FETCH},
+        {{0x13, 0x6e}, 2, 0x303, 2, CPU_FETCH},
+        {{0x13, 0x06, 1}, 3, 0x303, 3, CPU_FETCH},
+        {{0x13, 0x6e, 0}, 3, 0x303, 0x3202, CPU_MEMORY},
+        {{0x13, 0x06, 1, 3}, 4, 0x303, 0x1202, CPU_MEMORY},
+        {{0x13, 0x06, 0xff, 0xff}, 4, 0x303, 0x3203, CPU_MEMORY},
         {{0x1b, 0x6e, 0}, 3, 0x303, 0x3202, CPU_MEMORY},
         {{0x1b, 0x06, 1, 3}, 4, 0x303, 0x1202, CPU_MEMORY},
         {{0x18}, 1, 0x303, 1, CPU_UNSUPPORTED},
@@ -6486,7 +6492,7 @@ static void adc_faults(void)
         {4, {0x11, 0x06, 0xff, 0xff}}, {5, {0x83, 0x16, 0xff, 0xff, 1}}
     };
     static const uint8_t unsupported[][4] = {
-        {0x10, 0x04}, {0x12, 0xc0}, {0x13, 0xc0}, {0x14, 1}, {0x15, 1, 0},
+        {0x10, 0x04}, {0x12, 0xc0}, {0x26, 0x13, 0x04}, {0x14, 1}, {0x15, 1, 0},
         {0x80, 0xd8, 1}, {0x81, 0xd0, 1, 0}, {0x81, 0xd8, 1, 0}, /* SBB */
         {0xf0, 0x11, 0xc0}, {0x26, 0x83, 0xd1, 1}, {0xf3, 0x11, 0xc0}
     };
@@ -7511,6 +7517,86 @@ static void sbb_word_destinations(void)
     check_adc(cpu, AX, 2, 1, CPU_FLAG_CF | CPU_FLAG_AF);
 }
 
+static void adc_word_sources(void)
+{
+    static const struct {
+        uint16_t left, right, carry, result, flags;
+    } cases[] = {
+        {1, 1, 0, 2, 0},
+        {1, 1, 1, 3, 0x004},
+        {0, 0xffff, 1, 0, 0x055},
+        {0x7fff, 0, 1, 0x8000, 0x894},
+        {0x8000, 0x8000, 0, 0, 0x845},
+        {0xffff, 0xffff, 1, 0xffff, 0x095}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        Cpu cpu = copy_cpu;
+        cpu.reg[CX] = cases[i].left;
+        cpu.reg[DX] = cases[i].right;
+        cpu.flags = 0xf72a | cases[i].carry;
+        segment[COM_ENTRY] = 0x13;
+        segment[COM_ENTRY + 1] = i < 2 ? 0xc9 : 0xca;
+        check_adc(cpu, CX, 2, cases[i].result, cases[i].flags);
+    }
+
+    for (unsigned carry = 0; carry < 2; ++carry) {
+        Cpu cpu = copy_cpu;
+        cpu.reg[CX] = 1;
+        cpu.reg[SI] = 0x401;
+        cpu.reg[DI] = 0x501;
+        cpu.flags = 0x0202 | carry;
+        memcpy(segment + COM_ENTRY, "\x13\xc9\xf3\xa4", 4);
+        memcpy(segment + 0x401, "abc", 3);
+        memcpy(segment + 0x500, "[...]", 5);
+        Cpu expected = cpu;
+        size_t budget = 3 + carry;
+        uint8_t value;
+        assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip += 4;
+        expected.reg[CX] = 0;
+        expected.reg[SI] += 2 + carry;
+        expected.reg[DI] += 2 + carry;
+        expected.flags = carry ? 0x0206 : 0x0202;
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment + 0x500, carry ? "[abc]" : "[ab.]", 5));
+    }
+
+    for (unsigned bp = 0; bp < 2; ++bp) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        unsigned dest = bp ? BP : BX;
+        cpu.reg[dest] = 0x301;
+        cpu.flags = 0x0203;
+        Cpu expected = cpu;
+        memcpy(segment, bp ? "\x13\x6e\x00" : "\x13\x1f", bp ? 3 : 2);
+        memcpy(segment + 0x1200, "[\xfe\xfc]", 4);
+        memcpy(segment + 0x3200, "[\xff\xfc]", 4);
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.ip += bp ? 3 : 2;
+        expected.reg[dest] = bp ? 1 : 0;
+        expected.flags = bp ? 0x0213 : 0x0257;
+        check_cpu(&cpu, &expected);
+        check_windows("[\xfe\xfc]", "[Ee]", "[\xff\xfc]");
+    }
+
+    Cpu cpu = copy_cpu;
+    cpu.ds = 0x40;
+    cpu.reg[AX] = 0xffff;
+    cpu.flags = 0x0203;
+    Cpu expected = cpu;
+    memcpy(segment + COM_ENTRY, "\x13\x06\x4a\x00", 4);
+    assert(step(&cpu, com_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    size_t budget = 1;
+    uint8_t value;
+    assert(cpu_run_with_data(&cpu, &com_map, &budget, &value, GUEST_DISPLAY_UNAVAILABLE)
+           == CPU_BUDGET && !budget);
+    expected.ip += 4;
+    expected.reg[AX] = 0;
+    expected.flags = 0x0257;
+    check_cpu(&cpu, &expected);
+}
+
 static void sbb_word_sources(void)
 {
     static const struct {
@@ -7754,6 +7840,7 @@ int main(void)
     es_word_add();
     test_byte_immediate();
     sbb_word_destinations();
+    adc_word_sources();
     sbb_word_sources();
     sbb_wrapped_borrow();
     adc_high_byte();

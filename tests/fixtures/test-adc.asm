@@ -63,6 +63,22 @@ redirected:
     cmp byte [marker], 3
     jne failed
 
+    cld
+    mov si, message
+    mov di, copied
+    mov cx, 1
+    stc
+    db 0x13, 0xc9           ; ADC CX,CX in register-destination direction
+    rep movsb
+    cmp di, copied + 3
+    jne failed
+    cmp word [copied], 0x4441
+    jne failed
+    cmp byte [copied + 2], 'C'
+    jne failed
+    cmp byte [copied + 3], 0
+    jne failed
+
     mov dx, message
     mov cx, message_end - message
     mov ah, 0x40
@@ -82,3 +98,4 @@ source: dw 0x8000
 message: db 'ADC OK', 13, 10
 message_end:
 marker: db 0x0f
+copied: times 4 db 0

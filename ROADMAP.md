@@ -377,6 +377,8 @@
 
 - [x] Allocate [DOS paragraphs](docs/decisions/0033-paragraphs.md) with AH=48h after program shrink. Synthetic coverage includes the two-paragraph startup request. GREP comparison pending.
 
+- [x] Add a checked word with carry into a register ([`13 /r`](docs/architecture/runtime.md#add-with-carry)) for the GREP copy count.
+
 - [x] Restore DS from a checked SS word (`36 8E /3`) during GREP startup.
 
 - [x] Compare AL with one ES byte using [bare SCASB](docs/architecture/runtime.md#directional-byte-scans) (`AE`) for GREP.

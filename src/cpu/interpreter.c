@@ -240,13 +240,11 @@ static void shift_reg(Cpu *cpu, unsigned dest, unsigned bits, unsigned count, in
     write_reg(cpu, dest, bits, result);
 }
 
-static void adc_reg(Cpu *cpu, unsigned dest, unsigned src, unsigned bits)
+static uint16_t adc_result(Cpu *cpu, unsigned destination, unsigned source, unsigned bits)
 {
-    unsigned a = read_reg(cpu, dest, bits);
-    unsigned source = read_reg(cpu, src, bits);
-    uint32_t sum = (uint32_t)a + source + (cpu->flags & CPU_FLAG_CF);
-    flags_add(cpu, a, source, sum, bits, 0);
-    write_reg(cpu, dest, bits, sum);
+    uint32_t sum = (uint32_t)destination + source + (cpu->flags & CPU_FLAG_CF);
+    flags_add(cpu, destination, source, sum, bits, 0);
+    return (uint16_t)sum;
 }
 
 static void exchange_regs(Cpu *cpu, unsigned a, unsigned b, unsigned bits)
@@ -821,7 +819,10 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
                     goto fault;
                 cpu->reg[modrm.reg] = (uint16_t)word;
             } else if (op == 0x10 || op == 0x11) {
-                adc_reg(cpu, modrm.rm, modrm.reg, op == 0x10 ? 8 : 16);
+                unsigned bits = op == 0x10 ? 8 : 16;
+                unsigned dest = read_reg(cpu, modrm.rm, bits);
+                unsigned source = read_reg(cpu, modrm.reg, bits);
+                write_reg(cpu, modrm.rm, bits, adc_result(cpu, dest, source, bits));
             } else {
                 exchange_regs(cpu, modrm.reg, modrm.rm, op == 0x86 ? 8u : 16u);
             }
@@ -1267,7 +1268,7 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             }
         } else if (op <= 0x03 ||
                    (op >= 0x08 && op <= 0x0b) ||
-                   op == 0x19 || op == 0x1b ||
+                   op == 0x13 || op == 0x19 || op == 0x1b ||
                    (op >= 0x20 && op <= 0x23) ||
                    (op >= 0x28 && op <= 0x2b) ||
                    (op >= 0x30 && op <= 0x33) ||
@@ -1317,6 +1318,8 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             } else if ((op & 0xf8u) == 0x08u) {
                 result = destination | source;
                 flags_logic(cpu, result, bits);
+            } else if (op == 0x13) { /* ADC r16,r/m16 */
+                result = adc_result(cpu, destination, source, 16);
             } else if (op == 0x19 || op == 0x1b) {
                 result = sbb_word(cpu, destination, source);
             } else if ((op & 0xf8u) == 0x20u) {

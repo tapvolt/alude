@@ -44,7 +44,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Memory word increment and decrement](runtime.md#decrementing-a-memory-word) | Unprefixed `INC m16` (`FF /0`) and `DEC m16` (`FF /1`), all 24 memory forms. |
 | [Set carry](runtime.md#set-carry) | Unprefixed `STC` (`F9`) sets CF and `CMC` (`F5`) complements it. `CLC` (`F8`) clears it. All three cost one unit, advance IP by one and preserve every other flag. |
 | [Guest interrupt flag](runtime.md#guest-interrupt-flag) | Unprefixed `CLI` (`FA`) clears IF and `STI` (`FB`) sets IF. Neither masks software `INT` or affects host interrupts. |
-| [Add with carry](runtime.md#add-with-carry) | `ADC r16,r16` (`11 /r`), `ADC r/m8,imm8` (`80 /2 ib`) and `ADC r/m16,sign-extended imm8` (`83 /2 ib`) |
+| [Add with carry](runtime.md#add-with-carry) | `ADC r16,r16` (`11 /r`), `ADC r16,r/m16` (`13 /r`), `ADC r/m8,imm8` (`80 /2 ib`) and `ADC r/m16,sign-extended imm8` (`83 /2 ib`) |
 | [Word shifts](runtime.md#word-shifts-by-cl) | Register `SHL r16,imm8` (`C1 E0`–`C1 E7`, 80186+), unprefixed `SHL`/`SAL r16,CL` (`D3 E0`–`D3 E7`) and `SHR r16,CL` (`D3 E8`–`D3 EF`), plus `RCR r16,1` (`D1 D8`–`D1 DF`), `SHL r16,1` (`D1 E0`–`D1 E7`) and `SHR r16,1` (`D1 E8`–`D1 EF`) |
 | [Immediate TEST](runtime.md#register-immediate-test) | Unprefixed `TEST r/m8,imm8` (`F6 /0`) and `TEST r16,imm16` (`F7 /0`, `mod=11b`) |
 | [Register complement](runtime.md#register-complement) | Unprefixed `NOT r16` (`F7 /2` with `mod=11b`, `F7 D0`–`F7 D7`) |
@@ -89,7 +89,7 @@ an invalid word gives `CPU_MEMORY` without changing either operand.
 Memory forms of `86`, `11`, `F7 /0`, `F7 /2` and `F7 /3` decode the displacement and any
 immediate but never access the operand: a truncated encoding gives `CPU_FETCH`,
 a complete one `CPU_UNSUPPORTED` at the original opcode. Other `ADC` encodings
-(`12`–`15`, `81 /2`), `LOCK` and other `SBB` forms remain unsupported.
+(`12`, `14`, `15`, `81 /2`), `LOCK` and other `SBB` forms remain unsupported.
 Byte `NEG` (`F6 /3`) is unsupported. `F7` extensions
 `/1`, `/5` and `/7` are rejected after ModR/M and displacement decode,
 without fetching an immediate. In contrast,
@@ -187,7 +187,7 @@ The [STC probe](../../tests/fixtures/test-stc.asm) starts with `XOR AX,AX`. `F9`
 
 The [CLI/STI probe](../../tests/fixtures/test-cli-sti.asm) executes `CLI` at `010Dh`, queries DOS with `INT 21h` at `010Eh` and executes `STI` at `0114h`. It checks carry and zero before and after `STI`, the version reply and the original stack. Only the C tests inspect IF directly. These offsets are specific to the probe.
 
-The [test-only ADC probe](../../tests/fixtures/test-adc.asm) carries through an odd `LODSW`, `ADC AX,AX` (`11 C0`), `ADC CX,CX` (`11 C9`) and `ADC CX,+1` (`83 D1 01`). It checks CF clear, AX=1 and CX=3 and executes `ADC AH,0` (`80 D4 00`) with carry set and clear, preserving AL=5Ah, before writing `ADC OK` plus CRLF. CPU tests cover all 64 register pairs and eight immediate destinations with both carry inputs, flag edges, sign extension, fetch wrap, budgets and fault ordering.
+With CF set and CX=1, `ADC CX,CX` (`13 C9`) sets CX to 3. The following `REP MOVSB` (`F3 A4`) copies the three letters of `ADC` and leaves the fourth destination byte untouched. The [test-only ADC probe](../../tests/fixtures/test-adc.asm) carries through an odd `LODSW`, `ADC AX,AX` (`11 C0`), `ADC CX,CX` (`11 C9`) and `ADC CX,+1` (`83 D1 01`). It checks CF clear, AX=1 and CX=3 and executes `ADC AH,0` (`80 D4 00`) with carry set and clear, preserving AL=5Ah, before writing `ADC OK` plus CRLF. CPU tests cover all 64 register pairs and eight immediate destinations with both carry inputs, flag edges, sign extension, fetch wrap, budgets and fault ordering.
 
 The [synthetic shift probe](../../tests/fixtures/test-shift-cl.asm) uses CL=4 for `SHR AX,CL` (`D3 E8` at `010Bh`) and `SHL BX,CL` (`D3 E3` at `011Ah`). It checks the paragraph calculation and a zero word with carry. `SHL CX,CL` (`D3 E1` at `012Eh`) shifts `8001h` to 2 with CF and OF set. These are probe offsets, not observed FIND instructions or 8088 captures.
 

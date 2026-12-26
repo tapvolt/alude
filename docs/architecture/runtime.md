@@ -214,7 +214,7 @@ Unprefixed `CLI` (`FA`) clears IF (FLAGS bit 9, `0200h`); `STI` (`FB`) sets it i
 
 ## Add with carry
 
-Unprefixed `11 /r` selects two word registers. `80 /2 ib` uses an immediate
+Unprefixed `11 /r` selects two word registers. `13 /r` adds a register or checked data word to the word register in the ModR/M reg field with incoming carry. Resolve the effective address before replacing an aliased register. Memory sources follow the data-read policy and remain unchanged. `10` and `11` are register-only and `12` is unsupported. `80 /2 ib` uses an immediate
 byte and a byte register (including AH through BH) or a checked memory byte.
 `83 /2 ib` sign-extends the immediate to a word for a register or memory word.
 BP-based addresses use SS and other addresses use DS. Sample both operands

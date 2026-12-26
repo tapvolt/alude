@@ -410,7 +410,7 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         return CPU_FETCH;
     if (next == 0xac)
         return lods(cpu, memory, prefix == 0x36 ? cpu->ss : cpu->es, 1, mode);
-    if (prefix == 0x26 && (next == 0xa0 || next == 0xa1)) { /* MOV AL/AX,ES:moffs */
+    if (prefix == 0x26 && (next == 0xa0 || next == 0xa1 || next == 0xa2)) { /* ES direct MOV */
         uint16_t offset;
         uint8_t byte;
         if (!fetch_word(memory, cpu->cs, &cpu->ip, &offset))
@@ -418,6 +418,8 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         if (next == 0xa1)
             return guest_data16(memory, mode, cpu->es, offset, &cpu->reg[AX])
                 ? CPU_OK : CPU_MEMORY;
+        if (next == 0xa2)
+            return guest_write8(memory, cpu->es, offset, reg8(cpu, AX)) ? CPU_OK : CPU_MEMORY;
         if (!guest_data8(memory, mode, cpu->es, offset, &byte))
             return CPU_MEMORY;
         set_reg8(cpu, AX, byte);

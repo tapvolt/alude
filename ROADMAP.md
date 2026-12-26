@@ -338,6 +338,8 @@
 
 ## Phase 2P — TEE without file operands
 
+- [x] Store AL through a checked ES byte offset (`26 A2 iw`) for TEE startup.
+
 - [x] Support [REPE SCASB](docs/architecture/runtime.md#directional-byte-scans) (`F3 AE`) for TEE startup.
 
 - [x] Load AX from checked ES memory (`26 A1 iw`) for TEE startup.

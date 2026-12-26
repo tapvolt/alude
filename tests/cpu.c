@@ -766,6 +766,7 @@ static void display_geometry(void)
         {{0x26, 0xa1, 0x4d, 0}, CPU_MEMORY},
         {{0x26, 0xa0, 0x49, 0}, CPU_MEMORY},
         {{0xa1, 0x3d, 0}, CPU_MEMORY},
+        {{0x26, 0xa2, 0x4a, 0}, CPU_MEMORY}, /* display data is read-only */
         {{0x26, 0xc6, 6, 0x4a, 0, 1}, CPU_MEMORY},
         {{0xa3, 0x3a, 0}, CPU_MEMORY},
         {{0x58}, CPU_MEMORY},                /* POP AX */
@@ -836,6 +837,46 @@ static void es_direct_byte(void)
     }
     assert(step(&cpu, map) == CPU_MEMORY);
     check_cpu(&cpu, &expected);
+}
+
+static void es_store_al(void)
+{
+    static const uint8_t code[] = {0x26, 0xa2, 0x40, 0x08, 0x26, 0x88, 0x26, 0x41, 0x08};
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu;
+    cpu.reg[AX] = 0x1e03;
+    Cpu expected = cpu;
+    memcpy(segment, code, sizeof code);
+    memcpy(segment + 0x173f, "[Dd]", 4);
+    memcpy(segment + 0x273f, "[Ee]", 4);
+    for (unsigned i = 0; i < 2; ++i) {
+        size_t budget = 1;
+        uint8_t value;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip += i ? 5 : 4;
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment, code, sizeof code));
+        assert(!memcmp(segment + 0x173f, "[Dd]", 4));
+        assert(!memcmp(segment + 0x273f, i ? "[\x03\x1e]" : "[\x03" "e]", 4));
+    }
+
+    static const uint16_t offsets[] = {0x301, 0xffff};
+    for (unsigned i = 0; i < sizeof offsets / sizeof offsets[0]; ++i) {
+        uint16_t offset = offsets[i];
+        cpu = split_cpu;
+        cpu.es = cpu.cs;
+        cpu.reg[AX] = 0x1e03;
+        expected = cpu;
+        memcpy(wide + COM_ENTRY, code, 2);
+        wide[COM_ENTRY + 2] = (uint8_t)offset;
+        wide[COM_ENTRY + 3] = (uint8_t)(offset >> 8);
+        memcpy(wide + offset - 1, "[E]", 3);
+        wide[0] = 0x5a;
+        assert(step(&cpu, wide_map) == CPU_BUDGET);
+        expected.ip += 4;
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(wide + offset - 1, "[\x03]", 3) && wide[0] == 0x5a);
+    }
 }
 
 static void es_direct_word(void)
@@ -3761,6 +3802,8 @@ static void split_faults(void)
         {{0x2e, 0x88}, 2, 0x303, 2, CPU_UNSUPPORTED}, /* no byte stores or loads */
         {{0x2e, 0x8b, 0x1e, 1, 3}, 5, 0x303, 0x202, CPU_MEMORY}, /* high byte missing */
         {{0x2e, 0x8b, 0xc2}, 3, 0x303, 3, CPU_UNSUPPORTED}, /* register source */
+        {{0x26, 0xa2, 1, 3}, 4, 0x303, 0x2201, CPU_MEMORY},
+        {{0x26, 0xa3}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x26, 0xa1, 1, 3}, 4, 0x303, 0x2202, CPU_MEMORY}, /* ES low byte only */
         {{0x26, 0x8c, 0x1e, 1, 3}, 5, 0x303, 0x2202, CPU_MEMORY}, /* partial ES word */
         {{0x26, 0x8c, 0x1e, 0xff, 0xff}, 5, 0x303, 0x3203, CPU_MEMORY},
@@ -4958,7 +5001,7 @@ static void lodsb_prefix_faults(uint8_t prefix)
             (next == 0x01 || next == 0x89 || next == 0x8a || next == 0xc7 ||
              next == 0xc4 || next == 0x80 || next == 0x81 || next == 0x38 || next == 0x8b ||
              next == 0x0b || next == 0xc6 || next == 0x88 || next == 0xff ||
-             next == 0xa0 || next == 0xa1 || next == 0x8c)))
+             next == 0xa0 || next == 0xa1 || next == 0xa2 || next == 0x8c)))
             continue;
         segment[1] = next;
         value = 0;
@@ -6693,6 +6736,7 @@ int main(void)
     display_geometry();
     display_arithmetic();
     es_direct_byte();
+    es_store_al();
     es_direct_word();
     es_indirect_call();
     push_immediate_byte();

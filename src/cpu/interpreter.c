@@ -421,17 +421,25 @@ static CpuStop pop_word(Cpu *cpu, const GuestMemory *memory, uint16_t *value)
     return CPU_OK;
 }
 
+static CpuStop read_far_pointer(const GuestMemory *memory, const CpuModRm *modrm,
+                                uint16_t source, uint16_t *offset, uint16_t *segment)
+{
+    if (!modrm->is_memory)
+        return CPU_UNSUPPORTED;
+    if (modrm->offset > 0xfffc ||
+        !guest_read16(memory, source, modrm->offset, offset) ||
+        !guest_read16(memory, source, modrm->offset + 2u, segment))
+        return CPU_MEMORY;
+    return CPU_OK;
+}
+
 static CpuStop load_far_pointer(Cpu *cpu, const GuestMemory *memory, const CpuModRm *modrm,
                                 uint16_t source, uint16_t *destination)
 {
     uint16_t offset, segment;
-    if (!modrm->is_memory)
-        return CPU_UNSUPPORTED;
-    /* Read both words through the old segment before committing either register. */
-    if (modrm->offset > 0xfffc ||
-        !guest_read16(memory, source, modrm->offset, &offset) ||
-        !guest_read16(memory, source, modrm->offset + 2u, &segment))
-        return CPU_MEMORY;
+    CpuStop stop = read_far_pointer(memory, modrm, source, &offset, &segment);
+    if (stop != CPU_OK)
+        return stop;
     cpu->reg[modrm->reg] = offset;
     *destination = segment;
     return CPU_OK;
@@ -1070,11 +1078,25 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             if (!set_target(memory, cpu,
                             (uint16_t)(cpu->ip + (uint16_t)(int16_t)displacement)))
                 goto fetch_fault;
-        } else if (op == 0xff) { /* INC/DEC m16 /0,/1, near CALL /2, near JMP /4, PUSH /6 */
+        } else if (op == 0xff) { /* INC/DEC m16 /0,/1, near CALL /2, JMP /4,/5, PUSH /6 */
             CpuModRm modrm;
             unsigned operand;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
                 goto fetch_fault;
+            if (modrm.reg == 5) { /* JMP FAR m16:16 */
+                uint16_t offset, segment;
+                stop = read_far_pointer(memory, &modrm, modrm.uses_ss ? cpu->ss : cpu->ds,
+                                        &offset, &segment);
+                if (stop == CPU_UNSUPPORTED)
+                    goto unsupported;
+                if (stop != CPU_OK)
+                    goto fault;
+                if (!guest_mapped(memory, segment, offset))
+                    goto fetch_fault;
+                cpu->cs = segment;
+                cpu->ip = offset;
+                continue;
+            }
             int adjust = modrm.reg <= 1 && modrm.is_memory;
             if (!adjust && modrm.reg != 2 && modrm.reg != 4 && modrm.reg != 6)
                 goto unsupported;

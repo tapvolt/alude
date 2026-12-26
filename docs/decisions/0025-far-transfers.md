@@ -14,3 +14,13 @@ Validate one mapped target byte before committing CS:IP or consuming the frame.
 Faults retain the original CS:IP and SP. Preserve the exact segment even
 when a different pair addresses the same byte. No additional memory is mapped.
 The same semantics apply to COM programs and EXEs.
+
+## Indirect far jump in Phase 2Q
+
+At GREP startup `FF 2E B4 0B` selects a target through DS:0BB4h. Accept
+unprefixed memory `FF /5` under the same mapped-byte rule as EA. Read the
+complete four-byte pointer through DS or BP-based SS before validating the
+target. Reuse the strict LES/LDS operand check, including the FFFCh last
+start. Preserve the supplied segment even for aliases. No return frame is
+needed, so the transfer leaves stack bytes and SP intact. Keep indirect
+far CALL and prefixed far jumps unsupported.

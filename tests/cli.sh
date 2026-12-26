@@ -659,8 +659,8 @@ printf '\377\340' > "$image" # JMP AX with AX=0 reaches PSP:0000
 check_output '' "$image"
 printf '\377\350' > "$image" # FF /5 register form
 reject 'unsupported opcode (IP=0100, value=FF)'
-printf '\377\056\377\377' > "$image" # far JMP rejected before accessing [FFFFh]
-reject 'unsupported opcode (IP=0100, value=FF)'
+printf '\377\056\377\377' > "$image" # far JMP pointer cannot start at FFFFh
+reject 'invalid guest memory access (IP=0100, value=00)'
 printf '\377\046\377\377' > "$image" # near JMP word [FFFFh]
 reject 'invalid guest memory access (IP=0100, value=00)'
 printf '\270\006\001\377\340\220\364' > "$image" # JMP AX skips NOP and lands on HLT

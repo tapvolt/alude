@@ -357,9 +357,9 @@ The opcode costs one unit even on failure. There is no operand fetch or target c
 
 ## FF group decoding
 
-Fetching `FF` costs one unit. Fetch ModR/M and the full displacement through CS before testing the extension. Missing encoding bytes or a disp16 starting at `FFFFh` give `CPU_FETCH`. Reject `/3`, `/5`, `/7` and register `/0` and `/1` (`FF C0`–`FF CF`) with `CPU_UNSUPPORTED` reporting `FF` before any operand or stack access. Segment overrides, repeat prefixes and `LOCK` on `FF` are unsupported at the prefix.
+Fetching `FF` costs one unit. Fetch ModR/M and the full displacement through CS before testing the extension. Missing encoding bytes or a disp16 starting at `FFFFh` give `CPU_FETCH`. Reject `/3`, `/7` and register forms of `/0`, `/1` and `/5` with `CPU_UNSUPPORTED` reporting `FF` before any operand or stack access. The CS near jump and ES near call and push overrides retain their own rules. Other overrides, repeat prefixes and `LOCK` on `FF` fail at the prefix.
 
-For memory INC `/0`, [memory DEC `/1`](#decrementing-a-memory-word), [CALL `/2`](#near-indirect-calls), [JMP `/4`](#near-indirect-jumps) and [PUSH `/6`](#pushing-a-register-or-memory-word), read the complete operand before any write. A bad source word gives `CPU_MEMORY`. All faults leave IP at `FF` and preserve guest state.
+For memory INC `/0`, [memory DEC `/1`](#decrementing-a-memory-word), [CALL `/2`](#near-indirect-calls), [near JMP `/4`](#near-indirect-jumps), [far JMP `/5`](#far-indirect-jumps) and [PUSH `/6`](#pushing-a-register-or-memory-word), read the complete operand before any write. A bad source word gives `CPU_MEMORY`. All faults leave IP at `FF` and preserve guest state.
 
 ## Decrementing a memory word
 
@@ -410,6 +410,12 @@ The same one-instruction CS override supports these memory forms:
 Reject other extensions of these four opcodes before accessing data. The prefix also overrides BP-based SS addressing for the explicit operand.
 
 Fetching `2E` pays for the whole instruction, even on failure. A missing follower gives `CPU_FETCH`. Accept only `89`, `8C`, `8E`, `8F` and `FF`. Reject other followers immediately, including another prefix. For accepted followers, fetch ModR/M and any displacement (`CPU_FETCH` if truncated). A register operand or unsupported follower gives `CPU_UNSUPPORTED` reporting `2E`. An invalid destination word gives `CPU_MEMORY` without writing either byte. All faults leave IP at `2E` and preserve registers, FLAGS and memory.
+
+## Far indirect jumps
+
+Unprefixed `FF /5` (`JMP m16:16`) decodes the full effective address before reading data. Only memory operands qualify. Read the offset and then the segment from ordinary mapped RAM through DS or BP-based SS, using the same checked pointer reader as LES and LDS. Odd addresses work. An effective offset above `FFFCh` or either missing word gives `CPU_MEMORY`. A truncated encoding gives `CPU_FETCH`.
+
+Check one byte at the destination as for `EA`. An unmapped destination gives `CPU_FETCH` even if the next instruction would exceed the budget. Commit the exact CS:IP pair together on success. Preserve the stack, other registers, flags and memory. Charge one unit and report any fault at the original instruction. See [decision 0025](../decisions/0025-far-transfers.md).
 
 ## Near indirect jumps
 

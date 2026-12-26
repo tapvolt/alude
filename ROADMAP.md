@@ -375,6 +375,8 @@
 
 ## Phase 2Q — GREP on redirected input
 
+- [x] Jump through a checked [far pointer](docs/architecture/runtime.md#far-indirect-jumps) (`FF /5`) for GREP startup.
+
 - [x] Allocate [DOS paragraphs](docs/decisions/0033-paragraphs.md) with AH=48h after program shrink. Synthetic coverage includes the two-paragraph startup request. GREP comparison pending.
 
 - [x] Add a checked word with carry into a register ([`13 /r`](docs/architecture/runtime.md#add-with-carry)) for the GREP copy count.

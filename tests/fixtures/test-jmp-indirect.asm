@@ -52,6 +52,19 @@ via_bp:
     cmp byte [second+2], ']'
     jne failed
 
+    stc
+    jmp far [pointer]
+    jmp short failed
+alias:
+    jnc failed
+    mov ax, cs
+    cmp ax, 0x0201
+    jne failed
+    cmp sp, bx
+    jne failed
+
+    jmp 0x0200:restored
+restored:
     mov dx, message
     mov ah, 0x09
     int 0x21
@@ -66,4 +79,5 @@ decoy  dw failed
        db '['
 second dw via_bp
        db ']'
+pointer dw alias - 16, 0x0201
 message db 'JMP INDIRECT OK', 13, 10, '$'

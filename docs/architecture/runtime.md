@@ -357,9 +357,9 @@ The opcode costs one unit even on failure. There is no operand fetch or target c
 
 ## FF group decoding
 
-Fetching `FF` costs one unit. Fetch ModR/M and the full displacement through CS before testing the extension. Missing encoding bytes or a disp16 starting at `FFFFh` give `CPU_FETCH`. Reject `/3`, `/7` and register forms of `/0`, `/1` and `/5` with `CPU_UNSUPPORTED` reporting `FF` before any operand or stack access. The CS near jump and ES near call and push overrides retain their own rules. Other overrides, repeat prefixes and `LOCK` on `FF` fail at the prefix.
+Fetching `FF` costs one unit. Fetch ModR/M and the full displacement through CS before testing the extension. Missing encoding bytes or a disp16 starting at `FFFFh` give `CPU_FETCH`. Reject `/7` and register forms of `/0`, `/1`, `/3` and `/5` with `CPU_UNSUPPORTED` reporting `FF` before any operand or stack access. The CS near jump and ES near call and push overrides retain their own rules. Other overrides, repeat prefixes and `LOCK` on `FF` fail at the prefix.
 
-For memory INC `/0`, [memory DEC `/1`](#decrementing-a-memory-word), [CALL `/2`](#near-indirect-calls), [near JMP `/4`](#near-indirect-jumps), [far JMP `/5`](#far-indirect-jumps) and [PUSH `/6`](#pushing-a-register-or-memory-word), read the complete operand before any write. A bad source word gives `CPU_MEMORY`. All faults leave IP at `FF` and preserve guest state.
+For memory INC `/0`, [memory DEC `/1`](#decrementing-a-memory-word), [near CALL `/2`](#near-indirect-calls), [far CALL `/3`](#far-indirect-calls), [near JMP `/4`](#near-indirect-jumps), [far JMP `/5`](#far-indirect-jumps) and [PUSH `/6`](#pushing-a-register-or-memory-word), read the complete operand before any write. A bad source word gives `CPU_MEMORY`. All faults leave IP at `FF` and preserve guest state.
 
 ## Decrementing a memory word
 
@@ -435,6 +435,12 @@ Read the operand (`CPU_MEMORY` for a bad word), check one byte at CS:target (`CP
 
 Success changes only IP, SP and the two little-endian return bytes. CS is not pushed and FLAGS are unchanged. Near `RET` pops the saved IP. Each call costs one unit, including a call to itself. Spending the last unit stops at the target with the push committed. The next fetch sees any code replaced by the push; a fault there does not undo the call.
 
+## Far indirect calls
+
+Unprefixed `FF /3` (`CALL m16:16`) reads a complete [far pointer](#far-indirect-jumps) from DS or BP-based SS. Decode the displacement before rejecting a register operand. A missing instruction byte gives `CPU_FETCH`. A pointer above FFFCh or an incomplete RAM word gives `CPU_MEMORY`, even if the destination or stack would also fail.
+
+Latch both words before checking the destination byte. An unmapped target yields `CPU_FETCH` before any stack access. As for `9A`, check both SS words before writing either. Save the original CS at SP−2 and the IP after the complete encoding at SP−4. Commit SP−4 and the exact target CS:IP. An overlapping frame can overwrite the pointer safely. SP wraps between words only. A failed push gives `CPU_MEMORY` with both words intact. Preserve FLAGS and all other registers. Charge one unit and restore the opcode IP on faults. Segment overrides remain unsupported for this form.
+
 ## Same-CS returns
 
 Unprefixed `9A iw iw` fetches offset then segment via the original CS.
@@ -445,7 +451,7 @@ Success stores old CS at SP−2 and the already decoded fallthrough IP at SP−4
 then commits SP−4 and the exact destination CS:IP for one budget unit.
 The stack can wrap between words. A word at FFFFh cannot wrap internally.
 Flags and all other registers are preserved. Return mapping is checked by
-RETF when executed. Indirect `FF /3` remains unsupported.
+RETF when executed. The [memory far call](#far-indirect-calls) shares this frame logic.
 
 Unprefixed `RETF` (`CB`) and `RETF imm16` (`CA iw`) restore the exact
 mapped CS:IP pair, including segment aliases, under

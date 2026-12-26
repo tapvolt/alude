@@ -375,6 +375,8 @@
 
 ## Phase 2Q — GREP on redirected input
 
+- [x] Call through a checked [far pointer](docs/architecture/runtime.md#far-indirect-calls) (`FF /3`) with an atomic two-word return frame for GREP.
+
 - [x] Jump through a checked [far pointer](docs/architecture/runtime.md#far-indirect-jumps) (`FF /5`) for GREP startup.
 
 - [x] Allocate [DOS paragraphs](docs/decisions/0033-paragraphs.md) with AH=48h after program shrink. Synthetic coverage includes the two-paragraph startup request. GREP comparison pending.

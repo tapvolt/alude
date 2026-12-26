@@ -9,7 +9,7 @@ Read both words from the old stack for CB or the old instruction stream for EA a
 For immediate far CALL (9A), check the destination byte and both stack words
 before writing the old CS at SS:SP−2 and the fallthrough IP at SS:SP−4.
 Offsets wrap between words only. Latch the address first so that either
-store can overlap the instruction. Indirect far CALL stays unsupported.
+store can overlap the instruction. The memory form follows below.
 Validate one mapped target byte before committing CS:IP or consuming the frame.
 Faults retain the original CS:IP and SP. Preserve the exact segment even
 when a different pair addresses the same byte. No additional memory is mapped.
@@ -22,5 +22,14 @@ unprefixed memory `FF /5` under the same mapped-byte rule as EA. Read the
 complete four-byte pointer through DS or BP-based SS before validating the
 target. Reuse the strict LES/LDS operand check, including the FFFCh last
 start. Preserve the supplied segment even for aliases. No return frame is
-needed, so the transfer leaves stack bytes and SP intact. Keep indirect
-far CALL and prefixed far jumps unsupported.
+needed, so the transfer leaves stack bytes and SP intact. Keep prefixed far jumps unsupported.
+
+## Indirect far call in Phase 2Q
+
+GREP uses `FF 1E 70 13` to call through a data pointer. Accept memory
+`FF /3` with the checked DS or BP-based SS pointer reader used by `FF /5`.
+Latch the complete offset and segment before writing a possibly overlapping
+return frame. Validate the destination first and both stack slots second,
+then use the same CS and fallthrough IP layout as 9A. This keeps RETF
+compatible with either call and prevents a failed second push from leaving
+a partial frame. Register sources and prefixed far calls remain unsupported.

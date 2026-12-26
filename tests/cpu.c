@@ -3366,7 +3366,7 @@ static void ff_modrm(void)
         unsigned mod = byte >> 6, rm = byte & 7;
         unsigned group = (byte >> 3) & 7;
         int call = group == 2, jump = group == 4, push = group == 6;
-        int far_jump = group == 5 && mod != 3;
+        int far_transfer = (group == 3 || group == 5) && mod != 3;
         int direct = mod == 0 && rm == 6;
         unsigned operand_index = 0;
         unsigned length = direct || mod == 2 ? 4 : mod == 1 ? 3 : 2;
@@ -3387,7 +3387,7 @@ static void ff_modrm(void)
             int uses_ss = rm == 2 || rm == 3 || (rm == 6 && !direct);
             operand_index = (uses_ss ? 96 : 32) + at;
             operand = uses_ss ? 0x70 : 0x50;
-            if (far_jump)
+            if (far_transfer)
                 memcpy(bytes + operand_index + 2, "\xff\x0f", 2);
         }
         memcpy(expected_bytes, bytes, sizeof bytes);
@@ -3404,10 +3404,17 @@ static void ff_modrm(void)
                 expected.flags |= CPU_FLAG_AF;
             if (operand == 0x70)
                 expected.flags |= CPU_FLAG_PF;
-        } else if (far_jump) {
+        } else if (far_transfer) {
             assert(stop == CPU_BUDGET);
             expected.cs = 0x0fff;
             expected.ip = operand;
+            if (group == 3) {
+                expected.reg[SP] = 27;
+                expected_bytes[96 + 27] = (uint8_t)length;
+                expected_bytes[96 + 28] = 0;
+                expected_bytes[96 + 29] = 0;
+                expected_bytes[96 + 30] = 0x10;
+            }
         } else if (call || jump || push) {
             assert(stop == CPU_BUDGET);
             expected.ip = push ? length : operand;
@@ -3567,6 +3574,97 @@ static void dec_mem_alias(void)
         expected.flags &= ~DEC_FLAGS;
         check_cpu(&cpu, &expected);
         assert(!memcmp(segment + COM_ENTRY, "\xff\x0e\x04\x00\xcd\x21]", 7));
+    }
+}
+
+static void indirect_far_call(void)
+{
+    GuestMemory map = split_map();
+    map.length = sizeof segment;
+    Cpu cpu = split_cpu;
+    Cpu expected = cpu;
+    memcpy(segment, "\xff\x1e\x70\x13\x90\xcb", 6);
+    memcpy(segment + 0x2270, "\xf5\x00\x01\x10", 4);
+    memcpy(segment + 0x31fe, "[abcd]", 6);
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.cs = 0x1001;
+    expected.ip = 0xf5;
+    expected.reg[SP] -= 4;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0x31fe, "[\x04\x01\x00\x10]", 6));
+    assert(!memcmp(segment + 0x2270, "\xf5\x00\x01\x10", 4));
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected = split_cpu;
+    expected.ip += 4;
+    check_cpu(&cpu, &expected);
+
+    /* SS:BP is odd and both pointer words alias the return frame. */
+    map = split_map();
+    cpu = split_cpu;
+    cpu.reg[SP] = 0x305;
+    expected = cpu;
+    memcpy(segment, "\xff\x5e\x00", 3);
+    memcpy(segment + 0x3201, "\xdc\x01\x90\x10", 4);
+    map.length = 0x3205;
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.cs = 0x1090;
+    expected.ip = 0x1dc;
+    expected.reg[SP] = 0x301;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0x3201, "\x03\x01\x00\x10", 4));
+
+    /* A missing pointer byte precedes an unmapped target, then a bad stack. */
+    cpu = split_cpu;
+    cpu.reg[SP] = 1;
+    expected = cpu;
+    memcpy(segment, "\xff\x1e\x01\x03", 4);
+    memcpy(segment + 0x1201, "\x05\x13\x00\x10", 4);
+    map.length = 0x1204;
+    assert(step(&cpu, map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    map.length++;
+    assert(step(&cpu, map) == CPU_FETCH);
+    check_cpu(&cpu, &expected);
+    segment[0x1201] = 4;
+    assert(step(&cpu, map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+
+    for (unsigned sp = 0; sp <= 3; ++sp) {
+        cpu = copy_cpu;
+        cpu.reg[SP] = sp;
+        expected = cpu;
+        memcpy(wide + COM_ENTRY, "\xff\x1e\xfd\xff", 4);
+        memcpy(wide + 0xfffd, "\x30\x01\x00\x10", 4);
+        assert(step(&cpu, wide_map) == CPU_MEMORY);
+        check_cpu(&cpu, &expected);
+        wide[COM_ENTRY + 2] = 0xfc;
+        memcpy(wide + 0xfffc, "\x30\x01\x00\x10", 4);
+        memset(wide, '!', 2);
+        if (sp == 2) {
+            /* The first push fits at zero. The second lacks its high byte. */
+            memcpy(wide + COM_ENTRY, "\xff\x1e\x00\x02", 4);
+            memcpy(wide + 0x200, "\x30\x01\x00\x10", 4);
+            assert(step(&cpu, limited(wide_map, 0xffff)) == CPU_MEMORY);
+            check_cpu(&cpu, &expected);
+            assert(!memcmp(wide, "!!", 2) && wide[0xfffe] == 0);
+            memcpy(wide + COM_ENTRY, "\xff\x1e\xfc\xff", 4);
+        }
+        assert(step(&cpu, wide_map) == (sp & 1 ? CPU_MEMORY : CPU_BUDGET));
+        if (sp == 0 || sp == 2) {
+            expected.ip = 0x130;
+            expected.reg[SP] = (uint16_t)(sp - 4u);
+            assert(!memcmp(wide + expected.reg[SP], "\x04\x01", 2));
+            assert(!memcmp(wide + (uint16_t)(sp - 2u), "\x00\x10", 2));
+        } else {
+            assert(!memcmp(wide, "!!", 2));
+            assert(!memcmp(wide + 0xfffc, "\x30\x01\x00\x10", 4));
+        }
+        check_cpu(&cpu, &expected);
     }
 }
 
@@ -4157,9 +4255,16 @@ static void split_faults(void)
         {{0xff, 0x16, 1, 3}, 4, 0x303, 0x1202, CPU_MEMORY}, /* CALL [0301] */
         {{0xff, 0x56, 0}, 3, 0x2fd, 0x3202, CPU_MEMORY},    /* CALL [BP] */
         {{0xff, 0x92, 1, 3}, 4, 0x303, 0x3203, CPU_MEMORY}, /* CALL [BP+SI+0301] */
-        {{0xff, 0x1e, 0xff, 0xff}, 4, 0x303, 4, CPU_UNSUPPORTED}, /* /3 before data */
-        {{0xff, 0x5e, 0}, 3, 0x303, 3, CPU_UNSUPPORTED},
-        {{0xff, 0x9e, 1, 3}, 4, 0x303, 4, CPU_UNSUPPORTED},
+        {{0xff, 0x1e, 0xff, 0xff}, 4, 0x303, 4, CPU_MEMORY},
+        {{0xff, 0x5e, 0}, 3, 0x303, 3, CPU_MEMORY},
+        {{0xff, 0x9e, 1, 3}, 4, 0x303, 4, CPU_MEMORY},
+        {{0xff, 0x1e, 1}, 3, 0x303, 3, CPU_FETCH},
+        {{0xff, 0x5e}, 2, 0x303, 2, CPU_FETCH},
+        {{0xff, 0x9e, 1}, 3, 0x303, 3, CPU_FETCH},
+        {{0xff, 0x1e, 1, 3}, 4, 0x303, 0x1204, CPU_MEMORY},
+        {{0x26, 0xff, 0x1e, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
+        {{0x2e, 0xff, 0x1e, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
+        {{0x36, 0xff}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0xff, 0x26, 1, 3}, 4, 0x303, 0x1201, CPU_MEMORY}, /* no DS source bytes */
         {{0xff, 0x26, 1, 3}, 4, 0x303, 0x1202, CPU_MEMORY}, /* low byte only */
         {{0xff, 0x66, 0}, 3, 0x303, 0x3201, CPU_MEMORY},   /* no SS source bytes */
@@ -7854,6 +7959,7 @@ int main(void)
     indirect_call_faults();
     indirect_call_wrap();
     indirect_call_budget();
+    indirect_far_call();
     indirect_far_jump();
     indirect_jmp_routing();
     indirect_jmp_wrap();

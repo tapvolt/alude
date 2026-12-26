@@ -25,6 +25,14 @@ after_call:
     cmp sp, bx
     jne failed
 
+    mov cx, 0
+    call far [pointer]
+after_pointer:
+    cmp cx, 2
+    jne failed
+    cmp sp, bx
+    jne failed
+
     mov dx, message
     mov ah, 0x09
     int 0x21
@@ -55,4 +63,5 @@ bad_segment:
     mov ax, 0x4c01
     int 0x21
 
+pointer dw other_segment - 16, 0x0201
 message db 'RETF OK', 13, 10, '$'

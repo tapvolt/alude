@@ -33,7 +33,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Word pushes](runtime.md#pushing-a-register-or-memory-word) | Unprefixed `PUSH imm8` (`6A ib`, sign-extended word, 80186+), `PUSH r16` (`50`–`57`) and `PUSH r/m16` (`FF /6`), all eight registers and all 24 memory forms |
 | [ES and FLAGS stack operations](runtime.md#es-and-flags-stack-operations) | Unprefixed `PUSH ES` (`06`), `POP ES` (`07`) and `PUSHF` (`9C`) |
 | Stack and calls | `PUSH SS` (`16`), `POP r16` (`58`–`5F`), unprefixed [PUSH CS (`0E`)](runtime.md#saving-cs), [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL` (`E8`), near `RET`, `RET imm16` |
-| [Far transfers](runtime.md#same-cs-returns) | `RETF` (`CB`), `RETF imm16` (`CA iw`), direct far CALL (`9A`), direct far JMP (`EA`) and [memory far JMP](runtime.md#far-indirect-jumps) (`FF /5`) accept mapped CS:IP pairs. `CA` skips an unsigned byte count after the frame. |
+| [Far transfers](runtime.md#same-cs-returns) | `RETF` (`CB`), `RETF imm16` (`CA iw`), direct far CALL (`9A`), [memory far CALL](runtime.md#far-indirect-calls) (`FF /3`), direct far JMP (`EA`) and [memory far JMP](runtime.md#far-indirect-jumps) (`FF /5`) accept mapped CS:IP pairs. `CA` skips an unsigned byte count after the frame. |
 | [Unsigned word division](runtime.md#unsigned-word-division) | Unprefixed `DIV r/m16` (`F7 /6`) uses DX:AX and a checked register or memory divisor. Divide errors stop before writing either result. |
 | [SORT arithmetic](runtime.md#sort-startup-arithmetic) | Register ADC byte (`10`), NOT byte (`F6 /2`), SHL byte by CL (`D2 /4`), unsigned MUL AX by r/m16 (`F7 /4`, register or memory), SBB r/m16,imm8 (`83 /3`), SBB r16,r/m16 (`1B /r`) and SBB r/m16,r16 (`19 /r`) |
 | [DOS display data](guest-memory.md#unavailable-display-geometry) | The [display probe](../../tests/fixtures/display.asm) reads column and page-size values through ES. CPU-only tests retain strict mapping by default. |
@@ -123,8 +123,8 @@ register form (including `8F C0`–`8F C7`). Only the 24 memory `/0` forms
 read SS:SP. They save the whole word before writing overlapping bytes and
 advance SP only after the checked store succeeds. FLAGS are unchanged.
 
-`FF` decodes ModR/M and any displacement before rejecting `/3`, `/7`
-and register forms of `/0`, `/1` and `/5` without accessing data or stack. Memory `/1` writes
+`FF` decodes ModR/M and any displacement before rejecting `/7`
+and register forms of `/0`, `/1`, `/3` and `/5` without accessing data or stack. Memory `/1` writes
 back the decremented word before updating PF, AF, ZF, SF and OF. There is
 no stack or target check for DEC. For `/2` and `/4`, the operand
 is an absolute CS offset. `JMP SP` needs no stack access; `CALL SP` targets
@@ -142,7 +142,7 @@ odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
 byte to `0000h`; this is an intentional safety difference from an 8086.
 
 Unsupported: segment overrides other than the CS store, ES comparisons, `26 AC`, `36 AC`, `36 A3`, `36 89 /r`, `36 8C /2`, `36 8C /3` and `36 8E /3`, prefix chains,
-MOV to CS, `POP SS`, indirect far calls, `POPF`, `IRET`, `HLT`, guest free (AH=49h), 80186+ instructions,
+MOV to CS, `POP SS`, `POPF`, `IRET`, `HLT`, guest free (AH=49h), 80186+ instructions,
 guest handler dispatch, other BIOS calls, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
 except repeats cost [one per byte attempted](../decisions/0006-repeat-budget.md)
@@ -342,7 +342,7 @@ The [indirect call probe](../../tests/fixtures/test-call-indirect.asm) calls thr
 
 The [PUSH CS probe](../../tests/fixtures/test-push-cs.asm) loads DS from PSP:002Ch, then executes `0E` at `0110h` and `FF D0` at `0111h`. The callee checks CF and ZF before comparing SS:[BP] with the return IP `0113h` and SS:[BP+2] with CS saved in DX. Near `RET` leaves the saved CS for `POP AX`. The caller checks AX, the callee marker and SP, restores DS, prints `PUSH CS OK` plus CRLF and returns via the PSP.
 
-The [RETF probe](../../tests/fixtures/test-retf.asm) changes DS, then executes `PUSH CS` at `010Fh` and `CALL AX` at `0110h`. The callee checks the return IP `0112h` and saved CS through SS:BP, sets a marker, ZF and CF, then executes `CB` at `013Dh`. The caller tests both flags before comparing the marker and entry SP. It restores DS, prints `RETF OK` plus CRLF and returns via the PSP with near `RET`.
+The [RETF probe](../../tests/fixtures/test-retf.asm) changes DS, then executes `PUSH CS` at `010Fh` and `CALL AX` at `0110h`. The callee checks the return IP `0112h` and saved CS through SS:BP, sets a marker, ZF and CF, then executes `CB` at `015Bh`. The caller tests both flags before comparing the marker and entry SP. It restores DS and reaches `0201:0151` twice, first by `9A` at `0121h` and then by `FF 1E 71 01` at `0132h` through DS:0171. Both return with `CB` at linear alias `0200:016B` and preserve entry SP. It prints `RETF OK` plus CRLF and returns via the PSP with near `RET`.
 
 The [word push probe](../../tests/fixtures/test-push-rm.asm) pushes `1234h` from DS:0163 (`FF 36 63 01` at `0107h`), then changes DS and pushes `ABCDh` from SS:0173 (`FF 76 00` at `0112h`). DS:BP would read the first word again. After `POP DX; POP AX` it restores DS, checks CF, ZF, both values, SP and the guarded sources, prints `PUSH RM OK` plus CRLF and returns via the PSP.
 

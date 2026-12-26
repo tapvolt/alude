@@ -421,6 +421,30 @@ static CpuStop pop_word(Cpu *cpu, const GuestMemory *memory, uint16_t *value)
     return CPU_OK;
 }
 
+static CpuStop transfer_far(Cpu *cpu, GuestMemory *memory, uint16_t segment,
+                            uint16_t offset, int call)
+{
+    if (!guest_mapped(memory, segment, offset))
+        return CPU_FETCH;
+    if (call) {
+        /* Both words must fit before either push, even if the stack overlaps the source. */
+        uint16_t saved_cs = (uint16_t)(cpu->reg[SP] - 2u);
+        uint16_t saved_ip = (uint16_t)(saved_cs - 2u);
+        uint8_t *cs_word, *ip_word;
+        if (!guest_borrow_mut(memory, cpu->ss, saved_cs, 2, &cs_word) ||
+            !guest_borrow_mut(memory, cpu->ss, saved_ip, 2, &ip_word))
+            return CPU_MEMORY;
+        cs_word[0] = (uint8_t)cpu->cs;
+        cs_word[1] = (uint8_t)(cpu->cs >> 8);
+        ip_word[0] = (uint8_t)cpu->ip;
+        ip_word[1] = (uint8_t)(cpu->ip >> 8);
+        cpu->reg[SP] = saved_ip;
+    }
+    cpu->cs = segment;
+    cpu->ip = offset;
+    return CPU_OK;
+}
+
 static CpuStop read_far_pointer(const GuestMemory *memory, const CpuModRm *modrm,
                                 uint16_t source, uint16_t *offset, uint16_t *segment)
 {
@@ -1044,27 +1068,11 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
         } else if (op == 0xea || op == 0x9a) { /* JMP or CALL ptr16:16 */
             uint16_t offset, segment;
             if (!fetch_word(memory, cpu->cs, &cpu->ip, &offset) ||
-                !fetch_word(memory, cpu->cs, &cpu->ip, &segment) ||
-                !guest_mapped(memory, segment, offset))
+                !fetch_word(memory, cpu->cs, &cpu->ip, &segment))
                 goto fetch_fault;
-            if (op == 0x9a) {
-                /* Both words must fit before either push, even if SS aliases CS. */
-                uint16_t saved_cs = (uint16_t)(cpu->reg[SP] - 2u);
-                uint16_t saved_ip = (uint16_t)(saved_cs - 2u);
-                uint8_t *cs_word, *ip_word;
-                if (!guest_borrow_mut(memory, cpu->ss, saved_cs, 2, &cs_word) ||
-                    !guest_borrow_mut(memory, cpu->ss, saved_ip, 2, &ip_word)) {
-                    stop = CPU_MEMORY;
-                    goto fault;
-                }
-                cs_word[0] = (uint8_t)cpu->cs;
-                cs_word[1] = (uint8_t)(cpu->cs >> 8);
-                ip_word[0] = (uint8_t)cpu->ip;
-                ip_word[1] = (uint8_t)(cpu->ip >> 8);
-                cpu->reg[SP] = saved_ip;
-            }
-            cpu->cs = segment;
-            cpu->ip = offset;
+            stop = transfer_far(cpu, memory, segment, offset, op == 0x9a);
+            if (stop != CPU_OK)
+                goto fault;
         } else if (op == 0xeb || op == 0xe9) {
             uint16_t displacement;
             if (op == 0xeb) {
@@ -1078,12 +1086,12 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             if (!set_target(memory, cpu,
                             (uint16_t)(cpu->ip + (uint16_t)(int16_t)displacement)))
                 goto fetch_fault;
-        } else if (op == 0xff) { /* INC/DEC m16 /0,/1, near CALL /2, JMP /4,/5, PUSH /6 */
+        } else if (op == 0xff) { /* INC/DEC m16 /0,/1, CALL /2,/3, JMP /4,/5, PUSH /6 */
             CpuModRm modrm;
             unsigned operand;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
                 goto fetch_fault;
-            if (modrm.reg == 5) { /* JMP FAR m16:16 */
+            if (modrm.reg == 3 || modrm.reg == 5) { /* Far CALL or JMP through memory */
                 uint16_t offset, segment;
                 stop = read_far_pointer(memory, &modrm, modrm.uses_ss ? cpu->ss : cpu->ds,
                                         &offset, &segment);
@@ -1091,10 +1099,9 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
                     goto unsupported;
                 if (stop != CPU_OK)
                     goto fault;
-                if (!guest_mapped(memory, segment, offset))
-                    goto fetch_fault;
-                cpu->cs = segment;
-                cpu->ip = offset;
+                stop = transfer_far(cpu, memory, segment, offset, modrm.reg == 3);
+                if (stop != CPU_OK)
+                    goto fault;
                 continue;
             }
             int adjust = modrm.reg <= 1 && modrm.is_memory;

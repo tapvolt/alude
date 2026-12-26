@@ -669,8 +669,8 @@ printf '\377\320' > "$image" # CALL AX with AX=0 reaches PSP:0000
 check_output '' "$image"
 printf '\377\330' > "$image" # FF /3 register form
 reject 'unsupported opcode (IP=0100, value=FF)'
-printf '\377\036\377\377' > "$image" # far CALL rejected before accessing [FFFFh]
-reject 'unsupported opcode (IP=0100, value=FF)'
+printf '\377\036\377\377' > "$image" # far CALL pointer crosses the segment end
+reject 'invalid guest memory access (IP=0100, value=00)'
 printf '\377\026\377\377' > "$image" # near CALL word [FFFFh]
 reject 'invalid guest memory access (IP=0100, value=00)'
 printf '\274\001\000\377\320' > "$image" # CALL AX with SP=1 cannot push the return IP

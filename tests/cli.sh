@@ -608,8 +608,8 @@ printf '\362' > "$image" # F2 00: zero-filled follower, not a fetch fault
 reject 'unsupported opcode (IP=0100, value=F2)'
 printf '\362\257' > "$image" # REPNE SCASW
 reject 'unsupported opcode (IP=0100, value=F2)'
-printf '\363\257' > "$image" # REPE SCASW
-reject 'unsupported opcode (IP=0100, value=F3)'
+printf '\363\257\303' > "$image" # REPE SCASW with CX=0
+check_output '' "$image"
 printf '\270\377\377\216\300\271\001\000\362\256' > "$image" # ES=FFFFh, CX=1; REPNE SCASB
 reject 'invalid guest memory access (IP=0108, value=00)'
 printf '\363' > "$image" # F3 00: zero-filled follower, not a fetch fault

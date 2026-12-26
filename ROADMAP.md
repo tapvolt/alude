@@ -338,6 +338,8 @@
 
 ## Phase 2P — TEE without file operands
 
+- [x] Support [REPE SCASW](docs/architecture/runtime.md#directional-byte-scans) (`F3 AF`) after TEE output.
+
 - [x] Support checked [STOSW and REP STOSW](docs/architecture/runtime.md#directional-byte-stores) for TEE startup.
 
 - [x] Store AL at a checked DS offset (`A2 iw`) during TEE startup.

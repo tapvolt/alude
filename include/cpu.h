@@ -44,9 +44,9 @@ CpuStop cpu_decode_modrm(const Cpu *cpu, const GuestMemory *memory,
 
 /* Run until an interrupt, fault or budget exhaustion. The caller retains the
  * budget across INT resumptions. Fetching the first byte, even a prefix,
- * costs one unit. Repeated MOVSB, MOVSW, STOSB, SCASB and CMPSB charge
+ * costs one unit. Repeated MOVSB, MOVSW, STOSB, STOSW, SCASB, SCASW and CMPSB charge
  * before each additional iteration. REPNE SCASB stops on a match.
- * REPE SCASB and REPE CMPSB stop on a mismatch. Each successful comparison
+ * REPE SCASB, REPE SCASW and REPE CMPSB stop on a mismatch. Each comparison
  * commits flags, indices and CX. Empty repeats leave these unchanged.
  * Mid-repeat CPU_BUDGET or CPU_MEMORY leaves IP at the prefix, CX remaining
  * and all completed writes, comparisons and index updates committed. Exact

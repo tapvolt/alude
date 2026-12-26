@@ -45,6 +45,22 @@ org 0x100
     cmp cx, 1
     jne failed
 
+    push ds
+    pop es
+    mov di, words
+    mov cx, 16
+    mov ax, 0x0101
+    push ax
+    repe scasw
+    pop ax
+    je equal
+    jmp failed
+equal:
+    cmp di, words + 32
+    jne failed
+    cmp cx, 0
+    jne failed
+
     mov dx, message
     mov ah, 0x09
     int 0x21
@@ -55,3 +71,4 @@ failed:
     int 0x21
 
 message db 'REPNE SCASB OK', 13, 10, '$'
+words: times 16 dw 0x0101

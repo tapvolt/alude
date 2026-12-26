@@ -4326,7 +4326,8 @@ static void unsupported_repeat_followers(uint8_t prefix)
         cpu.reg[CX] = count;
         Cpu expected = cpu;
         for (unsigned next = 0; next < 256; ++next) {
-            if (next == 0xae || (prefix == 0xf3 && (next == 0xa4 || next == 0xa5 || next == 0xaa || next == 0xab || next == 0xa6)))
+            if (next == 0xae || (prefix == 0xf3 && (next == 0xa4 || next == 0xa5 ||
+                next == 0xaa || next == 0xab || next == 0xa6 || next == 0xaf)))
                 continue;
             size_t budget = 2;
             uint8_t value = 0;
@@ -4339,6 +4340,88 @@ static void unsupported_repeat_followers(uint8_t prefix)
             check_windows("[Dd]", "[Ee]", "[Ss]");
         }
     }
+}
+
+static void repe_scasw(void)
+{
+    for (unsigned zf = 0; zf < 2; ++zf) {
+        for (unsigned mismatch = 0; mismatch < 16; mismatch += 15) {
+            Cpu cpu = copy_cpu;
+            cpu.reg[AX] = 0x0101;
+            cpu.reg[CX] = 16;
+            cpu.reg[DI] = 0;
+            cpu.flags = 0x0206 | (zf ? CPU_FLAG_ZF : 0);
+            Cpu expected = cpu;
+            memcpy(segment + COM_ENTRY, "\xf3\xaf\x58\x74\x01\xf4\x90", 7);
+            memset(segment, 1, 32);
+            if (mismatch < 16)
+                segment[2 * mismatch] = 2;
+            memcpy(segment + 0xfffe, "\x78\x56", 2);
+            size_t budget = mismatch + 1;
+            uint8_t value;
+            assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
+            expected.reg[DI] = 2 * (mismatch + 1);
+            expected.reg[CX] = 15 - mismatch;
+            expected.flags = 0x0297;
+            expected.ip += 2;
+            check_cpu(&cpu, &expected);
+            assert(segment[2 * mismatch] == 2);
+        }
+    }
+
+    for (unsigned back = 0; back < 2; ++back) {
+        Cpu cpu = copy_cpu;
+        cpu.reg[AX] = 0x0101;
+        cpu.reg[CX] = 16;
+        cpu.reg[DI] = back ? 0 : 0xfffe;
+        cpu.flags = back ? 0x0602 : 0x0202;
+        Cpu expected = cpu;
+        memset(segment, 1, 32);
+        memset(segment + 0xffe0, 1, 32);
+        memcpy(segment + COM_ENTRY, "\xf3\xaf", 2);
+        assert(step(&cpu, com_map) == CPU_BUDGET);
+        expected.reg[DI] = back ? 0xfffe : 0;
+        expected.reg[CX] = 15;
+        expected.flags |= CPU_FLAG_ZF | CPU_FLAG_PF;
+        check_cpu(&cpu, &expected);
+        size_t budget = 15;
+        uint8_t value;
+        assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip += 2;
+        expected.reg[CX] = 0;
+        expected.reg[DI] = back ? 0xffe0 : 30;
+        check_cpu(&cpu, &expected);
+    }
+
+    GuestMemory map = limited(split_map(), 0x2204);
+    memcpy(segment, "\xf3\xaf", 2);
+    memcpy(segment + 0x2201, "\x01\x01\x01\x01", 4);
+    Cpu cpu = split_cpu;
+    cpu.reg[AX] = 0x0101;
+    cpu.reg[CX] = 2;
+    Cpu expected = cpu;
+    size_t budget = 2;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_MEMORY && !budget);
+    expected.reg[DI] += 2;
+    expected.reg[CX]--;
+    expected.flags = 0x0246;
+    check_cpu(&cpu, &expected);
+    map.length++;
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 2;
+    expected.reg[DI] += 2;
+    expected.reg[CX] = 0;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0x2201, "\x01\x01\x01\x01", 4));
+
+    cpu = copy_cpu;
+    cpu.reg[DI] = 0xffff;
+    cpu.reg[CX] = 1;
+    expected = cpu;
+    memcpy(wide + COM_ENTRY, "\xf3\xaf", 2);
+    assert(step(&cpu, wide_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
 }
 
 static void word_stores(void)
@@ -7157,6 +7240,7 @@ int main(void)
     empty_repeat_unmapped(0xf3, 0xab);
     empty_repeat_unmapped(0xf2, 0xae);
     empty_repeat_unmapped(0xf3, 0xae);
+    empty_repeat_unmapped(0xf3, 0xaf);
     hardware_vectors();
     arithmetic_edges();
     flag_effect(0xf9, CPU_FLAG_CF, 1);
@@ -7249,6 +7333,7 @@ int main(void)
     unsupported_stores();
     unsupported_repeat_followers(0xf3);
     unsupported_repeat_followers(0xf2);
+    repe_scasw();
     word_stores();
     directional_rep_stosb();
     rep_stosb_clear();

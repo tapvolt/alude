@@ -311,6 +311,18 @@ static CpuStop stos(Cpu *cpu, GuestMemory *memory, int width)
     return CPU_OK;
 }
 
+static CpuStop scasw(Cpu *cpu, const GuestMemory *memory, GuestDataMode mode)
+{
+    uint16_t word;
+    uint16_t di = cpu->reg[DI];
+    if (!guest_data16(memory, mode, cpu->es, di, &word))
+        return CPU_MEMORY;
+    unsigned ax = cpu->reg[AX];
+    flags_sub(cpu, ax, word, ax - word, 16, 0);
+    cpu->reg[DI] = (uint16_t)(di + ((cpu->flags & CPU_FLAG_DF) ? -2 : 2));
+    return CPU_OK;
+}
+
 static CpuStop scasb(Cpu *cpu, const GuestMemory *memory, GuestDataMode mode)
 {
     uint16_t di = cpu->reg[DI];
@@ -621,15 +633,9 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             if (stop != CPU_OK)
                 goto fault;
         } else if (op == 0xaf) { /* SCASW */
-            uint16_t word;
-            uint16_t di = cpu->reg[DI];
-            if (!guest_data16(memory, mode, cpu->es, di, &word)) {
-                stop = CPU_MEMORY;
+            stop = scasw(cpu, memory, mode);
+            if (stop != CPU_OK)
                 goto fault;
-            }
-            unsigned ax = cpu->reg[AX];
-            flags_sub(cpu, ax, word, ax - word, 16, 0);
-            cpu->reg[DI] = (uint16_t)(di + ((cpu->flags & CPU_FLAG_DF) ? -2 : 2));
         } else if (op == 0xaa || op == 0xab) { /* STOSB / STOSW */
             stop = stos(cpu, memory, op == 0xab ? 2 : 1);
             if (stop != CPU_OK)
@@ -711,7 +717,7 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             uint8_t next;
             if (!fetch_byte(memory, cpu->cs, &cpu->ip, &next))
                 goto fetch_fault;
-            int scan = next == 0xae;
+            int scan = next == 0xae || (op == 0xf3 && next == 0xaf);
             int store = next == 0xaa || next == 0xab;
             if (!scan && (op == 0xf2 || (!store && next != 0xa4 && next != 0xa5 && next != 0xa6)))
                 goto unsupported;
@@ -719,7 +725,7 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             /* The prefix fetch paid for the first attempt or an empty repeat. */
             while (cpu->reg[CX]) {
                 if (scan)
-                    stop = scasb(cpu, memory, mode);
+                    stop = next == 0xaf ? scasw(cpu, memory, mode) : scasb(cpu, memory, mode);
                 else if (compare)
                     stop = cmpsb(cpu, memory, mode);
                 else if (store)

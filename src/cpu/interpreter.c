@@ -544,7 +544,7 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
     }
     if (prefix != 0x26 || (next != 0x01 && next != 0x8a && next != 0xc7 &&
                            next != 0xc4 && next != 0x80 && next != 0x81 && next != 0x38 && next != 0x3a &&
-                           next != 0x8b && next != 0x0b && next != 0x2b &&
+                           next != 0x8b && next != 0x0b && next != 0x2b && next != 0x3b &&
                            next != 0xc6 && next != 0x88 &&
                            next != 0xff))
         return CPU_UNSUPPORTED;
@@ -560,7 +560,7 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
             return CPU_MEMORY;
         return modrm.reg == 2 ? call_near(cpu, memory, word) : push_word(cpu, memory, word);
     }
-    if (next == 0x8b || next == 0x0b || next == 0x2b) { /* MOV, OR or SUB through ES */
+    if (next == 0x8b || next == 0x0b || next == 0x2b || next == 0x3b) { /* ES word source */
         uint16_t word;
         if (!modrm.is_memory)
             return CPU_UNSUPPORTED;
@@ -569,10 +569,12 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         if (next == 0x0b) {
             word |= cpu->reg[modrm.reg];
             flags_logic(cpu, word, 16);
-        } else if (next == 0x2b) {
+        } else if (next == 0x2b || next == 0x3b) {
             unsigned destination = cpu->reg[modrm.reg];
             unsigned result = destination - word;
             flags_sub(cpu, destination, word, result, 16, 0);
+            if (next == 0x3b) /* CMP changes only flags. */
+                return CPU_OK;
             word = (uint16_t)result;
         }
         cpu->reg[modrm.reg] = word;

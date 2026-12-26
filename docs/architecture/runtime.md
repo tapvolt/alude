@@ -31,6 +31,10 @@ INT 1Ah/AH=00h returns [nominal noon](../decisions/0017-bios-ticks.md) on every 
 
 Any nonzero AH stops with `unsupported INT 1Ah function` (status 10, IP of `CD`, value AH). No time setting, RTC or other BIOS service is supported.
 
+## Unavailable DBCS lead-byte table
+
+INT 21h with exactly AX=`6300h` returns AL=`FFh` and sets CF. Preserve AH, DS:SI, all other registers, other flags and guest memory. The [unavailable table policy](../decisions/0031-dbcs.md) consumes the normal interrupt unit and resumes after the interrupt. Other AH=`63h` requests stop as unsupported.
+
 ## Unavailable collation table
 
 INT 21h with AX=`6506h` returns [invalid function](../decisions/0026-collation.md) with carry set and AX=1. All other flags and registers are preserved apart from normal IP advancement. The service leaves memory untouched and ignores ES:DI and CX. Other AH=65h requests stop at the INT with an unsupported-function diagnostic.

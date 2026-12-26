@@ -709,6 +709,22 @@ static void vector_runs(DosVector *pairs)
     }
 }
 
+static void dbcs_query(DosVector *pairs)
+{
+    uint8_t other[] = {0xb8, 1, 0x63, 0xcd, 0x21};
+    for (unsigned al = 1; al <= 0xff; ++al) {
+        other[1] = (uint8_t)al;
+        ComResult result = readonly_run(pairs, other, sizeof other);
+        assert(result.error && !strcmp(result.error, "unsupported INT 21h function"));
+        assert(result.ip == COM_ENTRY + 3 && result.value == 0x63);
+    }
+    /* MOV AX,6300h / INT 21h / JMP back. Each pass costs three units. */
+    static const uint8_t loop[] = {0xb8, 0, 0x63, 0xcd, 0x21, 0xeb, 0xf9};
+    ComResult result = readonly_run(pairs, loop, sizeof loop);
+    assert(result.error && !strcmp(result.error, "execution budget exhausted"));
+    assert(result.ip == COM_ENTRY + (COM_EXECUTION_BUDGET % 3 == 1 ? 3 : 0));
+}
+
 static void collation_query(DosVector *pairs)
 {
     /* The mapped pointer names the code itself. FFFF:FFFF is unmapped. */
@@ -1247,6 +1263,7 @@ int main(void)
     assert(pairs);
     vector_services(pairs);
     vector_runs(pairs);
+    dbcs_query(pairs);
     collation_query(pairs);
     interrupts_after_cli(pairs);
     tick_runs(pairs);

@@ -1,5 +1,7 @@
 # 8086 instruction coverage
 
+The [DBCS probe](../../tests/fixtures/dbcs.asm) checks the [AX=6300h response](runtime.md#unavailable-dbcs-lead-byte-table) with both carry inputs and unmapped DS:SI values.
+
 ALUDE interprets a bounded real-mode subset. [Checked translation](guest-memory.md#access-and-commit-order) uses
 the current CS for fetch and all targets, SS for the stack and the 8086 DS/SS defaults
 for ModR/M operands except for CS and ES memory overrides. `MOVSB` and bare

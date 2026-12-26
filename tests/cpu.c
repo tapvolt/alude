@@ -777,6 +777,7 @@ static void display_geometry(void)
         {{0xa1, 0x3d, 0}, CPU_MEMORY},
         {{0x26, 0xa2, 0x4a, 0}, CPU_MEMORY}, /* display data is read-only */
         {{0x26, 0xc6, 6, 0x4a, 0, 1}, CPU_MEMORY},
+        {{0x26, 0xff, 6, 0x4a, 0}, CPU_MEMORY}, /* read-only display word */
         {{0x26, 0xfe, 6, 0x4a, 0}, CPU_MEMORY}, /* synthetic display byte */
         {{0x26, 0x80, 0x26, 0x4a, 0, 0xe9}, CPU_MEMORY},
         {{0x26, 0x80, 0x0e, 0x4a, 0, 0x16}, CPU_MEMORY},
@@ -1150,7 +1151,7 @@ static void es_push_word(void)
         check_windows("[Dd]", "[Ee]", "[Ss]");
     }
     for (unsigned ext = 0; ext < 8; ++ext) {
-        if (ext == 2 || ext == 6)
+        if (ext == 0 || ext == 2 || ext == 6)
             continue;
         map = split_map();
         segment[2] = (uint8_t)(7 | (ext << 3));
@@ -1662,6 +1663,99 @@ static void es_cmp_immediate_byte(void)
         check_windows("[Dd]", es, "[Ss]");
         assert(segment[4] == cases[i].right);
     }
+}
+
+static void es_word_increment(void)
+{
+    for (unsigned modrm = 0xc0; modrm < 0x100; ++modrm) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        memcpy(segment, "\x26\xff", 2);
+        segment[2] = (uint8_t)modrm;
+        uint8_t value = 0;
+        size_t budget = 2;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_UNSUPPORTED);
+        assert(budget == 1 && value == 0x26);
+        check_cpu(&cpu, &split_cpu);
+        check_windows("[Dd]", "[Ee]", "[Ss]");
+    }
+
+    static const struct {
+        uint16_t before, after, flags;
+    } cases[] = {
+        {0, 1, 0}, {2, 3, CPU_FLAG_PF}, {0x000f, 0x0010, CPU_FLAG_AF},
+        {0x00ff, 0x0100, CPU_FLAG_AF | CPU_FLAG_PF},
+        {0x7fff, 0x8000, CPU_FLAG_OF | CPU_FLAG_AF | CPU_FLAG_SF | CPU_FLAG_PF},
+        {0x8000, 0x8001, CPU_FLAG_SF},
+        {0xffff, 0, CPU_FLAG_AF | CPU_FLAG_ZF | CPU_FLAG_PF}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        for (unsigned carry = 0; carry < 2; ++carry) {
+            GuestMemory map = split_map();
+            Cpu cpu = split_cpu;
+            cpu.reg[BX] = 0x2f5;
+            cpu.flags = 0xfffe | carry;
+            Cpu expected = cpu;
+            memcpy(segment, "\x26\xff\x47\x0c", 4);
+            assert(guest_write16(&map, cpu.es, 0x301, cases[i].before));
+            size_t budget = 1;
+            uint8_t value;
+            assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+            expected.ip += 4;
+            expected.flags = 0xf72a | carry | cases[i].flags;
+            check_cpu(&cpu, &expected);
+            uint16_t result;
+            assert(guest_read16(&map, cpu.es, 0x301, &result) && result == cases[i].after);
+            assert(segment[0x2200] == '[' && segment[0x2203] == ']');
+            assert(!memcmp(segment + 0x1200, "[Dd]", 4));
+            assert(!memcmp(segment + 0x3200, "[Ss]", 4));
+        }
+    }
+
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu;
+    Cpu expected = cpu;
+    memcpy(segment, "\x26\xff\x46\x00", 4); /* odd ES:[BP+0] */
+    memcpy(segment + 0x2201, "\xff\x7f", 2);
+    assert(step(&cpu, limited(map, 0x2202)) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    check_windows("[Dd]", "[\xff\x7f]", "[Ss]");
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 4;
+    expected.flags = 0x0a97;
+    check_cpu(&cpu, &expected);
+    check_windows("[Dd]", "[\x00\x80]", "[Ss]");
+
+    cpu = copy_cpu;
+    cpu.reg[BX] = 0xfffe;
+    cpu.flags = 0x0202;
+    expected = cpu;
+    memcpy(wide + COM_ENTRY, "\x26\xff\x07\x26\xff\x07", 6);
+    memcpy(wide + 0xfffd, "[\xff\xff]", 4);
+    assert(step(&cpu, limited(wide_map, SEGMENT_SIZE - 1)) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0xfffd, "[\xff\xff]", 4));
+    assert(step(&cpu, limited(wide_map, SEGMENT_SIZE)) == CPU_BUDGET);
+    expected.ip += 3;
+    expected.flags = 0x0256;
+    check_cpu(&cpu, &expected);
+    cpu.reg[BX] = 0xffff;
+    expected = cpu;
+    assert(step(&cpu, wide_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0xfffd, "[\0\0]", 4));
+
+    cpu = copy_cpu;
+    cpu.es = 0xffff;
+    cpu.reg[BX] = 5;
+    expected = cpu;
+    memcpy(segment + COM_ENTRY, "\x26\xff\x07", 3);
+    size_t budget = 1;
+    uint8_t value;
+    assert(cpu_run_with_data(&cpu, &com_map, &budget, &value, GUEST_DOS_DATA)
+           == CPU_MEMORY && !budget);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + COM_ENTRY, "\x26\xff\x07", 3));
 }
 
 static void es_byte_increment(void)
@@ -4623,6 +4717,12 @@ static void split_faults(void)
         {{0x26, 0xfe, 0x0e, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
         {{0x26, 0xfe, 0xc0}, 3, 0x303, 3, CPU_UNSUPPORTED},
         {{0x36, 0xfe}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x26, 0xff}, 2, 0x303, 2, CPU_FETCH},
+        {{0x26, 0xff, 0x47, 0x0c}, 4, 0x303, 0x1f11, CPU_MEMORY},
+        {{0x26, 0xff, 0x86, 1, 3}, 5, 0x303, 0x2202, CPU_MEMORY},
+        {{0x26, 0xff, 6, 1, 3}, 5, 0x303, 0x2201, CPU_MEMORY},
+        {{0x26, 0xff, 0x06, 0xff, 0xff}, 5, 0x303, 0x3203, CPU_MEMORY},
+        {{0x26, 0xff, 0x0e, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
         {{0x26, 0xff, 0x1e, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
         {{0x2e, 0xff, 0x1e, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
         {{0x36, 0xff}, 2, 0x303, 2, CPU_UNSUPPORTED},
@@ -8234,6 +8334,7 @@ int main(void)
     es_cmp_byte();
     es_cmp_register_first();
     es_cmp_immediate_byte();
+    es_word_increment();
     es_byte_increment();
     es_byte_masks();
     es_cmp_modrm(0x80);

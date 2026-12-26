@@ -492,6 +492,22 @@ static CpuStop direct_move(Cpu *cpu, GuestMemory *memory, GuestDataMode mode,
     return ok ? CPU_OK : CPU_MEMORY;
 }
 
+static CpuStop adjust_memory_word(Cpu *cpu, GuestMemory *memory, uint16_t segment,
+                                  uint16_t offset, int decrement)
+{
+    uint16_t operand;
+    if (!guest_read16(memory, segment, offset, &operand))
+        return CPU_MEMORY;
+    unsigned result = decrement ? (operand - 1u) & 0xffffu : operand + 1u;
+    if (!guest_write16(memory, segment, offset, (uint16_t)result))
+        return CPU_MEMORY;
+    if (decrement)
+        flags_sub(cpu, operand, 1, result, 16, 1);
+    else
+        flags_add(cpu, operand, 1, result, 16, 1);
+    return CPU_OK;
+}
+
 static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, GuestDataMode mode)
 {
     uint8_t next;
@@ -568,9 +584,13 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         *target = increment_byte(cpu, *target);
         return CPU_OK;
     }
-    if (next == 0xff) { /* Near CALL or PUSH through ES */
+    if (next == 0xff) { /* INC, near CALL or PUSH through ES */
         uint16_t word;
-        if (!modrm.is_memory || (modrm.reg != 2 && modrm.reg != 6))
+        if (!modrm.is_memory)
+            return CPU_UNSUPPORTED;
+        if (modrm.reg == 0)
+            return adjust_memory_word(cpu, memory, cpu->es, modrm.offset, 0);
+        if (modrm.reg != 2 && modrm.reg != 6)
             return CPU_UNSUPPORTED;
         if (!guest_read16(memory, cpu->es, modrm.offset, &word))
             return CPU_MEMORY;
@@ -1142,24 +1162,19 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
                     goto fault;
                 continue;
             }
-            int adjust = modrm.reg <= 1 && modrm.is_memory;
-            if (!adjust && modrm.reg != 2 && modrm.reg != 4 && modrm.reg != 6)
+            if (modrm.reg <= 1 && modrm.is_memory) {
+                stop = adjust_memory_word(cpu, memory, modrm.uses_ss ? cpu->ss : cpu->ds,
+                                          modrm.offset, modrm.reg);
+                if (stop != CPU_OK)
+                    goto fault;
+                continue;
+            }
+            if (modrm.reg != 2 && modrm.reg != 4 && modrm.reg != 6)
                 goto unsupported;
             /* Snapshot the entire operand before any overlapping stack write. */
             stop = read_rm(cpu, memory, GUEST_RAM_ONLY, &modrm, 16, &operand);
             if (stop != CPU_OK)
                 goto fault;
-            if (adjust) {
-                unsigned result = modrm.reg ? (operand - 1u) & 0xffffu : operand + 1u;
-                stop = write_rm(cpu, memory, &modrm, 16, result);
-                if (stop != CPU_OK)
-                    goto fault;
-                if (modrm.reg)
-                    flags_sub(cpu, operand, 1, result, 16, 1);
-                else
-                    flags_add(cpu, operand, 1, result, 16, 1);
-                continue;
-            }
             if (modrm.reg == 6) { /* Data, not a CS target. */
                 stop = push_operand(cpu, memory, (uint16_t)operand, !modrm.is_memory && modrm.rm == SP);
                 if (stop != CPU_OK)

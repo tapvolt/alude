@@ -377,6 +377,8 @@
 
 - [x] Allocate [DOS paragraphs](docs/decisions/0033-paragraphs.md) with AH=48h after program shrink. Synthetic coverage includes the two-paragraph startup request. GREP comparison pending.
 
+- [x] Load ES through the original ES (`26 8E /0`) for the GREP environment pointer.
+
 - [x] Clear carry with [CLC](docs/architecture/runtime.md#set-carry) (`F8`) for GREP startup.
 
 - [x] Rotate a word register right through carry by one ([`D1 /3`](docs/architecture/runtime.md#word-shifts-by-cl)) for GREP startup.

@@ -1215,6 +1215,54 @@ static void es_byte_immediate(void)
     }
 }
 
+static void es_segment_load(void)
+{
+    GuestMemory map = {segment, sizeof segment, 0x1ff0, sizeof segment};
+    Cpu cpu = split_cpu;
+    cpu.cs = cpu.es = 0x0200;
+    Cpu expected = cpu;
+    memcpy(segment + 0x110, "\x26\x8e\x06\x2c\x00\x26\x8b\x06\x00\x00", 10);
+    memcpy(segment + 0x3c, "\xff\x01", 2);
+    memcpy(segment, "\x34\x12", 2);
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 5;
+    expected.es = 0x01ff;
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 5;
+    expected.reg[AX] = 0x1234;
+    check_cpu(&cpu, &expected);
+
+    map = split_map();
+    memcpy(segment, "\x26\x8e\x46\x00", 4); /* Odd BP uses ES, even with distinct SS. */
+    cpu = split_cpu;
+    expected = cpu;
+    expected.ip += 4;
+    expected.es = 0x6545; /* Unmapped segment is legal until used. */
+    assert(step(&cpu, map) == CPU_BUDGET);
+    check_cpu(&cpu, &expected);
+    check_windows("[Dd]", "[Ee]", "[Ss]");
+
+    map = (GuestMemory){segment, sizeof segment, 0x10100, sizeof segment};
+    cpu = split_cpu;
+    cpu.es = 0x1010;
+    expected = cpu;
+    memcpy(segment, "\x26\x8e\x06\xfe\xff", 5);
+    segment[0xfffe] = 0xcd;
+    segment[0xffff] = 0xab;
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 5;
+    expected.es = 0xabcd;
+    check_cpu(&cpu, &expected);
+    cpu.es = 0x1010;
+    cpu.ip = 0x100;
+    expected = cpu;
+    segment[3] = 0xff;
+    assert(step(&cpu, map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(segment[0xffff] == 0xab);
+}
+
 static void es_word_reads(void)
 {
     GuestMemory map = split_map();
@@ -4137,6 +4185,15 @@ static void split_faults(void)
         {{0x36, 0xa3, 0xff, 0xff}, 4, 0x303, 0x3203, CPU_MEMORY},
         {{0x26, 0xa3}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x26, 0xa1, 1, 3}, 4, 0x303, 0x2202, CPU_MEMORY}, /* ES low byte only */
+        {{0x26, 0x8e}, 2, 0x303, 2, CPU_FETCH},
+        {{0x26, 0x8e, 6, 1}, 4, 0x303, 4, CPU_FETCH},
+        {{0x26, 0x8e, 6, 1, 3}, 5, 0x303, 0x2202, CPU_MEMORY},
+        {{0x26, 0x8e, 6, 0xff, 0xff}, 5, 0x303, 0x3203, CPU_MEMORY},
+        {{0x26, 0x8e, 0xc0}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x26, 0x8e, 0x0e, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
+        {{0x26, 0x8e, 0x16, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
+        {{0x26, 0x8e, 0x1e, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
+        {{0x26, 0x8e, 0x26, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
         {{0x26, 0x8c, 0x1e, 1, 3}, 5, 0x303, 0x2202, CPU_MEMORY}, /* partial ES word */
         {{0x26, 0x8c, 0x1e, 0xff, 0xff}, 5, 0x303, 0x3203, CPU_MEMORY},
         {{0x26, 0x8c, 0xd8}, 3, 0x303, 3, CPU_UNSUPPORTED},
@@ -5493,7 +5550,7 @@ static void lodsb_prefix_faults(uint8_t prefix)
     for (unsigned next = 0; next < 256; ++next) {
         if (next == 0xac || (prefix == 0x36 && (next == 0xa3 || next == 0x8c || next == 0x89)) || (prefix == 0x26 &&
             (next == 0x01 || next == 0x89 || next == 0x8a || next == 0xc7 ||
-             next == 0xc4 || next == 0x80 || next == 0x81 || next == 0x38 || next == 0x3a || next == 0x8b ||
+             next == 0xc4 || next == 0x80 || next == 0x81 || next == 0x38 || next == 0x3a || next == 0x8b || next == 0x8e ||
              next == 0x0b || next == 0xc6 || next == 0x88 || next == 0xff ||
              next == 0xa0 || next == 0xa1 || next == 0xa2 || next == 0x8c)))
             continue;
@@ -7420,6 +7477,7 @@ int main(void)
     es_push_word();
     es_byte_register();
     es_byte_immediate();
+    es_segment_load();
     es_word_reads();
     es_cmp_word();
     es_cmp_byte();

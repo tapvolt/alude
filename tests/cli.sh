@@ -723,6 +723,8 @@ check 0 "$image"
 test ! -s "$tmp/out"
 printf '\215\300' > "$image" # LEA requires a memory addressing form
 reject 'unsupported opcode (IP=0100, value=8D)'
+printf '\046\216\300' > "$image" # ES override with register source
+reject 'unsupported opcode (IP=0100, value=26)'
 printf '\216\310' > "$image" # MOV CS,AX
 reject 'unsupported opcode (IP=0100, value=8E)'
 printf '\216\026\377\377' > "$image" # MOV SS,[FFFFh]

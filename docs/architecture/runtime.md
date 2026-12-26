@@ -277,6 +277,8 @@ Both `F7` operations are unprefixed and use only the selected register, even for
 
 The SS override accepts `36 8C /2` (SS) and `36 8C /3` (DS) for memory destinations only. Decode the complete address through CS, then store the selected segment value little-endian at SS:offset even for BX addressing. A missing ModR/M or displacement gives `CPU_FETCH`. Reject other fields and register forms before data access. An incomplete word or offset `FFFFh` gives `CPU_MEMORY` without writing either byte. Faults restore prefix IP. Success costs one unit and changes only IP and the destination word.
 
+`26 8E /0` loads ES from a memory word through the original ES, even for BP addressing. Fetch the complete displacement before rejecting register sources or other segment fields. Use the same checked data read as `26 8B`. Only after both bytes succeed does ES change. The new segment needs mapping only on access. Preserve all flags and other registers. Charge one unit and restore the prefix IP on failure.
+
 The ES override accepts `26 8C /0` (ES) and `26 8C /3` (DS) with memory destinations only. Decode the full displacement before rejecting other fields or registers. Store the selected segment value little-endian through ES even for BP addressing. Validate both bytes before writing. Preserve FLAGS and report faults at the prefix IP.
 
 `MOV r/m16,Sreg` (`8C /r`) copies the segment value itself, not bytes at the address it names. The ModR/M reg field selects ES, CS, SS or DS (0–3). A register destination, including SP, needs no data access. A memory destination uses the normal DS or BP-based SS addressing rule regardless of the source. The instruction leaves FLAGS and all segment registers unchanged. Prefixed `8C` remains unsupported.

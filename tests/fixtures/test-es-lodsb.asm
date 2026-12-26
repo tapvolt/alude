@@ -2,7 +2,7 @@ cpu 8086
 bits 16
 org 0x100
 
-    mov es, [0x2c]          ; environment segment from the PSP, DS unchanged
+    mov es, [es:0x2c]          ; environment segment from the PSP, DS unchanged
     cld
     mov cx, 0
     mov si, 4

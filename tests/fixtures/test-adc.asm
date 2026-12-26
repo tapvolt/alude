@@ -36,6 +36,10 @@ org 0x100
     cmp ax, 0xffff
     jne failed
 
+    mov si, marker
+    test byte [si], 1
+    jz failed
+
     mov dx, message
     mov cx, message_end - message
     mov ah, 0x40
@@ -54,3 +58,4 @@ align 2, db 0
 source: dw 0x8000
 message: db 'ADC OK', 13, 10
 message_end:
+marker: db 0x0f

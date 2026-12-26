@@ -228,6 +228,8 @@ Unprefixed register `SHL r16,1` (`D1 /4`) and `SHR r16,1` (`D1 /5`) use the same
 
 ## Register immediate TEST
 
+Unprefixed `F6 /0` tests a byte register (including AH through BH) or a checked byte at DS, or SS for BP addressing. Fetch the entire displacement and immediate before reading data. A truncated encoding gives `CPU_FETCH` and an unmapped byte gives `CPU_MEMORY` at the original IP with flags and operands intact. The display read policy applies. A mapped byte at `FFFFh` is valid. The byte AND sets SF, ZF and PF and clears CF, OF and AF. Neither operand changes.
+
 Unprefixed `TEST r16,imm16` (`F7 /0`, `mod=11b`) sets SF, ZF and PF from the word AND, clears CF, OF and AF, and leaves the register and all other flags intact. The immediate is fetched as a checked little-endian word through CS. Reject memory forms after ModR/M and displacement decode, before data access.
 
 ## ES and FLAGS stack operations

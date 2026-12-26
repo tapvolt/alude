@@ -338,6 +338,8 @@
 
 ## Phase 2P — TEE without file operands
 
+- [x] Support checked byte TEST with an immediate mask (`F6 /0`) for TEE.
+
 - [x] Support checked SBB r16,r/m16 (`1B /r`) for TEE startup.
 
 - [x] Store AL through a checked ES byte offset (`26 A2 iw`) for TEE startup.

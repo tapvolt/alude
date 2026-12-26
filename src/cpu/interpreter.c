@@ -765,14 +765,23 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             if (modrm.is_memory || (modrm.reg != 4 && !right))
                 goto unsupported;
             shift_reg(cpu, modrm.rm, op == 0xd2 ? 8 : 16, count, right);
-        } else if (op == 0xf6 || op == 0xf7) { /* TEST / NOT / NEG registers, MUL and DIV r/m16 */
+        } else if (op == 0xf6 || op == 0xf7) { /* Group 3 arithmetic and logic */
             CpuModRm modrm;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
                 goto fetch_fault;
-            if ((modrm.is_memory && modrm.reg != 4 && modrm.reg != 6) ||
-                (op == 0xf6 && modrm.reg != 2))
+            if (op == 0xf6 && modrm.reg == 0) { /* TEST r/m8,imm8 */
+                uint8_t immediate;
+                unsigned source;
+                if (!fetch_byte(memory, cpu->cs, &cpu->ip, &immediate))
+                    goto fetch_fault;
+                stop = read_rm(cpu, memory, mode, &modrm, 8, &source);
+                if (stop != CPU_OK)
+                    goto fault;
+                flags_logic(cpu, source & immediate, 8);
+            } else if ((modrm.is_memory && modrm.reg != 4 && modrm.reg != 6) ||
+                       (op == 0xf6 && modrm.reg != 2)) {
                 goto unsupported;
-            if (modrm.reg == 0) { /* TEST r16,imm16 */
+            } else if (modrm.reg == 0) { /* TEST r16,imm16 */
                 uint16_t immediate;
                 if (!fetch_word(memory, cpu->cs, &cpu->ip, &immediate))
                     goto fetch_fault;

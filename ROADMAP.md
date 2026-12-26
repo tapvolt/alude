@@ -377,6 +377,8 @@
 
 - [x] Allocate [DOS paragraphs](docs/decisions/0033-paragraphs.md) with AH=48h after program shrink. Synthetic coverage includes the two-paragraph startup request. GREP comparison pending.
 
+- [x] Restore DS from a checked SS word (`36 8E /3`) during GREP startup.
+
 - [x] Compare AL with one ES byte using [bare SCASB](docs/architecture/runtime.md#directional-byte-scans) (`AE`) for GREP.
 
 - [x] Load ES through the original ES (`26 8E /0`) for the GREP environment pointer.

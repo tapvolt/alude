@@ -63,6 +63,14 @@ org 0x100
     cmp word [saved_ds + 16], cx
     jne failed
 
+    mov ss, ax
+    mov ds, ax
+    mov ds, [ss:saved_ds]   ; restore the PSP segment through the shifted SS
+    mov ss, dx
+    mov bx, ds
+    cmp bx, cx
+    jne failed
+
     mov dx, message
     mov ah, 0x09
     int 0x21

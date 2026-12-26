@@ -375,6 +375,8 @@
 
 ## Phase 2Q — GREP on redirected input
 
+- [x] Support [direct AX stores through SS](docs/architecture/runtime.md#direct-ax-moves) (`36 A3 iw`) at GREP startup.
+
 - [x] [Verify the package and inspect the source](docs/research/engines.md#freedos-grep--external-research-only). The catalogue lists a 386 minimum. Check the pinned executable's startup requirements before expanding CPU scope.
 - [x] [Capture independent FreeDOS results](docs/research/grep-reference.md#independent-freedos-reference) for `GREP.EXE Alpha` with redirected input. LINES, LAST, MISS and EMPTY returned 7/5/0/0 bytes and statuses 0/0/1/1.
 - [x] Validate [bounded MZ staging](docs/research/grep-reference.md#checked-staging-boundary) with original fixtures. Keep the 65,278-byte COM limit, use the existing arena and retain CPU scope.

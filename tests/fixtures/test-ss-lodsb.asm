@@ -20,6 +20,17 @@ org 0x100
     cmp si, source+2
     jne failed
 
+    mov bx, dx
+    inc bx
+    mov ax, 0x5a37
+    mov ss, bx
+    mov [ss:store], ax
+    mov ss, dx
+    cmp word [store], 0
+    jne failed
+    cmp word [store + 16], ax
+    jne failed
+
     mov dx, message
     mov ah, 0x09
     int 0x21
@@ -33,3 +44,4 @@ source db 'Dd'
     times 16-($-source) db 0
     db 'Ss'
 message db 'SS LODSB OK', 13, 10, '$'
+store: times 18 db 0

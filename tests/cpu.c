@@ -1679,6 +1679,46 @@ static void mov_imm_mem_alias(void)
     assert(!memcmp(segment + COM_ENTRY, "\xc7\x06\x05\x00\x7e\x7e\xcd\x21", 8));
 }
 
+static void ss_direct_store(void)
+{
+    GuestMemory map = split_map();
+    map.length = sizeof segment;
+    Cpu cpu = split_cpu;
+    cpu.reg[AX] = 0x5a37;
+    Cpu expected = cpu;
+    memcpy(segment, "\x36\xa3\x7a\x0b\x36\xa3\x01\x03", 8);
+    memcpy(segment + 0x1a79, "[Dd]", 4);
+    memcpy(segment + 0x2a79, "[Ee]", 4);
+    memcpy(segment + 0x3a79, "[Ss]", 4);
+    for (unsigned i = 0; i < 2; ++i) {
+        size_t budget = 1;
+        uint8_t value;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip += 4;
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment + 0x1a79, "[Dd]", 4));
+        assert(!memcmp(segment + 0x2a79, "[Ee]", 4));
+        assert(!memcmp(segment + 0x3a79, "[7Z]", 4));
+        check_windows("[Dd]", "[Ee]", i ? "[7Z]" : "[Ss]");
+    }
+
+    for (unsigned i = 0; i < 2; ++i) {
+        cpu = copy_cpu;
+        cpu.reg[AX] = 0x5a37;
+        cpu.ds = cpu.es = 0xffff;
+        expected = cpu;
+        memcpy(wide + COM_ENTRY, "\x36\xa3\xfe\xff", 4);
+        wide[COM_ENTRY + 2] += i;
+        memcpy(wide + 0xfffd, "[Ss]", 4);
+        wide[0] = 0x55;
+        assert(step(&cpu, wide_map) == (i ? CPU_MEMORY : CPU_BUDGET));
+        if (!i)
+            expected.ip += 4;
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(wide + 0xfffd, i ? "[Ss]" : "[7Z]", 4) && wide[0] == 0x55);
+    }
+}
+
 static void direct_ax_moves(void)
 {
     GuestMemory map = split_map();
@@ -3895,6 +3935,8 @@ static void split_faults(void)
         {{0xf6, 0x14}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0xf7, 0x04}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x26, 0xa2, 1, 3}, 4, 0x303, 0x2201, CPU_MEMORY},
+        {{0x36, 0xa3, 1, 3}, 4, 0x303, 0x3202, CPU_MEMORY}, /* SS low byte only */
+        {{0x36, 0xa3, 0xff, 0xff}, 4, 0x303, 0x3203, CPU_MEMORY},
         {{0x26, 0xa3}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x26, 0xa1, 1, 3}, 4, 0x303, 0x2202, CPU_MEMORY}, /* ES low byte only */
         {{0x26, 0x8c, 0x1e, 1, 3}, 5, 0x303, 0x2202, CPU_MEMORY}, /* partial ES word */
@@ -5251,7 +5293,7 @@ static void lodsb_prefix_faults(uint8_t prefix)
     map = limited(split_map(), 2);
     segment[0] = prefix;
     for (unsigned next = 0; next < 256; ++next) {
-        if (next == 0xac || (prefix == 0x26 &&
+        if (next == 0xac || (prefix == 0x36 && next == 0xa3) || (prefix == 0x26 &&
             (next == 0x01 || next == 0x89 || next == 0x8a || next == 0xc7 ||
              next == 0xc4 || next == 0x80 || next == 0x81 || next == 0x38 || next == 0x3a || next == 0x8b ||
              next == 0x0b || next == 0xc6 || next == 0x88 || next == 0xff ||
@@ -7137,6 +7179,7 @@ int main(void)
     mov_imm_mem_retry();
     mov_imm_mem_wrap();
     mov_imm_mem_alias();
+    ss_direct_store();
     direct_ax_moves();
     segment_reads();
     segment_load_modrm(0);

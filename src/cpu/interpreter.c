@@ -427,6 +427,22 @@ static CpuStop load_far_pointer(Cpu *cpu, const GuestMemory *memory, const CpuMo
     return CPU_OK;
 }
 
+static CpuStop direct_move(Cpu *cpu, GuestMemory *memory, GuestDataMode mode,
+                           uint16_t segment, uint8_t op)
+{
+    uint16_t offset;
+    if (!fetch_word(memory, cpu->cs, &cpu->ip, &offset))
+        return CPU_FETCH;
+    int ok;
+    if (op == 0xa1)
+        ok = guest_data16(memory, mode, segment, offset, &cpu->reg[AX]);
+    else if (op == 0xa2)
+        ok = guest_write8(memory, segment, offset, reg8(cpu, AX));
+    else
+        ok = guest_write16(memory, segment, offset, cpu->reg[AX]);
+    return ok ? CPU_OK : CPU_MEMORY;
+}
+
 static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, GuestDataMode mode)
 {
     uint8_t next;
@@ -435,6 +451,8 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         return CPU_FETCH;
     if (next == 0xac)
         return lods(cpu, memory, prefix == 0x36 ? cpu->ss : cpu->es, 1, mode);
+    if (prefix == 0x36 && next == 0xa3)
+        return direct_move(cpu, memory, mode, cpu->ss, next);
     if (prefix == 0x26 && (next == 0xa0 || next == 0xa1 || next == 0xa2)) { /* ES direct MOV */
         uint16_t offset;
         uint8_t byte;
@@ -604,20 +622,11 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             if (stop != CPU_OK)
                 goto fault;
         } else if (op == 0xa1 || op == 0xa2 || op == 0xa3) { /* Direct DS moves */
-            uint16_t offset;
-            if (!fetch_word(memory, cpu->cs, &cpu->ip, &offset))
+            stop = direct_move(cpu, memory, mode, cpu->ds, op);
+            if (stop == CPU_FETCH)
                 goto fetch_fault;
-            int ok;
-            if (op == 0xa1)
-                ok = guest_data16(memory, mode, cpu->ds, offset, &cpu->reg[AX]);
-            else if (op == 0xa2)
-                ok = guest_write8(memory, cpu->ds, offset, reg8(cpu, AX));
-            else
-                ok = guest_write16(memory, cpu->ds, offset, cpu->reg[AX]);
-            if (!ok) {
-                stop = CPU_MEMORY;
+            if (stop != CPU_OK)
                 goto fault;
-            }
         } else if (op == 0xf9) { /* STC */
             cpu->flags |= CPU_FLAG_CF;
         } else if (op == 0xfa) { /* CLI */

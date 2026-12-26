@@ -36,6 +36,16 @@ matched:
     jne failed
     cmp word [decoy], 1
     jne failed
+    mov bx, decoy - 0x1a
+    and byte [es:bx+0x1a], 0xe9
+    jnz failed
+    or byte [es:bx+0x1a], 0x16
+    jz failed
+    cmp word [sample], 0x8016
+    jne failed
+    cmp word [decoy], 1
+    jne failed
+
     mov dx, message
     mov ah, 0x09
     int 0x21

@@ -184,9 +184,13 @@ Bare `LODSB` (`AC`) and `LODSW` (`AD`) read DS:SI. `ES:LODSB` (`26 AC`) and `SS:
 
 Only after a successful read, add the width to SI if DF is clear or subtract it if set, wrapping to 16 bits. Every load executes once, even with CX=0. Apart from IP, AL/AX and SI, all registers, FLAGS and memory are unchanged.
 
-Fetch `26` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts `AC`, memory forms of `89 /r`, `8C /2` and `8C /3` and [the direct AX store](#direct-ax-moves) (`A3`); `26` also accepts the three [ES comparisons](#es-comparisons). Other followers, including `AD`, `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
+Fetch `26` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts `AC`, memory forms of `89 /r`, `8C /2` and `8C /3` and [the direct AX store](#direct-ax-moves) (`A3`); `26` also accepts [ES comparisons](#es-comparisons) and [byte masks](#es-byte-masks). Other followers, including `AD`, `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
 
 A missing source byte, including the high byte of a word starting at `FFFFh`, gives `CPU_MEMORY`. Never fall back to DS if ES:SI or SS:SI is unmapped. All faults preserve state at the original IP (the prefix for `26 AC` or `36 AC`). Fetching the first byte pays for the entire instruction, even on a later fault. An unmapped first byte gives `CPU_FETCH` without a charge.
+
+## ES byte masks
+
+`26 80 /4 ib` ANDs a byte through ES with an immediate. `26 80 /1 ib` ORs it. Both require memory and use ES even with BP. Fetch the entire displacement and immediate before checking the form. Validate one writable RAM byte before changing it, including on a no-op mask. Display and firmware substitutes cannot supply writable storage. Commit the byte first, then set SF, ZF and low-byte parity, clear CF, OF and AF and preserve other flags. One byte at FFFFh fits. Charge one unit and restore the prefix IP on failure.
 
 ## ES comparisons
 
@@ -196,7 +200,7 @@ addressing. LES reads both words through the original ES before committing.
 
 `26 80 /7 ib` compares a byte in ES with the full unsigned immediate byte. `26 81 /7 iw` compares a memory word with an immediate word. `26 38 /r` compares a memory byte with the byte register selected by the reg field (AL through BH). Read through live ES instead of DS or BP-based SS for this operand only. Set CF, PF, AF, ZF, SF and OF for **memory minus source** at the encoded width for these forms. `26 3A /r` reverses the operands and computes **register minus memory** using the checked ES byte read policy. Preserve every other FLAGS bit. Only those flags and IP can change; neither operand is written.
 
-Fetch ModR/M, any displacement and (for `80` and `81`) the full immediate through CS before checking the form. A missing byte or a word starting at `FFFFh` gives `CPU_FETCH`. Reject register forms and `80` or `81` extensions other than `/7` with `CPU_UNSUPPORTED` reporting `26`, before reading data. `26 83` and `26 3B` remain unsupported.
+Fetch ModR/M, any displacement and (for `80` and `81`) the full immediate through CS before checking the form. A missing byte or a word starting at `FFFFh` gives `CPU_FETCH`. Reject register forms, `80` fields outside `/1`, `/4`, `/7` and `81` fields other than `/7` with `CPU_UNSUPPORTED` reporting `26`, before reading data. `26 83` and `26 3B` remain unsupported.
 
 The effective offset wraps to 16 bits. A byte at `FFFFh` fits; a word there or any unmapped operand gives `CPU_MEMORY` without trying another segment. Fetching `26` costs one unit even on a later fault. Faults leave state unchanged at the prefix; retries decode afresh. Exact exhaustion on success stops after the full instruction.
 

@@ -619,11 +619,19 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         if (!guest_data16(memory, mode, cpu->es, modrm.offset, &word))
             return CPU_MEMORY;
         flags_sub(cpu, word, immediate, word - immediate, 16, 0);
-    } else { /* Byte CMP through ES */
+    } else { /* Byte comparisons and immediate masks through ES */
         uint8_t byte, source;
         if (next == 0x80) {
             if (!fetch_byte(memory, cpu->cs, &cpu->ip, &source))
                 return CPU_FETCH;
+            if (modrm.is_memory && (modrm.reg == 1 || modrm.reg == 4)) {
+                uint8_t *target;
+                if (!guest_borrow_mut(memory, cpu->es, modrm.offset, 1, &target))
+                    return CPU_MEMORY;
+                *target = modrm.reg == 1 ? *target | source : *target & source;
+                flags_logic(cpu, *target, 8);
+                return CPU_OK;
+            }
             if (modrm.reg != 7)
                 return CPU_UNSUPPORTED;
         } else {

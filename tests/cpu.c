@@ -771,6 +771,8 @@ static void display_geometry(void)
         {{0xa1, 0x3d, 0}, CPU_MEMORY},
         {{0x26, 0xa2, 0x4a, 0}, CPU_MEMORY}, /* display data is read-only */
         {{0x26, 0xc6, 6, 0x4a, 0, 1}, CPU_MEMORY},
+        {{0x26, 0x80, 0x26, 0x4a, 0, 0xe9}, CPU_MEMORY},
+        {{0x26, 0x80, 0x0e, 0x4a, 0, 0x16}, CPU_MEMORY},
         {{0xa2, 0x3a, 0}, CPU_MEMORY},
         {{0xa3, 0x3a, 0}, CPU_MEMORY},
         {{0x58}, CPU_MEMORY},                /* POP AX */
@@ -1453,6 +1455,56 @@ static void es_cmp_immediate_byte(void)
     }
 }
 
+static void es_byte_masks(void)
+{
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu;
+    cpu.reg[BX] = 0x2e7;
+    cpu.flags = 0xffff;
+    Cpu expected = cpu;
+    memcpy(segment, "\x26\x80\x67\x1a\xe9\x26\x80\x4f\x1a\x16", 10);
+    segment[0x2201] = 0xff;
+    for (unsigned i = 0; i < 2; ++i) {
+        size_t budget = 1;
+        uint8_t value;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip += 5;
+        expected.flags = 0xf72a | CPU_FLAG_SF | (i ? CPU_FLAG_PF : 0);
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", i ? "[\xff" "e]" : "[\xe9" "e]", "[Ss]");
+    }
+
+    /* A wrapped BX displacement can select the already fetched opcode. */
+    cpu = copy_cpu;
+    cpu.es = 0x1010;
+    cpu.reg[BX] = 0xffe7;
+    cpu.flags = 0x0ad7;
+    expected = cpu;
+    memcpy(segment + COM_ENTRY, "\x26\x80\x4f\x1a\x01", 5);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip += 5;
+    expected.flags = 0x0286;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + COM_ENTRY, "\x26\x81\x4f\x1a\x01", 5));
+
+    cpu = copy_cpu;
+    cpu.reg[BX] = 0xffe5;
+    cpu.flags = 0x0ad7;
+    expected = cpu;
+    memcpy(wide + COM_ENTRY, "\x26\x80\x67\x1a\xe9", 5);
+    wide[0xfffe] = 0xab;
+    wide[0xffff] = 0x16;
+    wide[0x10000] = 0xcd;
+    assert(step(&cpu, limited(wide_map, SEGMENT_SIZE - 1)) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(wide[0xffff] == 0x16);
+    assert(step(&cpu, limited(wide_map, SEGMENT_SIZE)) == CPU_BUDGET);
+    expected.ip += 5;
+    expected.flags = 0x0246;
+    check_cpu(&cpu, &expected);
+    assert(wide[0xfffe] == 0xab && !wide[0xffff] && wide[0x10000] == 0xcd);
+}
+
 static void es_cmp_modrm(uint8_t op)
 {
     static const uint8_t sources[] = {1, 2, 3, 7, 0x91, 0x42, 0x63, 0}; /* AL through BH */
@@ -1494,10 +1546,13 @@ static void es_cmp_modrm(uint8_t op)
             memcpy(bytes + length, "\x39\x8b", 2);
             length += 2;
         }
-        int supported = mod != 3 && (op == 0x38 || op == 0x3a || reg == 7);
+        int mask = op == 0x80 && (reg == 1 || reg == 4);
+        int supported = mod != 3 && (mask || op == 0x38 || op == 0x3a || reg == 7);
         unsigned data = supported ? E + offsets[mod][rm] : 0;
         if (supported) {
-            if (op == 0x81)
+            if (mask)
+                bytes[data] = 0x81;
+            else if (op == 0x81)
                 memcpy(bytes + data, "\x39\x8b", 2);
             else
                 bytes[data] = op == 0x80 ? 0xff : sources[reg];
@@ -1524,7 +1579,9 @@ static void es_cmp_modrm(uint8_t op)
             }
             assert(step(&cpu, map) == CPU_BUDGET); /* retry at exact fit */
             expected.ip = length;
-            expected.flags = 0xf72a | CPU_FLAG_ZF | CPU_FLAG_PF;
+            expected.flags = 0xf72a | CPU_FLAG_PF | (mask ? CPU_FLAG_SF : CPU_FLAG_ZF);
+            if (mask && reg == 1)
+                original[data] = 0xff;
         } else {
             /* Complete invalid forms win over unmapped data. */
             assert(cpu_run(&cpu, &map, &budget, &value) == CPU_UNSUPPORTED);
@@ -7853,6 +7910,7 @@ int main(void)
     es_cmp_byte();
     es_cmp_register_first();
     es_cmp_immediate_byte();
+    es_byte_masks();
     es_cmp_modrm(0x80);
     es_cmp_modrm(0x81);
     es_cmp_modrm(0x38);

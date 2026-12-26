@@ -375,6 +375,8 @@
 
 ## Phase 2Q — GREP on redirected input
 
+- [x] Mask GREP stream bytes with [ES AND and OR](docs/architecture/runtime.md#es-byte-masks) (`26 80 /4` and `/1`).
+
 - [x] Call through a checked [far pointer](docs/architecture/runtime.md#far-indirect-calls) (`FF /3`) with an atomic two-word return frame for GREP.
 
 - [x] Jump through a checked [far pointer](docs/architecture/runtime.md#far-indirect-jumps) (`FF /5`) for GREP startup.

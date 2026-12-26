@@ -765,6 +765,8 @@ static void display_geometry(void)
         {{0x26, 0xa1, 0x4b, 0}, CPU_BUDGET}, /* odd ES word */
         {{0xf6, 6, 0x3a, 0, 0xff}, CPU_BUDGET}, /* synthetic DS:003A */
         {{0x26, 0x3a, 6, 0x4a, 0}, CPU_BUDGET}, /* AL versus synthetic zero */
+        {{0x26, 0x2b, 6, 0x4a, 0}, CPU_BUDGET}, /* checked ES word equals zero */
+        {{0x26, 0x2b, 6, 0x4d, 0}, CPU_MEMORY},
         {{0x19, 6, 0x3a, 0}, CPU_MEMORY}, /* read-modify-write requires RAM */
         {{0x26, 0xa1, 0x4d, 0}, CPU_MEMORY},
         {{0x26, 0xa0, 0x49, 0}, CPU_MEMORY},
@@ -791,7 +793,10 @@ static void display_geometry(void)
         assert(cpu_run_with_data(&cpu, &map, &budget, &value, GUEST_DISPLAY_UNAVAILABLE)
                == cases[i].stop && !budget);
         if (cases[i].stop == CPU_BUDGET) {
-            if (cases[i].code[0] == 0xf6 || cases[i].code[1] == 0x3a) {
+            if (cases[i].code[1] == 0x2b) {
+                expected.flags = 0x0202; /* AX=1234h minus zero, odd parity */
+                expected.ip += 5;
+            } else if (cases[i].code[0] == 0xf6 || cases[i].code[1] == 0x3a) {
                 expected.flags = (split_cpu.flags & ~0x08d5u) | (cases[i].code[0] == 0xf6 ? 0x044 : 0);
                 expected.ip += 5;
             } else {
@@ -1265,6 +1270,71 @@ static void es_segment_load(void)
     assert(segment[0xffff] == 0xab);
 }
 
+static void es_word_subtract(void)
+{
+    static const struct {
+        uint16_t left, right, result, flags;
+    } cases[] = {
+        {0x0016, 0x0016, 0, 0x044}, /* 26 2B 07 */
+        {0, 1, 0xffff, 0x095},
+        {0x8000, 1, 0x7fff, 0x814},
+        {0x7fff, 0xffff, 0x8000, 0x885},
+        {0x0100, 0x00ff, 1, 0x010}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        cpu.reg[AX] = cases[i].left;
+        cpu.flags = 0xffff; /* SUB ignores carry. */
+        Cpu expected = cpu;
+        memcpy(segment, "\x26\x2b\x07", 3);
+        assert(guest_write16(&map, cpu.es, cpu.reg[BX], cases[i].right));
+        size_t budget = 1;
+        uint8_t value;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip += 3;
+        expected.reg[AX] = cases[i].result;
+        expected.flags = 0xf72a | cases[i].flags;
+        check_cpu(&cpu, &expected);
+        uint16_t source;
+        assert(guest_read16(&map, cpu.es, cpu.reg[BX], &source) && source == cases[i].right);
+    }
+
+    for (unsigned bp = 0; bp < 2; ++bp) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        unsigned reg = bp ? BP : BX;
+        cpu.reg[reg] = 0x301;
+        Cpu expected = cpu;
+        memcpy(segment, bp ? "\x26\x2b\x6e\x00" : "\x26\x2b\x1f", bp ? 4 : 3);
+        memcpy(segment + 0x2201, "\x02\x03", 2);
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.ip += bp ? 4 : 3;
+        expected.reg[reg] = 0xffff;
+        expected.flags = 0x0297;
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", "[\x02\x03]", "[Ss]");
+    }
+
+    Cpu cpu = copy_cpu;
+    cpu.reg[BX] = 0xfffe;
+    cpu.reg[AX] = 0x8016;
+    Cpu expected = cpu;
+    memcpy(wide + COM_ENTRY, "\x26\x2b\x07", 3);
+    memcpy(wide + 0xfffe, "\x16\x80", 2);
+    assert(step(&cpu, limited(wide_map, SEGMENT_SIZE)) == CPU_BUDGET);
+    expected.ip += 3;
+    expected.reg[AX] = 0;
+    expected.flags = 0x0246;
+    check_cpu(&cpu, &expected);
+    cpu.reg[BX] = 0xffff;
+    expected = cpu;
+    memcpy(wide + cpu.ip, "\x26\x2b\x07", 3);
+    assert(step(&cpu, wide_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0xfffe, "\x16\x80", 2));
+}
+
 static void es_word_reads(void)
 {
     GuestMemory map = split_map();
@@ -1285,7 +1355,9 @@ static void es_word_reads(void)
     }
     assert(!memcmp(segment + 0x2201, "\x01\x00\x00\x80", 4));
 
-    for (unsigned op = 0x0b; op <= 0x8b; op += 0x80) {
+    static const uint8_t ops[] = {0x0b, 0x2b, 0x8b};
+    for (size_t i = 0; i < sizeof ops; ++i) {
+        uint8_t op = ops[i];
         cpu = split_cpu;
         cpu.reg[CX] = 0;
         expected = cpu;
@@ -1312,7 +1384,7 @@ static void es_word_reads(void)
         budget = 1;
         assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
         expected.ip += 4;
-        if (op == 0x0b)
+        if (op != 0x8b)
             expected.flags = 0x0246; /* zero and even parity */
         check_cpu(&cpu, &expected);
     }
@@ -4476,6 +4548,10 @@ static void split_faults(void)
         {{0x36, 0xa3, 1, 3}, 4, 0x303, 0x3202, CPU_MEMORY}, /* SS low byte only */
         {{0x36, 0xa3, 0xff, 0xff}, 4, 0x303, 0x3203, CPU_MEMORY},
         {{0x26, 0xa3}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x26, 0x2b, 6, 1}, 4, 0x303, 4, CPU_FETCH},
+        {{0x26, 0x2b, 6, 1, 3}, 5, 0x303, 0x2202, CPU_MEMORY},
+        {{0x26, 0x2b, 0x04}, 3, 0x303, 0x2201, CPU_MEMORY},
+        {{0x26, 0x2b, 0xc0}, 3, 0x303, 3, CPU_UNSUPPORTED},
         {{0x26, 0xa1, 1, 3}, 4, 0x303, 0x2202, CPU_MEMORY}, /* ES low byte only */
         {{0x26, 0x8e}, 2, 0x303, 2, CPU_FETCH},
         {{0x26, 0x8e, 6, 1}, 4, 0x303, 4, CPU_FETCH},
@@ -5897,7 +5973,7 @@ static void lodsb_prefix_faults(uint8_t prefix)
         if (next == 0xac || (prefix == 0x36 && (next == 0xa3 || next == 0x8c || next == 0x8e || next == 0x89)) || (prefix == 0x26 &&
             (next == 0x01 || next == 0x89 || next == 0x8a || next == 0xc7 ||
              next == 0xc4 || next == 0x80 || next == 0x81 || next == 0x38 || next == 0x3a || next == 0x8b || next == 0x8e ||
-             next == 0x0b || next == 0xc6 || next == 0x88 || next == 0xff ||
+             next == 0x0b || next == 0x2b || next == 0xc6 || next == 0x88 || next == 0xff ||
              next == 0xa0 || next == 0xa1 || next == 0xa2 || next == 0x8c)))
             continue;
         segment[1] = next;
@@ -7905,6 +7981,7 @@ int main(void)
     es_byte_register();
     es_byte_immediate();
     es_segment_load();
+    es_word_subtract();
     es_word_reads();
     es_cmp_word();
     es_cmp_byte();

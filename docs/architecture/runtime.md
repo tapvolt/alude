@@ -184,9 +184,15 @@ Bare `LODSB` (`AC`) and `LODSW` (`AD`) read DS:SI. `ES:LODSB` (`26 AC`) and `SS:
 
 Only after a successful read, add the width to SI if DF is clear or subtract it if set, wrapping to 16 bits. Every load executes once, even with CX=0. Apart from IP, AL/AX and SI, all registers, FLAGS and memory are unchanged.
 
-Fetch `26` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts `AC`, memory forms of `89 /r`, `8C /2` and `8C /3` and [the direct AX store](#direct-ax-moves) (`A3`); `26` also accepts [ES comparisons](#es-comparisons) and [byte masks](#es-byte-masks). Other followers, including `AD`, `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
+Fetch `26` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts `AC`, memory forms of `89 /r`, `8C /2` and `8C /3` and [the direct AX store](#direct-ax-moves) (`A3`); `26` also accepts [ES comparisons](#es-comparisons), [word subtraction](#es-word-subtraction) and [byte masks](#es-byte-masks). Other followers, including `AD`, `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
 
 A missing source byte, including the high byte of a word starting at `FFFFh`, gives `CPU_MEMORY`. Never fall back to DS if ES:SI or SS:SI is unmapped. All faults preserve state at the original IP (the prefix for `26 AC` or `36 AC`). Fetching the first byte pays for the entire instruction, even on a later fault. An unmapped first byte gives `CPU_FETCH` without a charge.
+
+## ES word subtraction
+
+`26 2B /r` subtracts a checked ES word from the selected word register. Decode the complete displacement and reject register sources at the prefix. Use the original effective address even when the destination supplies BX or BP. Read through ES for both, using the same data policy as `26 8B` and `26 0B`. Odd offsets and FFFEh are valid if both bytes map. An incomplete source or a word at FFFFh gives `CPU_MEMORY`. Truncated encodings give `CPU_FETCH`. Faults preserve all registers, flags and memory at the prefix IP.
+
+Store the low 16 bits of register minus source, ignoring incoming carry. Set CF, PF, AF, ZF, SF and OF as for word SUB. Preserve all other flags, the source and other registers. Charge one unit for the entire instruction.
 
 ## ES byte masks
 

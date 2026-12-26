@@ -46,6 +46,14 @@ matched:
     cmp word [decoy], 1
     jne failed
 
+    mov bx, decoy
+    mov ax, 0x8016
+    sub ax, [es:bx]         ; 26 2B 07 through ES, not the DS decoy
+    jnz failed
+    jc failed
+    cmp word [sample], 0x8016
+    jne failed
+
     mov dx, message
     mov ah, 0x09
     int 0x21

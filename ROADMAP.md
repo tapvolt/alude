@@ -375,6 +375,8 @@
 
 ## Phase 2Q — GREP on redirected input
 
+- [x] Subtract a checked [ES word](docs/architecture/runtime.md#es-word-subtraction) from a register (`26 2B /r`) for GREP.
+
 - [x] Mask GREP stream bytes with [ES AND and OR](docs/architecture/runtime.md#es-byte-masks) (`26 80 /4` and `/1`).
 
 - [x] Call through a checked [far pointer](docs/architecture/runtime.md#far-indirect-calls) (`FF /3`) with an atomic two-word return frame for GREP.

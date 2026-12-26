@@ -5136,7 +5136,9 @@ static void split_faults(void)
         {{0x26, 0xc1}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0xd1, 0x67, 0x0e}, 3, 0x303, 3, CPU_UNSUPPORTED},
         {{0xd1, 0x2f}, 2, 1, 2, CPU_UNSUPPORTED}, /* SHR [BX],1 */
-        {{0xd2, 0xe8}, 2, 1, 2, CPU_UNSUPPORTED}, /* SHR AL,CL */
+        {{0xd2, 0x2f}, 2, 1, 2, CPU_UNSUPPORTED}, /* SHR byte [BX],CL */
+        {{0xd2, 0xf8}, 2, 1, 2, CPU_UNSUPPORTED}, /* SAR AL,CL */
+        {{0x26, 0xd2}, 2, 1, 2, CPU_UNSUPPORTED},
         {{0xd2, 0x24}, 2, 1, 2, CPU_UNSUPPORTED}, /* byte memory by CL */
         {{0xc0}, 1, 1, 1, CPU_UNSUPPORTED}, /* immediate counts */
         {{0xc1}, 1, 1, 1, CPU_FETCH},
@@ -8418,6 +8420,78 @@ static void es_register_store(void)
     assert(segment[0x2201] == 0x34 && segment[0x2202] == 0x71);
 }
 
+static void shr_byte_by_cl(void)
+{
+    /* AL, CL, DL, BL, AH, CH, DH, BH are all destinations. CL also
+     * supplies its own source, so compute that case from the original count. */
+    static const struct {
+        uint8_t source, count, result;
+        uint16_t flags;
+    } cases[] = {
+        {0x10, 4, 1, 0}, /* D2 E8 with AX=0010h and CX=2204h */
+        {0x81, 0, 0x81, 0},
+        {0x83, 1, 0x41, CPU_FLAG_OF | CPU_FLAG_CF | CPU_FLAG_PF},
+        {0x06, 1, 3, CPU_FLAG_PF},
+        {0xc0, 7, 1, CPU_FLAG_CF},
+        {0x80, 8, 0, CPU_FLAG_CF | CPU_FLAG_ZF | CPU_FLAG_PF},
+        {0xff, 9, 0, CPU_FLAG_ZF | CPU_FLAG_PF},
+        {0x91, 32, 0, CPU_FLAG_ZF | CPU_FLAG_PF},
+        {0xfe, 255, 0, CPU_FLAG_ZF | CPU_FLAG_PF}
+    };
+    uint8_t code[] = {0xd2, 0xe8};
+    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    for (unsigned dest = 0; dest < 8; ++dest) {
+        code[1] = (uint8_t)(0xe8 + dest);
+        unsigned reg = dest & 3;
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+            for (unsigned set = 0; set < 2; ++set) {
+                Cpu cpu = split_cpu;
+                cpu.reg[CX] = 0x2200 | cases[i].count;
+                cpu.flags = set ? 0xffff : 0x0202;
+                if (dest >= 4)
+                    cpu.reg[reg] = (cpu.reg[reg] & 0xffu) | (cases[i].source << 8);
+                else if (dest != CX)
+                    cpu.reg[reg] = (i ? 0xa500 : 0) | cases[i].source;
+                Cpu expected = cpu;
+                expected.ip += 2;
+                if (cases[i].count) {
+                    unsigned result = cases[i].result;
+                    uint16_t flags = cases[i].flags;
+                    if (dest == CX) {
+                        result = 0; /* CL >> CL for nonzero CL */
+                        flags = CPU_FLAG_PF | CPU_FLAG_ZF;
+                        if (cases[i].count == 1)
+                            flags |= CPU_FLAG_CF;
+                    }
+                    expected.flags = (cpu.flags & ~0x08d5u) | flags;
+                    if (dest >= 4)
+                        expected.reg[reg] = (cpu.reg[reg] & 0xffu) | (result << 8);
+                    else
+                        expected.reg[reg] = (cpu.reg[reg] & 0xff00u) | result;
+                }
+                size_t budget = 1;
+                uint8_t value;
+                assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+                check_cpu(&cpu, &expected);
+                assert(code[0] == 0xd2 && code[1] == 0xe8 + dest);
+            }
+        }
+    }
+
+    Cpu cpu = copy_cpu;
+    cpu.ip = 0xffff;
+    cpu.reg[AX] = 0xa580;
+    cpu.reg[CX] = 1;
+    Cpu expected = cpu;
+    segment[0xffff] = 0xd2;
+    segment[0] = 0xe8;
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip = 1;
+    expected.reg[AX] = 0xa540;
+    expected.flags = 0x0a02;
+    check_cpu(&cpu, &expected);
+}
+
 static void shift_ch_by_cl(void)
 {
     Cpu shift = copy_cpu, expected = shift;
@@ -8857,6 +8931,7 @@ int main(void)
     es_immediate_store();
     mul_dx();
     es_register_store();
+    shr_byte_by_cl();
     shift_ch_by_cl();
     es_word_add();
     test_byte_immediate();
@@ -8878,6 +8953,7 @@ int main(void)
     immediate_shifts();
     rotate_word_carry();
     shift_faults(0xd1);
+    shift_faults(0xd2);
     shift_faults(0xd3);
     shift_faults(0xc1);
     argument_path_instructions();

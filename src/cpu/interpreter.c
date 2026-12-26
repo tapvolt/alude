@@ -235,7 +235,7 @@ static unsigned shift_result(Cpu *cpu, uint32_t word, unsigned bits, unsigned co
         if (right) {
             result = word >> count;
             carry = (word >> (count - 1u)) & 1u;
-            overflow = count == 1 && (word & 0x8000u);
+            overflow = count == 1 && (word & (1u << (bits - 1u)));
         } else {
             result = (word << count) & ((1u << bits) - 1u);
             carry = (word >> (bits - count)) & 1u;
@@ -956,7 +956,7 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             uint8_t count = op == 0xd1 ? 1u : reg8(cpu, CX);
             if (op == 0xc1 && !fetch_byte(memory, cpu->cs, &cpu->ip, &count))
                 goto fetch_fault;
-            int right = modrm.reg == 5 && (op == 0xd1 || op == 0xd3);
+            int right = modrm.reg == 5 && op != 0xc1;
             if (op == 0xd1 && modrm.reg == 3 && !modrm.is_memory) {
                 rcr_word_one(cpu, modrm.rm);
                 continue;

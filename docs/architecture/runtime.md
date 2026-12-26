@@ -279,6 +279,14 @@ Before changing flags, an ADC memory destination must pass the strict RAM
 read for its full width. [Unavailable display geometry](guest-memory.md#unavailable-display-geometry)
 can supply a comparison operand but cannot back a read-modify-write.
 
+## Byte shifts by CL
+
+Bare `D2 /4` (SHL) and `D2 /5` (SHR) take a byte register and the full unsigned CL before writing. ModR/M selects AL, CL, DL, BL, AH, CH, DH or BH. Only the selected byte changes. For example, `D2 E8` with AX=0010h and CX=2204h gives AX=0001h and leaves CX intact. `SHR CL,CL` uses the original CL as both input and count.
+
+CL=0 preserves the destination and every FLAGS bit. Otherwise shift with zero fill. Counts 8 through 255 give zero, including 32. For SHR at counts 1–8, CF is original bit CL−1. For SHL it is original bit 8−CL. Counts above eight clear CF. At count one, SHR takes OF from original bit 7 and SHL uses result bit 7 XOR CF. Larger counts clear OF under the [shift policy](../decisions/0019-word-shifts-by-cl.md). Clear AF for nonzero counts and update PF, ZF and SF from the resulting byte. Preserve all other flags.
+
+Decode ModR/M and the full displacement before rejecting memory operands or any other extension without reading data. A short encoding returns `CPU_FETCH`. Rejected forms return `CPU_UNSUPPORTED` reporting D2h. Faults preserve the original IP, FLAGS, registers and memory. A fetched opcode costs one unit regardless of count. Success advances IP by two with 16-bit wrap.
+
 ## Word shifts by CL
 
 Unprefixed `C1 /4 ib` with register addressing adds the 80186 guest encoding for SHL r16,imm8. Apply the same full eight-bit count and flag rules below with the immediate in place of CL. This keeps count 32 distinct from zero and leaves the Amiga 68000 baseline intact. Fetch the immediate after any displacement before rejecting memory or other extensions.
@@ -575,5 +583,4 @@ operands are equal, the incoming borrow determines CF. AF and OF use the
 original operands and final result. Register NOT (F6 /2) complements only the
 selected byte and preserves flags. Unprefixed MUL (F7 /4) samples AX and a register or checked memory word (SS for BP, DS otherwise)
 before writing DX:AX. Set CF and OF for nonzero DX, preserving undefined flags.
-SHL r8,CL (D2 /4) uses the original full CL, even for CH or CL. Apply the
-word shift policy at width eight. A zero count preserves all flags.
+The [byte shifts by CL](#byte-shifts-by-cl) use the original count even for CH or CL. A zero count preserves all flags.

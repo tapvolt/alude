@@ -379,6 +379,8 @@
 
 - [x] Increment a checked [ES word](docs/architecture/runtime.md#es-word-increment) (`26 FF /0`) for GREP.
 
+- [x] Shift a [byte register right by CL](docs/architecture/runtime.md#byte-shifts-by-cl) (`D2 /5`) for GREP.
+
 - [x] Read a checked [translation table byte](docs/architecture/runtime.md#byte-table-lookup) with bare `XLAT` (`D7`) for GREP.
 
 - [x] Add a checked [ES memory word](docs/architecture/runtime.md#es-word-addition) to a register (`26 03 /r`) for GREP.

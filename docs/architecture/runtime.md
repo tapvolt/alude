@@ -305,7 +305,7 @@ Fetching `C7` costs one unit, including on failure. Faults restore IP to `C7` wi
 
 `A3` stores AX at DS:offset and `A1` loads AX from DS:offset. Fetch the 16-bit offset through CS immediately after the opcode, with no ModR/M byte. Use the current DS for the data word. Both words are little-endian and may be odd. Only IP and the destination change; FLAGS are preserved. A store can change the next instruction, including through a segment alias.
 
-The opcode costs one unit. An incomplete offset gives `CPU_FETCH` before any data access. An incomplete data word gives `CPU_MEMORY` without changing AX or writing either byte. Both faults restore IP to the opcode. A word starting at `FFFFh` fails in either role. Bare `A0` and `A2` remain unsupported.
+The opcode costs one unit. An incomplete offset gives `CPU_FETCH` before any data access. An incomplete data word gives `CPU_MEMORY` without changing AX or writing either byte. Both faults restore IP to the opcode. A word starting at `FFFFh` fails in either role. Unprefixed `A2 iw` stores only AL at DS:offset after fetching the complete offset. A mapped byte at `FFFFh` is valid. An unmapped destination gives `CPU_MEMORY` at the opcode. AX and FLAGS are preserved and success advances IP by three. Bare `A0` remains unsupported.
 
 `MOV ES:moffs8,AL` (`26 A2 iw`) fetches both offset bytes through CS before writing AL through ES. Odd offsets and `FFFFh` are valid for a mapped byte. The display geometry read policy grants no write access. A short offset gives `CPU_FETCH` and an unmapped destination gives `CPU_MEMORY`. Both restore IP to the prefix and preserve memory. Success costs one unit and advances IP by four. Registers and FLAGS are preserved. `26 A3` remains unsupported.
 

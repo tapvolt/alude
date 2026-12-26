@@ -56,6 +56,13 @@ redirected:
     cmp cx, 0xffff
     jne failed
 
+    mov ax, 0x1e03
+    mov [marker], al
+    cmp ax, 0x1e03
+    jne failed
+    cmp byte [marker], 3
+    jne failed
+
     mov dx, message
     mov cx, message_end - message
     mov ah, 0x40

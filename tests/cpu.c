@@ -771,6 +771,7 @@ static void display_geometry(void)
         {{0xa1, 0x3d, 0}, CPU_MEMORY},
         {{0x26, 0xa2, 0x4a, 0}, CPU_MEMORY}, /* display data is read-only */
         {{0x26, 0xc6, 6, 0x4a, 0, 1}, CPU_MEMORY},
+        {{0xa2, 0x3a, 0}, CPU_MEMORY},
         {{0xa3, 0x3a, 0}, CPU_MEMORY},
         {{0x58}, CPU_MEMORY},                /* POP AX */
         {{0xff, 0x16, 0x3a, 0}, CPU_MEMORY}  /* indirect CALL pointer */
@@ -845,6 +846,34 @@ static void es_direct_byte(void)
     }
     assert(step(&cpu, map) == CPU_MEMORY);
     check_cpu(&cpu, &expected);
+}
+
+static void ds_store_al(void)
+{
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu;
+    cpu.reg[AX] = 0x1e03;
+    Cpu expected = cpu;
+    memcpy(segment, "\xa2\x01\x03", 3);
+    size_t budget = 1;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip += 3;
+    check_cpu(&cpu, &expected);
+    check_windows("[\x03" "d]", "[Ee]", "[Ss]");
+    assert(!memcmp(segment, "\xa2\x01\x03", 3));
+
+    cpu = split_cpu;
+    cpu.ds = cpu.cs;
+    cpu.reg[AX] = 0x1e03;
+    expected = cpu;
+    memcpy(wide + COM_ENTRY, "\xa2\xff\xff", 3);
+    memcpy(wide + 0xfffe, "[D]", 3);
+    wide[0] = 0x5a;
+    assert(step(&cpu, wide_map) == CPU_BUDGET);
+    expected.ip += 3;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0xfffe, "[\x03]", 3) && wide[0] == 0x5a);
 }
 
 static void es_store_al(void)
@@ -3805,8 +3834,9 @@ static void split_faults(void)
         {{0xd2, 0x24}, 2, 1, 2, CPU_UNSUPPORTED}, /* byte memory by CL */
         {{0xc0}, 1, 1, 1, CPU_UNSUPPORTED}, /* immediate counts */
         {{0xc1}, 1, 1, 1, CPU_FETCH},
-        {{0xa0}, 1, 0x303, 1, CPU_UNSUPPORTED}, /* no direct AL moves */
-        {{0xa2}, 1, 0x303, 1, CPU_UNSUPPORTED},
+        {{0xa0}, 1, 0x303, 1, CPU_UNSUPPORTED}, /* bare AL load */
+        {{0xa2, 1, 3}, 3, 0x303, 0x1201, CPU_MEMORY},
+        {{0x2e, 0xa2}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x2e, 0xa1}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x2e, 0xa3}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x87, 0x6e, 0}, 3, 1, 0x3202, CPU_MEMORY}, /* XCHG [BP],BP: low byte only */
@@ -6921,6 +6951,7 @@ int main(void)
     display_geometry();
     display_arithmetic();
     es_direct_byte();
+    ds_store_al();
     es_store_al();
     es_direct_word();
     es_indirect_call();

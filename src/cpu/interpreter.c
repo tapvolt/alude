@@ -589,12 +589,17 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             stop = write_rm(cpu, memory, &modrm, bits, immediate);
             if (stop != CPU_OK)
                 goto fault;
-        } else if (op == 0xa1 || op == 0xa3) { /* MOV AX, moffs16 / MOV moffs16, AX */
+        } else if (op == 0xa1 || op == 0xa2 || op == 0xa3) { /* Direct DS moves */
             uint16_t offset;
             if (!fetch_word(memory, cpu->cs, &cpu->ip, &offset))
                 goto fetch_fault;
-            int ok = op == 0xa1 ? guest_data16(memory, mode, cpu->ds, offset, &cpu->reg[AX])
-                                : guest_write16(memory, cpu->ds, offset, cpu->reg[AX]);
+            int ok;
+            if (op == 0xa1)
+                ok = guest_data16(memory, mode, cpu->ds, offset, &cpu->reg[AX]);
+            else if (op == 0xa2)
+                ok = guest_write8(memory, cpu->ds, offset, reg8(cpu, AX));
+            else
+                ok = guest_write16(memory, cpu->ds, offset, cpu->reg[AX]);
             if (!ok) {
                 stop = CPU_MEMORY;
                 goto fault;

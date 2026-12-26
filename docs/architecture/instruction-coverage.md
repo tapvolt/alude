@@ -42,7 +42,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Memory POP](runtime.md#popping-a-word-into-memory) | Unprefixed `POP m16` (`8F /0`, `mod` ≠ `11b`), DS or BP-based SS destination only |
 | Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 (`40`–`4F`) and r/m8 (`FE /0`, `/1`) |
 | [ES word shift by one](runtime.md#es-word-shift-by-one) | `SHL ES:m16,1` (`26 D1 /4`), all 24 memory forms, independent of CL. |
-| [ES word increment](runtime.md#es-word-increment) | `INC ES:m16` (`26 FF /0`), 24 memory forms, CF preserved. |
+| [ES word adjustment](runtime.md#es-word-adjustment) | `INC ES:m16` (`26 FF /0`) and `DEC ES:m16` (`26 FF /1`), 24 memory forms each, CF preserved. |
 | [ES byte increment](runtime.md#es-byte-increment) | `INC ES:m8` (`26 FE /0`), 24 memory forms, CF preserved. |
 | [ES byte masks](runtime.md#es-byte-masks) | `AND m8,imm8` (`26 80 /4`) and `OR m8,imm8` (`26 80 /1`), each with 24 memory forms. |
 | [ES comparisons](runtime.md#es-comparisons) | `CMP m8,imm8` (`26 80 /7 ib`, 24 forms), `CMP m16,imm16` (`26 81 /7 iw`, 24 forms), `CMP m16,sign-extended imm8` (`26 83 /7 ib`, 24 forms), `CMP m8,r8` (`26 38 /r`), `CMP m16,r16` (`26 39 /r`), `CMP r8,m8` (`26 3A /r`) and `CMP r16,m16` (`26 3B /r`), each with 24 addresses × 8 registers. Both operands are read-only. |
@@ -147,7 +147,7 @@ code and zero-filled space past EOF. A byte fetch at `FFFFh` advances IP to
 odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
 byte to `0000h`; this is an intentional safety difference from an 8086.
 
-Unsupported: segment overrides other than the CS store, ES comparisons, word addition and subtraction, byte and word increments, word shift by one and byte masks, `26 AC`, `26 AD`, `36 AC`, `36 A3`, `36 89 /r`, `36 8C /2`, `36 8C /3` and `36 8E /3`, prefix chains,
+Unsupported: segment overrides other than the CS store, ES comparisons, word addition and subtraction, byte and word increments, word decrement, word shift by one and byte masks, `26 AC`, `26 AD`, `36 AC`, `36 A3`, `36 89 /r`, `36 8C /2`, `36 8C /3` and `36 8E /3`, prefix chains,
 MOV to CS, `POP SS`, `POPF`, `IRET`, `HLT`, guest free (AH=49h), 80186+ instructions,
 guest handler dispatch, other BIOS calls, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
@@ -187,7 +187,7 @@ The [SS:LODSB probe](../../tests/fixtures/test-ss-lodsb.asm) loads SS one paragr
 
 The [ES shift probe](../../tests/fixtures/test-es-shl.asm) executes `26 D1 67 0E` at `010Ah` with CL=0 and CF set. It checks that the word changes from 1 to 2 and carry clears. The odd BP form `26 D1 66 02` at `011Fh` shifts 8000h to zero with CL=FFh and verifies OF, CF and ZF. The probe checks adjacent bytes and the DS and SS decoys before printing `ES SHL OK` plus CRLF.
 
-The [ES increment probe](../../tests/fixtures/test-es-inc.asm) uses `26 FE 07` to increment zero with carry set, then increments FFh through BP with carry clear. It then executes `26 FF 47 0C` at `0142h` with carry set and `26 FF 46 02` at `0155h` with carry clear. The odd ES words change from zero to one and FFFFh to zero respectively. It checks CF, ZF, the DS and SS decoys and the surrounding bytes before printing `ES INC OK` plus CRLF.
+The [ES increment probe](../../tests/fixtures/test-es-inc.asm) uses `26 FE 07` to increment zero with carry set, then increments FFh through BP with carry clear. It then executes `26 FF 47 0C` at `0142h` with carry set and `26 FF 46 02` at `0155h` with carry clear. The odd ES words change from zero to one and FFFFh to zero respectively. At `018Dh`, `26 FF 4F 04` decrements zero to FFFFh and takes JS with CF set. At `019Fh`, `26 FF 4E 00` decrements one to zero with CF clear. It checks CF, ZF, the DS and SS decoys and the surrounding bytes before printing `ES INC OK` plus CRLF.
 
 The [ES word addition probe](../../tests/fixtures/test-es-add-source.asm) adds the odd word 00F8h to zero with incoming carry set (`26 03 44 1E`). It checks AX=00F8h and clear CF, then uses BP to add 1 to 7FFFh through ES. It verifies OF set, CF clear, DX=8000h and intact source and decoy words before printing `ES ADD OK` plus CRLF.
 

@@ -599,12 +599,12 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         *target = increment_byte(cpu, *target);
         return CPU_OK;
     }
-    if (next == 0xff) { /* INC, near CALL or PUSH through ES */
+    if (next == 0xff) { /* INC/DEC, near CALL or PUSH through ES */
         uint16_t word;
         if (!modrm.is_memory)
             return CPU_UNSUPPORTED;
-        if (modrm.reg == 0)
-            return adjust_memory_word(cpu, memory, cpu->es, modrm.offset, 0);
+        if (modrm.reg <= 1)
+            return adjust_memory_word(cpu, memory, cpu->es, modrm.offset, modrm.reg);
         if (modrm.reg != 2 && modrm.reg != 6)
             return CPU_UNSUPPORTED;
         if (!guest_read16(memory, cpu->es, modrm.offset, &word))

@@ -46,13 +46,39 @@ org 0x100
     cmp byte [counter+4], ']'
     jne failed
 
+    jmp short adjust
+failed:
+    mov ax, 0x4c01
+    int 0x21
+adjust:
+    mov bx, word_decoy - 2
+    stc
+    dec word [es:bx+4]      ; 26 FF 4F 04
+    js negative
+    jmp failed
+negative:
+    jnc failed
+    cmp word [counter+2], 0xffff
+    jne failed
+    clc
+    dec word [es:bp]
+    jc failed
+    jnz failed
+    cmp word [counter], 0
+    jne failed
+    cmp word [word_decoy], 0x1234
+    jne failed
+    cmp word [word_decoy+2], 0x5678
+    jne failed
+    cmp byte [counter-1], '['
+    jne failed
+    cmp byte [counter+4], ']'
+    jne failed
+
     mov dx, message
     mov ah, 9
     int 0x21
     ret
-failed:
-    mov ax, 0x4c01
-    int 0x21
 
 align 2, db 0
     db '['

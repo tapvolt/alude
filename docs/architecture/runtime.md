@@ -190,7 +190,7 @@ Bare `LODSB` (`AC`) and `LODSW` (`AD`) read DS:SI. `ES:LODSB` (`26 AC`), `ES:LOD
 
 Only after a successful read, add the width to SI if DF is clear or subtract it if set, wrapping to 16 bits. Every load executes once, even with CX=0. Apart from IP, AL/AX and SI, all registers, FLAGS and memory are unchanged.
 
-Fetch `26` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts `AC`, memory forms of `89 /r`, `8C /2` and `8C /3` and [the direct AX store](#direct-ax-moves) (`A3`); `26` also accepts `AD`, [ES comparisons](#es-comparisons), [word addition](#es-word-addition), [word subtraction](#es-word-subtraction), [byte increment](#es-byte-increment), [word increment](#es-word-increment), [word shift by one](#es-word-shift-by-one) and [byte masks](#es-byte-masks). Other followers, including `36 AD`, either override on `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
+Fetch `26` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts `AC`, memory forms of `89 /r`, `8C /2` and `8C /3` and [the direct AX store](#direct-ax-moves) (`A3`); `26` also accepts `AD`, [ES comparisons](#es-comparisons), [word addition](#es-word-addition), [word subtraction](#es-word-subtraction), [byte increment](#es-byte-increment), [word adjustment](#es-word-adjustment), [word shift by one](#es-word-shift-by-one) and [byte masks](#es-byte-masks). Other followers, including `36 AD`, either override on `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
 
 A missing source byte, including the high byte of a word starting at `FFFFh`, gives `CPU_MEMORY`. Never fall back to DS if ES:SI or SS:SI is unmapped. All faults preserve state at the original IP (the prefix for `26 AC`, `26 AD` or `36 AC`). Fetching the first byte pays for the entire instruction, even on a later fault. An unmapped first byte gives `CPU_FETCH` without a charge.
 
@@ -216,11 +216,11 @@ Use the [register shift](#word-shifts-by-cl) calculation with count one. Store t
 
 Fetch the complete ModR/M and displacement before rejecting register operands and other extensions. Missing bytes give `CPU_FETCH`. Unsupported forms report `26`. Charge one unit for the prefixed instruction. Faults preserve the original prefix IP, registers, flags and memory. Bare `D1` memory shifts and prefixed CL and immediate shifts remain unsupported.
 
-## ES word increment
+## ES word adjustment
 
-`26 FF /0` increments a memory word through live ES. The same checked RAM path handles bare word INC and DEC. Decode the full displacement before validating the form. Use ES even for BP. The effective offset wraps to 16 bits, but both little-endian bytes must fit. A mapped word at FFFEh works. A word at FFFFh, a partial mapping or a synthetic display or date operand gives `CPU_MEMORY` without updating either byte or FLAGS.
+`26 FF /0` increments and `26 FF /1` decrements a memory word through live ES. DEC changes zero to `FFFFh` with SF set and sets OF only on `8000h` to `7FFFh`. The same checked RAM path handles bare word INC and DEC. Decode the full displacement before validating the form. Use ES even for BP. The effective offset wraps to 16 bits, but both little-endian bytes must fit. A mapped word at FFFEh works. A word at FFFFh, a partial mapping or a synthetic display or date operand gives `CPU_MEMORY` without updating either byte or FLAGS.
 
-Store the result modulo 65536 before setting OF, SF, ZF, AF and low-byte PF. Preserve CF and every other flag. One budget unit includes the prefix. A missing encoding byte gives `CPU_FETCH`. Register forms and memory extensions other than INC, near CALL (`/2`) and PUSH (`/6`) give `CPU_UNSUPPORTED` reporting `26`. Faults restore the prefix IP and preserve registers, flags and guest memory.
+Store the result modulo 65536 before setting OF, SF, ZF, AF and low-byte PF. Preserve CF and every other flag. One budget unit includes the prefix. A missing encoding byte gives `CPU_FETCH`. Register forms and memory extensions other than INC, DEC, near CALL (`/2`) and PUSH (`/6`) give `CPU_UNSUPPORTED` reporting `26`. Faults restore the prefix IP and preserve registers, flags and guest memory.
 
 ## ES byte increment
 

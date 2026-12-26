@@ -294,6 +294,8 @@ Fetching `C7` costs one unit, including on failure. Faults restore IP to `C7` wi
 
 The opcode costs one unit. An incomplete offset gives `CPU_FETCH` before any data access. An incomplete data word gives `CPU_MEMORY` without changing AX or writing either byte. Both faults restore IP to the opcode. A word starting at `FFFFh` fails in either role. Bare `A0` and `A2` remain unsupported.
 
+`MOV AX,ES:moffs16` (`26 A1 iw`) fetches the complete little-endian offset through CS before reading a checked word through ES. Odd offsets and `FFFEh` work when both bytes map. `FFFFh` and partial words give `CPU_MEMORY`. A truncated offset gives `CPU_FETCH`. Both faults preserve AX and restore IP to the prefix. Success advances IP by four, costs one unit and preserves FLAGS. The same read-only display geometry policy applies to both widths.
+
 `MOV AL,ES:moffs8` (`26 A0 iw`) fetches a little-endian offset through CS and reads one checked byte through ES. An odd offset or `FFFFh` is valid when mapped. Success costs one unit, advances IP by four and preserves AH and FLAGS. A missing offset byte gives `CPU_FETCH`; a missing source gives `CPU_MEMORY`. Both faults restore IP to the prefix and preserve AX. The normal guest map begins at `01FF:0000`. Bare `cpu_run` faults on `0040:004A`. DOS explicitly enables [zero display geometry](guest-memory.md#unavailable-display-geometry) for data loads on every entry, including after interrupts. The [COM probe](../../tests/fixtures/display.asm) checks both the direct ES byte and a ModR/M word read.
 
 ## Saving and restoring DS

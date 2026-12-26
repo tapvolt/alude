@@ -338,6 +338,8 @@
 
 ## Phase 2P — TEE without file operands
 
+- [x] Load AX from checked ES memory (`26 A1 iw`) for TEE startup.
+
 - [x] Store DS through checked ES memory (`26 8C /3`) for TEE startup.
 
 - [x] Support [sign-extended PUSH imm8](docs/architecture/runtime.md#pushing-a-register-or-memory-word) (`6A ib`) for TEE startup.

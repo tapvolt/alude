@@ -94,12 +94,38 @@ in memory against the catalogue CRC32 `8ef01a0d` and SHA-1
 `SOURCE/TEE/TEE.C` passes the remaining argument count to `outtee` after
 option parsing. At zero operands it reserves one slot for stdout (handle 1),
 skips the named-file loops and copies counted reads from handle 0 to handle 1.
-This supports planning a redirected comparison of `BIN/TEE.EXE`. Actual DOS
-output, status and runtime dependencies still need an independent capture.
+The [redirected comparison](tee-reference.md#alude-comparison) matched all three FreeDOS captures on four configurations at `51a0f2f`.
 `APPINFO/TEE.LSM` lists GPLv2 and `TEE.C` permits GPLv2 or later. Keep the
 package external. Verify component licences, retain notices and provide
 corresponding source before redistribution.
-This review was static. No TEE executable was launched.
+## FreeDOS GREP — external research only
+
+The [FreeDOS 1.4 catalogue](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/html/en/unix/grep/20251129.2/index.html)
+lists GNU grep 2.0a, revision 20251129.2. Verified the
+[Unix archive](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/unix/grep.zip)
+against CRC32 `25e9e00e` and SHA-1 `1338cb53207e9ef2d3e70234784ba1f0d11fcabc`
+before static inspection. The 226,527-byte ZIP has SHA-256
+`32cf9391bd24e366337e731a6027421217d2255fa71f735984597debde78f5b0`.
+
+| Member | Bytes | SHA-256 |
+|---|---:|---|
+| `BIN/GREP.EXE` | 89,679 | `0109fc4200e9834c0de121ee1c8ba45243a1976666cf0756e9907aad90aa1e15` |
+| `SOURCE/GREP/SOURCES.ZIP` | 173,617 | `0c106898a379a6a6c25df2a6d4b6bbf72cc311c19fba28c53d55cdc988f5fd41` |
+
+`APPINFO/GREP.LSM` lists GPLv2 and requires a 386 or better. The nested
+`GREP.C` permits GPLv2 or later. See `DOC/GREP/COPYING`. Keep the package
+external and retain notices and corresponding source for any redistribution.
+The nested README calls the upstream source 2.0. MSDOS/MAKEFILE has separate
+build paths including a 386 target. A DOS MZ header alone cannot establish
+8086 compatibility.
+
+In `GREP.C`, the first non-option argument supplies the pattern. With no
+remaining filenames the stdin branch calls `grep(0)`. Matching lines go
+through `fwrite` to stdout. A match changes the initial status from 1 to 0.
+A single plain token `Alpha` needs no regular-expression metacharacters.
+The [proposed comparison](../../ROADMAP.md#phase-2q--grep-on-redirected-input)
+requires an independent capture of actual DOS text-mode bytes and status.
+This was a static inspection only. No GREP executable was run.
 
 ## Redistribution gate
 

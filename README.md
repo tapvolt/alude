@@ -4,7 +4,7 @@ ALUDE is an experimental DOS compatibility layer for classic Amigas. The goal is
 
 ALUDE interprets the program’s x86 instructions and handles its DOS calls using AmigaOS. It doesn’t emulate a whole PC, so you don’t need a PC BIOS, a DOS installation or a separate boot disk for DOS.
 
-**What runs today:** small 16-bit `.COM` programs and [bounded MZ executables](docs/architecture/runtime.md#bounded-mz-startup). The original FreeDOS [FIND](docs/research/find-reference.md#step-3-alude-comparison), [SORT](docs/research/sort-reference.md#phase-2n--redirected-sort-acceptance) and [MORE](docs/research/more-reference.md#alude-comparison) utilities passed the documented redirected cases on Linux, 68000 vamos and two emulated Kickstart 1.3 A500 profiles. All three utilities stay external. General DOS applications remain outside the verified scope.
+**What runs today:** small 16-bit `.COM` programs and [bounded MZ executables](docs/architecture/runtime.md#bounded-mz-startup). The original FreeDOS [FIND](docs/research/find-reference.md#step-3-alude-comparison), [SORT](docs/research/sort-reference.md#phase-2n--redirected-sort-acceptance), [MORE](docs/research/more-reference.md#alude-comparison) and [TEE](docs/research/tee-reference.md#alude-comparison) utilities passed the documented redirected cases on Linux, 68000 vamos and two emulated Kickstart 1.3 A500 profiles. All four utilities stay external. General DOS applications remain outside the verified scope.
 
 ## What you can try
 
@@ -218,7 +218,8 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation. They r
   Unprefixed [`MOV SS,r/m16`](docs/decisions/0021-stack-segment-loads.md) loads SS from a register or memory without changing SP or flags. A push from SP=0 in the entry stack segment overwrites the zero return word. Restoring SS and SP alone won’t restore that word for `RET`.
 - **Verified:** [SORT](docs/research/sort-reference.md#phase-2n--redirected-sort-acceptance) matched four FreeDOS ASCII cases with redirected stdin and stdout, including duplicates and a final line without CRLF. The stock 512 KiB Chip-only A500 profile used 128 KiB guest RAM. SORT falls back when the collation table is unavailable.
 - **Verified:** [MORE](docs/research/more-reference.md#alude-comparison) matched FreeDOS on three short redirected cases across all four environments. Each input CRLF became CR CR LF. The unterminated final line stayed unterminated. Interactive paging remains untested.
-- **Next:** [TEE with redirected streams](ROADMAP.md#phase-2p--tee-without-file-operands). Capture the independent FreeDOS bytes and status with no file operands first.
+- **Verified:** [TEE](docs/research/tee-reference.md#alude-comparison) preserved all 13, 11 and 0 bytes with zero exit status across four configurations. This covers redirected streams without file operands.
+- **Next:** [GREP with one literal pattern](ROADMAP.md#phase-2q--grep-on-redirected-input). Check the documented 386 requirement and capture independent FreeDOS results first.
 - **Later:** broaden DOS executable support and add controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 
 The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.

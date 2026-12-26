@@ -1,6 +1,6 @@
 # Roadmap
 
-**Phase 2O complete — [short redirected MORE](docs/research/more-reference.md#alude-comparison).** Next: [Phase 2P — TEE](#phase-2p--tee-without-file-operands).
+**Phase 2P complete — [redirected TEE](docs/research/tee-reference.md#alude-comparison).** Next: [Phase 2Q — GREP](#phase-2q--grep-on-redirected-input).
 
 ## Phase 0 — foundations
 
@@ -370,8 +370,14 @@
 - [x] Support register-only [SHL r16,imm8](docs/architecture/runtime.md#word-shifts-by-cl) for TEE startup (`C1 E1 04`).
 
 - [x] [Review the TEE source](docs/research/engines.md#freedos-tee--external-research-only) for a zero-operand path. It copies stdin to stdout without opening an output file.
-- [ ] Confirm permission for the pinned `BIN/TEE.EXE` and capture independent FreeDOS results first. Run `TEE.EXE <INPUT.TXT >RESULT.TXT` with no switches or file operands. Use zero bytes, `Alpha\r\nBeta\r\n`, `Alpha\r\nBeta` and the binary bytes `41 00 1A FF 42`. Check input echo, raw stdout and independent exit status for each.
-- [ ] Compare under isolation starting on the host, then 68000 vamos and both Kickstart profiles within the authorised scope. Stop at the first difference and reproduce it with an original fixture. Keep file creation, append mode, named files and interactive use out of scope.
+- [x] Capture [independent FreeDOS output and status](docs/research/tee-reference.md#independent-freedos-reference) for LINES, LAST and EMPTY without switches or file operands.
+- [x] [Match all twelve TEE cases](docs/research/tee-reference.md#alude-comparison) at `51a0f2f` with 13, 11 and 0 bytes and zero status on each configuration. Binary input, named files, append and interactive use remain open.
+
+## Phase 2Q — GREP on redirected input
+
+- [x] [Verify the package and inspect the source](docs/research/engines.md#freedos-grep--external-research-only). The catalogue lists a 386 minimum. Check the pinned executable's startup requirements before expanding CPU scope.
+- [ ] Confirm execution scope and capture independent FreeDOS raw stdout and exit status for `GREP.EXE Alpha <INPUT.TXT >RESULT.TXT`. Use `Alpha\r\nBeta\r\n`, `Beta\r\nAlpha`, `Beta\r\n` and zero bytes. Record exact echo and separate status controls for each.
+- [ ] Compare the same single literal argument under isolation, host first. Stop at the first difference and reproduce with an original fixture. Keep switches, named input files, interactive use and general regular-expression coverage outside this slice.
 
 ## Later, not implemented
 

@@ -33,6 +33,16 @@ carry_set:
     cmp bx, 0x4000
     jne failed
 
+    xor ax, ax
+    stc
+    clc
+    jc failed
+    clc
+    jnz failed
+    jnc carry_clear
+    jmp short failed
+
+carry_clear:
     mov dx, message
     mov ah, 0x09
     int 0x21

@@ -6172,9 +6172,9 @@ static void direction_and_interrupt_flags(void)
     assert(!memcmp(code, "\xfd\xfa\xfa\xfb\xfb\xfa\xfc\xfb", sizeof code));
 }
 
-static void complement_carry(void)
+static void carry_operations(uint8_t op)
 {
-    uint8_t code[] = {0xf5, 0xf5};
+    uint8_t code[] = {op, op};
     GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
     static const uint16_t flags[] = {0, 1, 0xffff, 0xfffe, 0x5a5a, 0xa5a5};
     for (size_t i = 0; i < sizeof flags / sizeof flags[0]; ++i) {
@@ -6186,17 +6186,20 @@ static void complement_carry(void)
             uint8_t value;
             assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
             expected.ip++;
-            expected.flags ^= CPU_FLAG_CF;
+            if (op == 0xf8)
+                expected.flags &= ~CPU_FLAG_CF;
+            else
+                expected.flags ^= CPU_FLAG_CF;
             check_cpu(&cpu, &expected);
         }
-        assert(cpu.flags == flags[i] && code[0] == 0xf5 && code[1] == 0xf5);
+        assert(code[0] == op && code[1] == op);
     }
 }
 
 static void unsupported_flags(uint8_t follower)
 {
-    /* CLC and prefixes before CMC, STC, CLI or STI. */
-    static const uint8_t ops[] = {0xf8, 0x26, 0x2e, 0x36, 0x3e, 0xf0, 0xf2, 0xf3};
+    /* Prefixes before CMC, CLC, STC, CLI or STI. */
+    static const uint8_t ops[] = {0x26, 0x2e, 0x36, 0x3e, 0xf0, 0xf2, 0xf3};
     GuestMemory map = limited(split_map(), 2);
     for (size_t i = 0; i < sizeof ops; ++i) {
         Cpu cpu = split_cpu;
@@ -7546,7 +7549,8 @@ int main(void)
     flag_effect(0xf9, CPU_FLAG_CF, 1);
     flag_effect(0xfa, CPU_FLAG_IF, 0);
     flag_effect(0xfb, CPU_FLAG_IF, 1);
-    complement_carry();
+    carry_operations(0xf5);
+    carry_operations(0xf8);
     flag_bounds(0xf5, 0x0202, 0x0203);
     flag_bounds(0xf5, 0x0203, 0x0202);
     flag_bounds(0xf9, 0x0202, 0x0203);
@@ -7555,6 +7559,9 @@ int main(void)
     stc_consumers();
     interrupt_flags();
     direction_and_interrupt_flags();
+    flag_bounds(0xf8, 0xa5a5, 0xa5a4);
+    flag_bounds(0xf8, 0x5a5a, 0x5a5a);
+    unsupported_flags(0xf8);
     unsupported_flags(0xf5);
     unsupported_flags(0xf9);
     unsupported_flags(0xfa);

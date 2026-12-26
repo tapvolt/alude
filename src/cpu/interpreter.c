@@ -653,6 +653,8 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 goto fault;
         } else if (op == 0xf5) { /* CMC */
             cpu->flags ^= CPU_FLAG_CF;
+        } else if (op == 0xf8) { /* CLC */
+            cpu->flags &= ~CPU_FLAG_CF;
         } else if (op == 0xf9) { /* STC */
             cpu->flags |= CPU_FLAG_CF;
         } else if (op == 0xfa) { /* CLI */

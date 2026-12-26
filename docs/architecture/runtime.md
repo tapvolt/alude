@@ -200,7 +200,7 @@ The effective offset wraps to 16 bits. A byte at `FFFFh` fits; a word there or a
 
 ## Set carry
 
-Unprefixed `STC` (`F9`) sets guest CF to 1 even if already set. It preserves the other 15 FLAGS bits, including reserved bits, and all general and segment registers. It accesses no data or stack. The next `JC`, `JNC` or [ADC](#add-with-carry) sees the set carry immediately. Unprefixed `CMC` (`F5`) toggles only CF and has the same one-byte cost and fault behavior. Two consecutive complements restore the original FLAGS. `CLC` (`F8`) and prefixed forms of both carry instructions remain unsupported.
+Unprefixed `STC` (`F9`) sets guest CF to 1 even if already set. It preserves the other 15 FLAGS bits, including reserved bits, and all general and segment registers. It accesses no data or stack. The next `JC`, `JNC` or [ADC](#add-with-carry) sees the set carry immediately. Unprefixed `CMC` (`F5`) toggles only CF and has the same one-byte cost and fault behavior. Two consecutive complements restore the original FLAGS. Unprefixed `CLC` (`F8`) clears only CF, including when already clear. All three reject prefixes.
 
 The single opcode fetch costs one unit and advances IP by one, wrapping at `FFFFh`. No following byte is required. Spending the last unit gives `CPU_BUDGET` past `STC`; with budget left, an unmapped next opcode gives `CPU_FETCH` there without another charge. Neither stop nor a later instruction fault undoes the carry.
 

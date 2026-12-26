@@ -113,8 +113,9 @@ Sizes are in KiB. By default ALUDE tries Fast RAM first on the Amiga, falls back
 | FS-UAE A500, Kickstart 1.3 rev 34.5 | Both 512 KiB Chip only and 1 MiB Chip + 8 MiB Fast passed all ten terminating examples. At 73 KiB guest RAM, [combined redirection](docs/testing.md#kickstart-13-in-fs-uae) preserved 0, 7 and 521 bytes exactly and left only ` Amiga` or an empty guest tail. |
 | Physical Amiga 500 | An earlier build (Phase 1C) was reported working. The current build still needs hardware verification. |
 
-At 72 and 640 KiB the host and vamos suites run five test-only string probes:
+At 72 and 640 KiB the host and vamos suites run six test-only string and table probes:
 
+- [XLAT](tests/fixtures/test-xlat.asm) checks unsigned table indices and a wrapped read from the PSP.
 - [ES:LODSB](tests/fixtures/test-es-lodsb.asm) reads from the DOS environment and then the PSP.
 - [SS:LODSB](tests/fixtures/test-ss-lodsb.asm) reads through a changed SS, then reads through DS without restoring SS first.
 - [STOSB](tests/fixtures/test-stosb.asm) writes `OK` between two guards through ES, checks the bytes through DS and prints `STOSB OK`.
@@ -201,6 +202,7 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation. They r
 - **Tested in Phase 2J:** Programs can read segment registers, store a word through a CS override, [move words between AX and DS-relative memory](docs/architecture/runtime.md#direct-ax-moves) and query the DOS version. They can now [save DS on the stack](docs/architecture/runtime.md#saving-and-restoring-ds), follow the PSP pointer to the [DOS environment](docs/architecture/runtime.md#dos-environment) and restore DS to access their own data. The environment contains no variables and gives every program the guest name `C:\APP.COM`.
   Programs can also [load an offset together with ES (`LES`) or DS (`LDS`)](docs/architecture/runtime.md#loading-an-offset-and-a-data-segment). This lets them restore a saved interrupt vector from memory. Vector changes last for one run; ALUDE still intercepts interrupts rather than calling guest handlers.
   The interpreter supports [16-bit register negation (`NEG`)](docs/architecture/runtime.md#register-negation), including `NEG CX`. Byte and memory forms remain unsupported.
+  Bare [`XLAT`](docs/architecture/runtime.md#byte-table-lookup) (`D7`) reads one byte through DS at BX plus unsigned AL, preserving AH and flags.
   [`ES:LODSB`](docs/architecture/runtime.md#directional-loads) reads one byte through ES without changing DS. Bare `LODSB` and `LODSW` still use DS. Phase 2L adds the SS override for `LODSB` only.
   Bare `STOSB` writes AL to ES:DI and moves DI forward or backward by one. `REP STOSB` repeats that store until CX reaches zero. Like `REP MOVSB`, it costs [one budget unit per byte attempted](docs/architecture/runtime.md#execution-bounds), minimum one. Word stores in this family remain unsupported.
   `REPNE SCASB` (`F2 AE`) compares AL with bytes at ES:DI until a match or CX reaches zero. It charges only for bytes attempted (minimum one) and leaves the last comparison flags visible. Bare `SCASB` (`AE`) and `SCASW` (`AF`) compare once and preserve CX.

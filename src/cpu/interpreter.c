@@ -805,6 +805,14 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             stop = stos(cpu, memory, op == 0xab ? 2 : 1);
             if (stop != CPU_OK)
                 goto fault;
+        } else if (op == 0xd7) { /* XLAT */
+            uint16_t offset = (uint16_t)(cpu->reg[BX] + reg8(cpu, AX));
+            uint8_t byte;
+            if (!guest_data8(memory, mode, cpu->ds, offset, &byte)) {
+                stop = CPU_MEMORY;
+                goto fault;
+            }
+            set_reg8(cpu, AX, byte);
         } else if (op == 0xac || op == 0xad) { /* LODSB / LODSW */
             stop = lods(cpu, memory, cpu->ds, op == 0xac ? 1 : 2, mode);
             if (stop != CPU_OK)

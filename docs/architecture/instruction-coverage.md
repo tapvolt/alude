@@ -29,6 +29,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Directional stores](runtime.md#directional-byte-stores) | `STOSB` (`AA`), `STOSW` (`AB`), both with optional `F3` repeat. AL or AX to ES:DI only |
 | [Directional byte scans](runtime.md#directional-byte-scans) | Bare `SCASB` (`AE`), `REPE SCASB` (`F3 AE`) and `REPNE SCASB` (`F2 AE`, also `REPNZ SCASB`), AL compared with ES:DI, bare `SCASW` (`AF`) and `REPE SCASW` (`F3 AF`) compare AX with ES:DI |
 | [Repeated byte comparison](runtime.md#execution-bounds) | `REPE CMPSB` (`F3 A6`), DS:SI compared with ES:DI |
+| [Byte table lookup](runtime.md#byte-table-lookup) | Bare `XLAT` (`D7`), checked DS:[BX+unsigned AL], AL only, FLAGS preserved. |
 | [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) through DS:SI; `ES:LODSB` (`26 AC`, AL) through ES:SI and `SS:LODSB` (`36 AC`, AL) through SS:SI |
 | [Word pushes](runtime.md#pushing-a-register-or-memory-word) | Unprefixed `PUSH imm8` (`6A ib`, sign-extended word, 80186+), `PUSH r16` (`50`–`57`) and `PUSH r/m16` (`FF /6`), all eight registers and all 24 memory forms |
 | [ES and FLAGS stack operations](runtime.md#es-and-flags-stack-operations) | Unprefixed `PUSH ES` (`06`), `POP ES` (`07`) and `PUSHF` (`9C`) |
@@ -174,6 +175,8 @@ The [register exchange probe](../../tests/fixtures/test-xchg.asm) checks SI/DI, 
 The [memory exchange probe](../../tests/fixtures/test-xchg-mem.asm) swaps AX=`1234h` with `ABCDh` at DS:016F (`87 06 6F 01` at `010Ah`) and checks carry and zero before comparing the results. With DS one paragraph below SS, `87 6E 00` at `0126h` loads BP=`5678h` and leaves the old BP at SS:0183. After restoring DS it checks the original slot, the decoy at DS:0173, guards and SP, prints `XCHG MEM OK` plus CRLF and returns via the PSP.
 
 The [test-only load probe](../../tests/fixtures/test-lods.asm) checks SI, AH preservation and odd little-endian words in both directions, then writes `LODS OK` plus CRLF. CPU tests also check flags, zero and nonzero CX, budget limits, independent SI and IP wrap, rejected prefixes and unchanged state on failed reads.
+
+The [XLAT probe](../../tests/fixtures/test-xlat.asm) follows a byte table through indices 00h, 80h and FFh, verifying AH, BX, carry and zero. BX=FFFFh plus AL=1 reads CDh at PSP:0000. The probe prints `XLAT OK` plus CRLF and returns via the PSP.
 
 The [ES:LODSB probe](../../tests/fixtures/test-es-lodsb.asm) loads ES through the original ES from PSP:002Ch (`26 8E 06 2C 00`). With CX=0, `26 AC` at `010Fh` reads `C` from ES:0004, then `AC` at `011Bh` reads zero from DS:0005 rather than `:` from the environment. The probe checks AX and SI after each load, writes `ES LODSB OK` plus CRLF and returns via the PSP.
 

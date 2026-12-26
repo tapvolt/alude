@@ -178,6 +178,12 @@ Fetch the prefix and follower separately through CS:IP, wrapping between bytes. 
 
 Decode once per repeat, even if the writes replace the instruction itself. Later fetches see those writes through any alias. No prefix state survives a stop: a new `cpu_run` decodes the current bytes. See [execution bounds](#execution-bounds) for partial progress.
 
+## Byte table lookup
+
+Bare `XLAT` (`D7`) reads one byte at DS:[(BX + unsigned AL) mod 65536] using the original AL. Only the offset wraps. The checked data read uses the same policy as LODSB, including mapped RAM priority and the selected display or DOS firmware substitutes. On success replace AL, preserve AH and all other registers and FLAGS, and advance IP by one with 16-bit wrap. DF has no effect on the lookup.
+
+Charge one unit after fetching D7h. An unmapped operand gives `CPU_MEMORY` at the original IP with all state intact. No guest byte is written. Segment, LOCK and repeat prefixes remain unsupported at the prefix.
+
 ## Directional loads
 
 Bare `LODSB` (`AC`) and `LODSW` (`AD`) read DS:SI. `ES:LODSB` (`26 AC`) and `SS:LODSB` (`36 AC`) read the live ES:SI or SS:SI instead, for this instruction alone. The SS form does not use SP or touch the stack pointer. All byte forms replace AL and preserve AH. `LODSW` replaces AX with a little-endian word, even at an odd offset. The high byte is always at SI+1.

@@ -3072,6 +3072,96 @@ static void les_movsb(void)
     }
 }
 
+static void xlat_byte(void)
+{
+    static const struct {
+        uint16_t base, offset;
+        uint8_t index, value;
+    } cases[] = {
+        {0x0301, 0x0301, 0, 0x41},
+        {0x0281, 0x0301, 0x80, 0xff},
+        {0x0202, 0x0301, 0xff, 0}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        cpu.reg[BX] = cases[i].base;
+        cpu.reg[AX] = 0xa500 | cases[i].index;
+        cpu.flags = i ? 0xffff : 0x0202;
+        Cpu expected = cpu;
+        segment[0] = 0xd7;
+        assert(guest_write8(&map, cpu.ds, cases[i].offset, cases[i].value));
+        size_t budget = 0;
+        uint8_t value;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        check_cpu(&cpu, &expected);
+        budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip++;
+        expected.reg[AX] = 0xa500 | cases[i].value;
+        check_cpu(&cpu, &expected);
+        char ds[] = "[Dd]";
+        ds[1] = (char)cases[i].value;
+        check_windows(ds, "[Ee]", "[Ss]");
+        assert(segment[0] == 0xd7);
+    }
+
+    /* Fetch at FFFFh, then fetch at zero and wrap the data offset as well. */
+    Cpu cpu = copy_cpu;
+    cpu.ip = 0xffff;
+    cpu.reg[BX] = 0xff00;
+    cpu.reg[AX] = 0x34ff;
+    Cpu expected = cpu;
+    wide[0xffff] = wide[0] = 0xd7;
+    wide[0xffd7] = 0x55;
+    assert(step(&cpu, limited(wide_map, SEGMENT_SIZE)) == CPU_BUDGET);
+    expected.ip = 0;
+    expected.reg[AX] = 0x34d7;
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, wide_map) == CPU_BUDGET);
+    expected.ip++;
+    expected.reg[AX] = 0x3455;
+    check_cpu(&cpu, &expected);
+    assert(wide[0xffff] == 0xd7 && wide[0] == 0xd7 && wide[0xffd7] == 0x55);
+
+    cpu = copy_cpu;
+    cpu.reg[BX] = 0xffff;
+    cpu.reg[AX] = 0xfe01;
+    expected = cpu;
+    segment[COM_ENTRY] = 0xd7;
+    segment[0] = 0x80;
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip++;
+    expected.reg[AX] = 0xfe80;
+    check_cpu(&cpu, &expected);
+    assert(segment[0] == 0x80);
+
+    static const struct {
+        uint16_t ds, offset;
+        GuestDataMode mode;
+    } special[] = {
+        {0x40, 0x4a, GUEST_DISPLAY_UNAVAILABLE},
+        {0xffff, 5, GUEST_DOS_DATA}
+    };
+    for (size_t i = 0; i < sizeof special / sizeof special[0]; ++i) {
+        cpu = copy_cpu;
+        cpu.ds = special[i].ds;
+        cpu.reg[BX] = special[i].offset - 1;
+        cpu.reg[AX] = 0x5a01;
+        expected = cpu;
+        size_t budget = 1;
+        uint8_t value;
+        assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_MEMORY && !budget);
+        check_cpu(&cpu, &expected);
+        budget = 1;
+        assert(cpu_run_with_data(&cpu, &com_map, &budget, &value, special[i].mode)
+               == CPU_BUDGET && !budget);
+        expected.ip++;
+        expected.reg[AX] = 0x5a00;
+        check_cpu(&cpu, &expected);
+    }
+}
+
 static void lds_lodsb(void)
 {
     /* LDS SI,[SI]; LODSB. 1010:0301 aliases CS:0401, not any old window. */
@@ -5213,6 +5303,8 @@ static void split_faults(void)
         {{0xf3, 0xaa}, 2, 0x303, 0x2201, CPU_MEMORY},
         {{0xae}, 1, 0x303, 0x2201, CPU_MEMORY},
         {{0xf2, 0xae}, 2, 0x303, 0x2201, CPU_MEMORY}, /* first scan byte unmapped */
+        {{0xd7}, 1, 0x303, 0x0f38, CPU_MEMORY}, /* BX=4 plus AL=34h */
+        {{0x26, 0xd7}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x26, 0xac}, 2, 0x303, 0x2201, CPU_MEMORY}, /* DS:0301 mapped, ES:0301 just outside */
         {{0x36, 0xac}, 2, 0x303, 0x3201, CPU_MEMORY}, /* DS and ES mapped, SS:0301 just outside */
         {{0xf3, 0xa4}, 2, 0x303, 0x2201, CPU_MEMORY} /* first ES byte unmapped */
@@ -8644,6 +8736,8 @@ int main(void)
         pointer_bounds(op);
     }
     les_movsb();
+    xlat_byte();
+    unsupported_word_prefixes(0xd7, 0xf4); /* XLAT rejects segment overrides and LOCK. */
     lds_lodsb();
     loaded_windows();
     loaded_access_faults();

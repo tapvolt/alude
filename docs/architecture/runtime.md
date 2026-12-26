@@ -455,7 +455,12 @@ There is no INT 0 dispatch. Byte DIV and signed IDIV remain unsupported.
 ## SORT startup arithmetic
 
 Register ADC (10 /r) samples both byte operands before writing the destination.
-Word SBB (83 /3) subtracts the sign-extended byte and incoming CF. When both
+Word SBB subtracts the source and incoming CF from the original destination.
+`1B /r` takes a register destination and a register or checked memory word
+through SS for BP forms and DS otherwise. Read the source before updating
+the register or flags. A truncated displacement gives `CPU_FETCH` and an
+incomplete word gives `CPU_MEMORY`, both at the original IP with state
+preserved. `83 /3` uses a sign-extended immediate byte. When both
 operands are equal, the incoming borrow determines CF. AF and OF use the
 original operands and final result. Register NOT (F6 /2) complements only the
 selected byte and preserves flags. Unprefixed MUL (F7 /4) samples AX and a register or checked memory word (SS for BP, DS otherwise)

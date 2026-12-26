@@ -29,6 +29,13 @@ org 0x100
     jne failed
 
     mov bx, 1
+    mov ax, 0x8000
+    stc
+    sbb ax, [source]    ; equal words with incoming borrow
+    jnc failed
+    cmp ax, 0xffff
+    jne failed
+
     mov dx, message
     mov cx, message_end - message
     mov ah, 0x40

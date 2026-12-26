@@ -89,6 +89,17 @@ static void flags_sub(Cpu *cpu, unsigned a, unsigned b, unsigned result,
         cpu->flags = (uint16_t)((cpu->flags & ~CPU_FLAG_CF) | old_cf);
 }
 
+static unsigned sbb_word(Cpu *cpu, unsigned a, unsigned b)
+{
+    unsigned borrow = cpu->flags & CPU_FLAG_CF;
+    unsigned result = a - b - borrow;
+    /* Keep the original operands for AF and OF even if b + CF wraps. */
+    flags_sub(cpu, a, b, result, 16, 0);
+    if (borrow && a == b)
+        cpu->flags |= CPU_FLAG_CF;
+    return result;
+}
+
 static void flags_logic(Cpu *cpu, unsigned result, unsigned bits)
 {
     /* Intel defines AF as undefined here; the reference interpreter clears it. */
@@ -1088,11 +1099,7 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             case 3: { /* SBB r/m16, sign-extended imm8 */
                 if (op != 0x83)
                     goto unsupported;
-                unsigned borrow = cpu->flags & CPU_FLAG_CF;
-                result = a - immediate - borrow;
-                flags_sub(cpu, a, immediate, result, 16, 0);
-                if (borrow && a == immediate)
-                    cpu->flags |= CPU_FLAG_CF;
+                result = sbb_word(cpu, a, immediate);
                 break;
             }
             case 4: result = a & immediate; flags_logic(cpu, result, bits); break;
@@ -1159,7 +1166,7 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 flags_logic(cpu, result, 16);
             }
         } else if (op <= 0x03 ||
-                   (op >= 0x08 && op <= 0x0b) ||
+                   (op >= 0x08 && op <= 0x0b) || op == 0x1b ||
                    (op >= 0x20 && op <= 0x23) ||
                    (op >= 0x28 && op <= 0x2b) ||
                    (op >= 0x30 && op <= 0x33) ||
@@ -1209,6 +1216,8 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             } else if ((op & 0xf8u) == 0x08u) {
                 result = destination | source;
                 flags_logic(cpu, result, bits);
+            } else if (op == 0x1b) {
+                result = sbb_word(cpu, destination, source);
             } else if ((op & 0xf8u) == 0x20u) {
                 result = destination & source;
                 flags_logic(cpu, result, bits);

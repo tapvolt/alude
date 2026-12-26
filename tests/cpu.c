@@ -3802,6 +3802,11 @@ static void split_faults(void)
         {{0x2e, 0x88}, 2, 0x303, 2, CPU_UNSUPPORTED}, /* no byte stores or loads */
         {{0x2e, 0x8b, 0x1e, 1, 3}, 5, 0x303, 0x202, CPU_MEMORY}, /* high byte missing */
         {{0x2e, 0x8b, 0xc2}, 3, 0x303, 3, CPU_UNSUPPORTED}, /* register source */
+        {{0x1b, 0x6e, 0}, 3, 0x303, 0x3202, CPU_MEMORY},
+        {{0x1b, 0x06, 1, 3}, 4, 0x303, 0x1202, CPU_MEMORY},
+        {{0x18}, 1, 0x303, 1, CPU_UNSUPPORTED},
+        {{0x19}, 1, 0x303, 1, CPU_UNSUPPORTED},
+        {{0x1a}, 1, 0x303, 1, CPU_UNSUPPORTED},
         {{0x26, 0xa2, 1, 3}, 4, 0x303, 0x2201, CPU_MEMORY},
         {{0x26, 0xa3}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x26, 0xa1, 1, 3}, 4, 0x303, 0x2202, CPU_MEMORY}, /* ES low byte only */
@@ -6703,6 +6708,48 @@ static void es_word_add(void)
     assert((add.flags & 0x8d5) == 0x55);
 }
 
+static void sbb_word_sources(void)
+{
+    static const struct {
+        uint16_t left, right, borrow, result, flags;
+    } cases[] = {
+        {0x1234, 0x1234, 0, 0, 0x044},
+        {0x1234, 0x1234, 1, 0xffff, 0x095},
+        {0, 0xffff, 1, 0, 0x055},
+        {0x8000, 0x7fff, 1, 0, 0x854},
+        {0x7fff, 0xffff, 0, 0x8000, 0x885},
+        {0x0010, 0, 1, 0x000f, 0x014}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        Cpu cpu = copy_cpu;
+        cpu.reg[AX] = cases[i].left;
+        cpu.reg[DX] = cases[i].right;
+        cpu.flags = 0x0602 | cases[i].borrow;
+        segment[COM_ENTRY] = 0x1b;
+        segment[COM_ENTRY + 1] = i < 2 ? 0xc0 : 0xc2;
+        check_adc(cpu, AX, 2, cases[i].result, cases[i].flags);
+    }
+
+    /* The destination also supplies the address. BP selects SS and BX selects DS. */
+    for (unsigned bp = 0; bp < 2; ++bp) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        unsigned dest = bp ? BP : BX;
+        cpu.reg[dest] = 0x301;
+        cpu.flags = 0x0203;
+        Cpu expected = cpu;
+        memcpy(segment, bp ? "\x1b\x6e\x00" : "\x1b\x1f", bp ? 3 : 2);
+        memcpy(segment + 0x1200, "[\x00\x03]", 4);
+        memcpy(segment + 0x3200, "[\x01\x03]", 4);
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.ip += bp ? 3 : 2;
+        expected.reg[dest] = bp ? 0xffff : 0;
+        expected.flags = bp ? 0x0297 : 0x0246;
+        check_cpu(&cpu, &expected);
+        check_windows("[\x00\x03]", "[Ee]", "[\x01\x03]");
+    }
+}
+
 static void sbb_wrapped_borrow(void)
 {
     Cpu sub = copy_cpu;
@@ -6882,6 +6929,7 @@ int main(void)
     es_register_store();
     shift_ch_by_cl();
     es_word_add();
+    sbb_word_sources();
     sbb_wrapped_borrow();
     adc_high_byte();
     adc_chain();

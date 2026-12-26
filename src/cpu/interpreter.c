@@ -223,13 +223,12 @@ static void rcr_word_one(Cpu *cpu, unsigned dest)
         cpu->flags |= CPU_FLAG_OF;
 }
 
-static void shift_reg(Cpu *cpu, unsigned dest, unsigned bits, unsigned count, int right)
+static unsigned shift_result(Cpu *cpu, uint32_t word, unsigned bits, unsigned count, int right)
 {
-    uint32_t word = read_reg(cpu, dest, bits);
     unsigned result = 0, carry = 0;
     int overflow = 0;
     if (!count)
-        return;
+        return word;
 
     /* After a full width only the last bit out remains. */
     if (count <= bits) {
@@ -244,7 +243,7 @@ static void shift_reg(Cpu *cpu, unsigned dest, unsigned bits, unsigned count, in
         }
     }
     set_flags(cpu, result, bits, carry, 0, overflow);
-    write_reg(cpu, dest, bits, result);
+    return result;
 }
 
 static uint16_t adc_result(Cpu *cpu, unsigned destination, unsigned source, unsigned bits)
@@ -569,12 +568,25 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
                            next != 0xc4 && next != 0x80 && next != 0x81 && next != 0x38 && next != 0x39 && next != 0x3a &&
                            next != 0x8b && next != 0x0b && next != 0x2b && next != 0x3b &&
                            next != 0xc6 && next != 0x88 &&
-                           next != 0xfe && next != 0xff))
+                           next != 0xd1 && next != 0xfe && next != 0xff))
         return CPU_UNSUPPORTED;
     if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
         return CPU_FETCH;
     if (next == 0xc4)
         return load_far_pointer(cpu, memory, &modrm, cpu->es, &cpu->es);
+    if (next == 0xd1) { /* SHL ES:m16,1 */
+        uint8_t *word;
+        if (!modrm.is_memory || modrm.reg != 4)
+            return CPU_UNSUPPORTED;
+        if (!guest_borrow_mut(memory, cpu->es, modrm.offset, 2, &word))
+            return CPU_MEMORY;
+        /* Validate both bytes before changing either the operand or FLAGS. */
+        unsigned source = word[0] | ((unsigned)word[1] << 8);
+        unsigned result = shift_result(cpu, source, 16, 1, 0);
+        word[0] = (uint8_t)result;
+        word[1] = (uint8_t)(result >> 8);
+        return CPU_OK;
+    }
     if (next == 0xfe) { /* INC ES:m8 */
         uint8_t *target;
         if (!modrm.is_memory || modrm.reg != 0)
@@ -929,7 +941,9 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             }
             if (modrm.is_memory || (modrm.reg != 4 && !right))
                 goto unsupported;
-            shift_reg(cpu, modrm.rm, op == 0xd2 ? 8 : 16, count, right);
+            unsigned bits = op == 0xd2 ? 8 : 16;
+            unsigned source = read_reg(cpu, modrm.rm, bits);
+            write_reg(cpu, modrm.rm, bits, shift_result(cpu, source, bits, count, right));
         } else if (op == 0xf6 || op == 0xf7) { /* Group 3 arithmetic and logic */
             CpuModRm modrm;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)

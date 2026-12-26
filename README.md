@@ -216,6 +216,7 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation. They r
   INT 1Ah/AH=00h returns [fixed ticks](docs/decisions/0017-bios-ticks.md) in CX:DX (`000C:0058`) with AL=0. Programs waiting for the count to change can exhaust the execution budget.
   INT 21h/AH=48h allocates contiguous 16-byte paragraphs from released space.
   INT 21h/AH=4Ah can shrink and regrow the [program block](docs/decisions/0018-program-resize.md) without changing the launch word, memory map or stack.
+  [`SHL ES:m16,1`](docs/architecture/runtime.md#es-word-shift-by-one) (`26 D1 /4`) shifts a checked memory word left once regardless of CL.
   [Logical word shifts by CL](docs/architecture/runtime.md#word-shifts-by-cl) support `SHL` and `SHR` on registers only. They use the full eight-bit count and cost one unit even at CL=0.
   Unprefixed [`CLI` and `STI`](docs/architecture/runtime.md#guest-interrupt-flag) clear and set the guest interrupt flag. They never mask software `INT` calls or change host interrupts.
   Unprefixed [`MOV SS,r/m16`](docs/decisions/0021-stack-segment-loads.md) loads SS from a register or memory without changing SP or flags. A push from SP=0 in the entry stack segment overwrites the zero return word. Restoring SS and SP alone won’t restore that word for `RET`.

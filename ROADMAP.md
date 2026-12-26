@@ -375,6 +375,8 @@
 
 ## Phase 2Q — GREP on redirected input
 
+- [x] Shift a checked [ES word left by one](docs/architecture/runtime.md#es-word-shift-by-one) (`26 D1 /4`) for GREP.
+
 - [x] Increment a checked [ES word](docs/architecture/runtime.md#es-word-increment) (`26 FF /0`) for GREP.
 
 - [x] Compare a checked [ES memory word](docs/architecture/runtime.md#es-comparisons) against a register (`26 39 /r`) for GREP.

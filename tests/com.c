@@ -50,6 +50,7 @@ static struct {
     uint8_t *destination;
     size_t requested, consumed, calls;
     long result;
+    int seekable;
 } input;
 
 long host_read_stdin(uint8_t *buffer, size_t capacity)
@@ -73,6 +74,11 @@ static unsigned moves;
 long host_seek_stdin(int32_t delta)
 {
     ++moves;
+    if (input.seekable) {
+        assert(input.consumed == 1 && delta == -1);
+        input.consumed = 0;
+        return 0;
+    }
     assert(delta == move_delta);
     return move_reply;
 }
@@ -1215,6 +1221,35 @@ static void check_read_failure(Cpu cpu, GuestMemory *map, const char *diagnostic
     check_cpu(&cpu, &before);
 }
 
+static void reread_budget(DosVector *pairs)
+{
+    /* A successful rewind can cause the same data to be read forever.
+     * Ten units per pass, including both interrupts and the final jump. */
+    static const uint8_t image[] = {
+        0x31, 0xdb,                /* XOR BX,BX */
+        0xb9, 1, 0,                /* MOV CX,1 */
+        0xba, 0, 2,                /* MOV DX,0200h */
+        0xb4, 0x3f, 0xcd, 0x21,    /* Read one byte */
+        0xba, 0xff, 0xff,          /* MOV DX,-1 */
+        0x89, 0xd1,                /* MOV CX,DX */
+        0xb8, 1, 0x42, 0xcd, 0x21, /* Seek back one byte */
+        0xeb, 0xe8                 /* JMP 0100h */
+    };
+    assert(COM_EXECUTION_BUDGET % 10 == 0);
+    memcpy(bytes + ENV_BYTES + COM_ENTRY, image, sizeof image);
+    input.destination = bytes + ENV_BYTES + 0x200;
+    input.requested = input.result = 1;
+    input.seekable = 1;
+    moves = 0;
+    ComResult result = com_run(&memory, SEGMENT_SIZE, sizeof image, NULL, 0, pairs, NULL);
+    assert(result.error && !strcmp(result.error, "execution budget exhausted"));
+    assert(result.ip == COM_ENTRY && !result.value && !result.interrupted);
+    assert(input.calls == COM_EXECUTION_BUDGET / 10 && moves == input.calls);
+    assert(!input.consumed);
+    memset(&input, 0, sizeof input);
+    moves = 0;
+}
+
 static void relative_input_positions(void)
 {
     static const struct {
@@ -1653,6 +1688,7 @@ int main(void)
     handle_aliases();
     handle_reset(pairs);
     read_runs(pairs);
+    reread_budget(pairs);
     interrupt_budget(pairs, 0x19, 0x47, 0x21);
     interrupt_budget(pairs, 0x30, 0x00, 0x1a);
     interrupt_budget(pairs, 0x35, 0x30, 0x21);

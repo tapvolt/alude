@@ -357,4 +357,105 @@ emulator requested an update-mode open for the scratch input. Allowing
 that single disposable file to be reopened and checking its bytes before
 and after enabled the file comparison. A pipe or console cannot guarantee a rewind. The program may silently omit a line on
 such a stream. Use input redirection from a regular file for these cases.
-Full-block records and named files are unverified.
+See the [full-record checks](#find-with-a-full-record) for longer lines. Named files remain untested.
+
+## FIND with a full record
+
+**Count the LF as part of the record.** When the first 4,096 bytes of a
+record contain LF, a complete match can be processed. When they contain
+no LF, the Microsoft executable can repeat its read from the same offset.
+This is distinct from a [short record across two reads](#find-at-a-4-kib-boundary),
+where backing up over the unconsumed suffix leaves room for more bytes.
+
+### Reproduce the six inputs
+
+Use the [pinned executable](#external-inventory) unchanged, literal
+`"Alpha"` in the PSP and redirected regular files as in the
+[quoted search comparison](#how-to-preserve-the-quotes). Define `P(n)`
+as the five ASCII bytes `Alpha` followed by exactly `n - 5` lower-case
+`x` bytes. Use the following independent files without a BOM or implicit
+newline. Count all bytes, including CR and LF.
+
+| Case | Input | File bytes | Independent DOS observation |
+|---|---|---:|---|
+| FIT | P(4094) + CRLF | 4,096 | Entire input, exit 0 |
+| EDGE | P(4095) + CRLF | 4,097 | No completion within 15 s |
+| FULL | P(4096) + CRLF | 4,098 | No completion within 15 s |
+| OVER | P(4097) + CRLF | 4,099 | No completion within 15 s |
+| END | P(4096), EOF immediately | 4,096 | No completion within 15 s |
+| NEXT | `Zulu\r\n` + P(4097) + CRLF + `Alpha\r\n` | 4,112 | No completion within 15 s |
+
+Each [isolated DOS boot](#redirected-more-comparison) included the same
+PSP probe, bounded 8,192-byte input echo and completion markers as the
+short-line reference. Compare the raw echo, status 7, counted tail, status 9,
+batch and program hashes before interpreting any utility result. The control
+files passed in all six images. FIT saved its immediate status and DONE
+marker. The other five had an empty result file and neither status nor DONE.
+The first EDGE parser expected every batch to finish. Checking the saved
+disk offline distinguished a missing result marker from an empty match.
+Do not assign DOS a zero exit code, a fabricated timeout code or a completed
+output comparison on those five disks. A time bound alone cannot prove that
+a program would never finish.
+
+### Why relative seeking matters
+
+On the native CLI the normal build copied all 4,096 FIT bytes. The other
+five cases left stdout empty and returned CLI status 10 with an execution
+budget diagnostic. A private diagnostic build counted DOS reads and seeks
+and checked standard output and status again. A full first read led to a
+signed move of −4,096 bytes for EDGE, FULL, OVER and END. The sampled
+moves returned position zero. NEXT first skipped the six bytes of the
+completed nonmatching line by seeking back 4,090 bytes. Subsequent full
+rewinds returned position six. The next matching line was never reached.
+
+| Native trace | Successful and attempted reads | Relative seeks | Termination |
+|---|---:|---:|---|
+| FIT | 2 including EOF | 0 | DOS exit 0 |
+| Each of the other five | 243 | 242 | ALUDE budget, IP 01CFh |
+
+The trace counted service entries and logged the first four replies of each
+kind. Verify CF and DX:AX on the seek samples. The final stop is consistent
+with a repeated scan of the same bytes. These numbers describe the pinned
+guest on the POSIX interpreter. The emulator does not insert LF, drop part of
+a line, force EOF or treat an input rewind as an invalid instruction.
+
+### Bounded outcomes
+
+For each case compare the echo, PSP, pre/post guest digest, isolation probes,
+output file and immediate return status. Use private disposable workspaces,
+the [original isolation controls](#redirected-find-comparison) and the
+[seekable input setup](#find-at-a-4-kib-boundary). Pin the tested build.
+Host and file-backed 68000 vamos (72 KiB) both matched the completed FIT
+reference. On all five other cases each reported budget exhaustion and
+status 10. POSIX sent the diagnostic to stderr. The Amiga CLI under vamos
+shared the output channel. The first EDGE check under vamos stopped on this
+channel difference. Inspect the saved bytes before separating guest output
+from ALUDE diagnostics. Deadline stops and ALUDE budget reports are distinct
+outcomes. Only FIT supplies a DOS success comparison here.
+
+### Kickstart 1.3 controls and limits
+
+On FS-UAE the same utility returned the complete 4,096 FIT bytes and CLI
+status 0 on both stock and expanded [ROM profiles](#find-at-a-4-kib-boundary).
+The conventional totals were 72 and 640 KiB respectively. All six per-profile
+input echoes and both control tails passed. The first stock harness stopped
+at echo four because it retained the earlier four-input completion test.
+Wait for the last echo before shutting down the control boot. That error
+preceded all utility boots.
+
+On the stock profile EDGE reached the utility invocation, but neither the
+immediate RC file nor the final PSP marker appeared in 100 seconds or on
+a separate 420-second boot. The executable hashes still matched. The empty
+output file at shutdown does not establish the final guest output.
+This is an inconclusive ROM result. Do not count it as a detected execution
+limit or a successful comparison. The other overlength ROM runs were left
+unverified. The ROM tests covered ordinary AmigaDOS redirection without
+the vamos launcher. No physical A500 result is available.
+
+### Practical limit
+
+Validate record lengths before launching this utility. Supply complete
+lines of at most 4,096 bytes including LF
+(up to 4,094 data bytes with CRLF) for the tested, seekable case. Reflowing
+a record can change which lines match. Keep longer records as explicit
+limitations. Do not infer console, pipe, named-file or hardware behaviour.

@@ -283,6 +283,17 @@ return convention, bounds, null input, console and both failure stages.
 Use real AmigaDOS file redirection to test successful seeks. See the
 [FIND target captures](research/msdos-2.md#find-at-a-4-kib-boundary).
 
+### Repeated input without forward progress
+
+Both COM suites exercise `reread_budget` in [tests/com.c](../tests/com.c).
+The synthetic guest reads a byte and backs up by one byte on the same
+input handle. The stub verifies that it moves from 1 to 0 on every pass.
+The ten-instruction loop ends exactly at its first instruction when the
+million-unit allowance runs out. Check the read and seek totals as well
+as the diagnostic. A successful DOS service must never refresh that limit.
+This probe uses no external guest files. See the [independent DOS
+limits](research/msdos-2.md#find-with-a-full-record).
+
 ## DOS probes
 
 Both CLI suites run test-only programs in addition to the eleven deployed examples. `make deploy` never copies these probes. The [PSP](../tests/fixtures/psp.asm), [segment](../tests/fixtures/test-segments.asm) and [counted write](../tests/fixtures/test-write.asm) probes produce binary data; use the CLI suite to check them. The segment probe writes six little-endian words: CS, DS, ES, SS, the end paragraph from PSP:0002 and the environment segment from PSP:002Ch. Only the fifth word changes at 72, 73, 256 and 640 KiB (`1200h`, `1240h`, `4000h` and `A000h`). The final bytes are always `FF 01`. The probe reads the pointer, not the environment contents. After `make test`, run a text probe directly, for example:

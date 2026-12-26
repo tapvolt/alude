@@ -159,6 +159,15 @@ memory, including PSP slot bytes. Validate current and destination in
 See the [stream boundary decision](../decisions/0036-relative-input.md)
 and [regression probe](../../tests/fixtures/test-seek-stdin.asm).
 
+### A rewind does not renew the budget
+
+A successful signed rewind can reread exactly the same data. A read, a
+seek and a taken jump debit the same cumulative instruction allowance.
+A negative displacement is valid even if the next read matches the last
+one byte for byte. Do not infer EOF or change guest flags based on input
+progress. The [full-record experiment](../research/msdos-2.md#find-with-a-full-record)
+shows when the interpreter limit rather than the guest returns to the CLI.
+
 ## Counted stdin
 
 INT 21h/AH=3Fh checks all 16 bits of BX before considering CX or DS:DX. Only an open input alias succeeds. Closed, opaque, output and out-of-range handles return AX=6 with CF set before memory or stdin access. For an input alias, CX=0 returns AX=0 with CF clear without looking up the address or testing the stream for EOF.

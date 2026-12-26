@@ -226,6 +226,10 @@ Fetch `D3`, ModR/M and any displacement through CS before testing the form, even
 
 Unprefixed register `SHL r16,1` (`D1 /4`) and `SHR r16,1` (`D1 /5`) use the same single-bit result and flags independently of CL. Other `D1` forms follow the same decode and rejection order as `D3`.
 
+## DOS firmware date reads
+
+DOS selects `GUEST_DOS_DATA` on each CPU entry. It retains the display policy and supplies [eight unavailable date bytes](guest-memory.md#unavailable-firmware-date) for checked byte operands. The [date probe](../../tests/fixtures/date.asm) compares each byte with ASCII zero, branches below and checks the byte again.
+
 ## Register immediate TEST
 
 Unprefixed `F6 /0` tests a byte register (including AH through BH) or a checked byte at DS, or SS for BP addressing. Fetch the entire displacement and immediate before reading data. A truncated encoding gives `CPU_FETCH` and an unmapped byte gives `CPU_MEMORY` at the original IP with flags and operands intact. The display read policy applies. A mapped byte at `FFFFh` is valid. The byte AND sets SF, ZF and PF and clears CF, OF and AF. Neither operand changes.

@@ -384,6 +384,7 @@ check_startup_quoted_second
 check_startup_quoted_middle
 check_startup_quoted_pair
 check_output '' build/test-display.com
+check_output '' build/test-date.com
 check_output "\000\r1$launch_end" build/test-psp.com
 check_output "\0013 alpha beta\r1$launch_end" build/test-psp.com alpha beta
 check_output "\0001 \r1$launch_end" build/test-psp.com ''

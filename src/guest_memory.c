@@ -48,7 +48,7 @@ int guest_read8(const GuestMemory *memory, uint16_t segment, uint16_t offset, ui
 static int unavailable_display(const GuestMemory *memory, GuestDataMode mode,
                                uint16_t segment, uint16_t offset, unsigned width)
 {
-    if (mode != GUEST_DISPLAY_UNAVAILABLE || !guest_valid(memory))
+    if ((mode != GUEST_DISPLAY_UNAVAILABLE && mode != GUEST_DOS_DATA) || !guest_valid(memory))
         return 0;
     uint32_t start = (uint32_t)segment * 16ul + offset;
     uint32_t end = start + width;
@@ -61,7 +61,10 @@ int guest_data8(const GuestMemory *memory, GuestDataMode mode, uint16_t segment,
 {
     if (guest_read8(memory, segment, offset, value))
         return 1;
-    if (!value || !unavailable_display(memory, mode, segment, offset, 1))
+    uint32_t linear = (uint32_t)segment * 16ul + offset;
+    int unavailable_date = mode == GUEST_DOS_DATA && guest_valid(memory) &&
+                           linear >= 0xffff5ul && linear <= 0xffffcul;
+    if (!value || (!unavailable_date && !unavailable_display(memory, mode, segment, offset, 1)))
         return 0;
     *value = 0;
     return 1;

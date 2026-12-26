@@ -338,6 +338,8 @@
 
 ## Phase 2P — TEE without file operands
 
+- [x] Provide [unavailable firmware date bytes](docs/decisions/0030-unavailable-date.md) for DOS data reads.
+
 - [x] Support checked byte TEST with an immediate mask (`F6 /0`) for TEE.
 
 - [x] Support checked SBB r16,r/m16 (`1B /r`) for TEE startup.

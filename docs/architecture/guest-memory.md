@@ -179,3 +179,7 @@ logical memory destinations and immediate groups `80`, `81` and `83`.
 A synthetic zero cannot supply the old value for a store. A fault consumes
 one opcode unit and restores IP, registers and FLAGS. Read-only CMP and
 TEST and memory sources for register results retain the DOS data policy.
+
+## Unavailable firmware date
+
+[Decision 0030](../decisions/0030-unavailable-date.md) adds a DOS-only fallback to `guest_data8`. Real RAM wins. On a valid map, unmapped linear `FFFF5h..FFFFCh` reads as zero in `GUEST_DOS_DATA`, including segment aliases. The display-only and strict modes retain their previous limits. No word can combine RAM with a synthetic date byte. Fetches, branch targets, stack accesses, writes and DOS buffer borrows still require checked RAM.

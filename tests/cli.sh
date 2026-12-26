@@ -763,6 +763,10 @@ printf '\367\363' > "$image" # BX=0
 reject 'divide error (IP=0100, value=F7)'
 printf '\272\001\000\273\001\000\367\363' > "$image" # DX=BX=1
 reject 'divide error (IP=0106, value=F7)'
+printf '\365\321\333\321\353\303' > "$image" # CMC; RCR BX,1; SHR BX,1; RET
+check_output '' "$image"
+printf '\321\323' > "$image" # RCL BX,1
+reject 'unsupported opcode (IP=0100, value=D1)'
 printf '\321\353\303' > "$image" # SHR BX,1; RET
 check_output '' "$image"
 printf '\321\057' > "$image" # SHR word [BX],1

@@ -4056,6 +4056,8 @@ static void split_faults(void)
         {{0xa3, 1, 3}, 3, 0x303, 0x1202, CPU_MEMORY},
         {{0xd0}, 1, 1, 1, CPU_UNSUPPORTED}, /* implicit one, byte */
         {{0xd1}, 1, 1, 1, CPU_FETCH},
+        {{0xd1, 0x1e, 0xff, 0xff}, 4, 1, 4, CPU_UNSUPPORTED},
+        {{0x26, 0xd1}, 2, 1, 2, CPU_UNSUPPORTED},
         {{0xd1, 0x2f}, 2, 1, 2, CPU_UNSUPPORTED}, /* SHR [BX],1 */
         {{0xd2, 0xe8}, 2, 1, 2, CPU_UNSUPPORTED}, /* SHR AL,CL */
         {{0xd2, 0x24}, 2, 1, 2, CPU_UNSUPPORTED}, /* byte memory by CL */
@@ -6535,6 +6537,38 @@ static void shr_word_one(void)
     }
 }
 
+static void rotate_word_carry(void)
+{
+    uint8_t code[] = {0xd1, 0};
+    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    for (unsigned dest = 0; dest < 8; ++dest) {
+        code[1] = 0xd8 + dest;
+        for (unsigned top = 0; top < 4; ++top) {
+            for (unsigned low = 0; low < 2; ++low) {
+                for (unsigned carry = 0; carry < 2; ++carry) {
+                    Cpu cpu = split_cpu;
+                    uint16_t word = (top << 14) | 0x1256 | low;
+                    cpu.reg[dest] = word;
+                    cpu.flags = (low ? 0xf7fe : 0x0800) | carry;
+                    Cpu expected = cpu;
+                    expected.ip += 2;
+                    expected.reg[dest] = word / 2u + carry * 0x8000u;
+                    expected.flags &= ~(CPU_FLAG_CF | CPU_FLAG_OF);
+                    if (low)
+                        expected.flags |= CPU_FLAG_CF;
+                    if (carry != (top >> 1))
+                        expected.flags |= CPU_FLAG_OF;
+                    size_t budget = 1;
+                    uint8_t value;
+                    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+                    check_cpu(&cpu, &expected);
+                    assert(code[0] == 0xd1 && code[1] == 0xd8 + dest);
+                }
+            }
+        }
+    }
+}
+
 static void shift_registers(void)
 {
     /* Only the encoding is mapped. SP is data; CX supplies its own count. */
@@ -6783,6 +6817,8 @@ static void shift_faults(uint8_t opcode)
 {
     /* Odd disp16, unmapped data. Reject only after the last encoding byte. */
     for (unsigned byte = 0; byte < 256; ++byte) {
+        if (opcode == 0xd1 && byte >= 0xd8 && byte <= 0xdf)
+            continue;
         if (byte >= 0xe0 && byte <= (opcode == 0xc1 ? 0xe7 : 0xef))
             continue;
         unsigned mod = byte >> 6;
@@ -7548,6 +7584,8 @@ int main(void)
     shr_word_one();
     shift_registers();
     immediate_shifts();
+    rotate_word_carry();
+    shift_faults(0xd1);
     shift_faults(0xd3);
     shift_faults(0xc1);
     argument_path_instructions();

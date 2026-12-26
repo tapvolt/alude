@@ -375,6 +375,8 @@
 
 ## Phase 2Q — GREP on redirected input
 
+- [x] Rotate a word register right through carry by one ([`D1 /3`](docs/architecture/runtime.md#word-shifts-by-cl)) for GREP startup.
+
 - [x] Complement carry with [CMC](docs/architecture/runtime.md#set-carry) (`F5`) for GREP startup.
 
 - [x] Support checked [immediate far CALL](docs/decisions/0025-far-transfers.md) (`9A`) for GREP startup.

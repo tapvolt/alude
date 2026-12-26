@@ -45,7 +45,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Set carry](runtime.md#set-carry) | Unprefixed `STC` (`F9`) sets CF and `CMC` (`F5`) complements it. Both cost one unit, advance IP by one and preserve every other flag. `CLC` remains unsupported. |
 | [Guest interrupt flag](runtime.md#guest-interrupt-flag) | Unprefixed `CLI` (`FA`) clears IF and `STI` (`FB`) sets IF. Neither masks software `INT` or affects host interrupts. |
 | [Add with carry](runtime.md#add-with-carry) | `ADC r16,r16` (`11 /r`), `ADC r/m8,imm8` (`80 /2 ib`) and `ADC r/m16,sign-extended imm8` (`83 /2 ib`) |
-| [Word shifts](runtime.md#word-shifts-by-cl) | Register `SHL r16,imm8` (`C1 E0`–`C1 E7`, 80186+), unprefixed `SHL`/`SAL r16,CL` (`D3 E0`–`D3 E7`) and `SHR r16,CL` (`D3 E8`–`D3 EF`), plus `SHL r16,1` (`D1 E0`–`D1 E7`) and `SHR r16,1` (`D1 E8`–`D1 EF`) |
+| [Word shifts](runtime.md#word-shifts-by-cl) | Register `SHL r16,imm8` (`C1 E0`–`C1 E7`, 80186+), unprefixed `SHL`/`SAL r16,CL` (`D3 E0`–`D3 E7`) and `SHR r16,CL` (`D3 E8`–`D3 EF`), plus `RCR r16,1` (`D1 D8`–`D1 DF`), `SHL r16,1` (`D1 E0`–`D1 E7`) and `SHR r16,1` (`D1 E8`–`D1 EF`) |
 | [Immediate TEST](runtime.md#register-immediate-test) | Unprefixed `TEST r/m8,imm8` (`F6 /0`) and `TEST r16,imm16` (`F7 /0`, `mod=11b`) |
 | [Register complement](runtime.md#register-complement) | Unprefixed `NOT r16` (`F7 /2` with `mod=11b`, `F7 D0`–`F7 D7`) |
 | [Register negation](runtime.md#register-negation) | Unprefixed `NEG r16` (`F7 /3` with `mod=11b`, `F7 D8`–`F7 DF`) |
@@ -98,8 +98,8 @@ an invalid data word gives `CPU_MEMORY` rather than `CPU_UNSUPPORTED`.
 
 `D3` uses the full original CL, not just five bits. Zero preserves all flags;
 nonzero counts use the [shift flag policy](../decisions/0019-word-shifts-by-cl.md).
-Reject memory forms, rotates, `/6` and `SAR` after decoding the complete
-ModR/M and displacement but before data access. Other byte shifts, implicit-one forms other than register `D1 /4` and `D1 /5`, immediate counts outside register `C1 /4` and prefixes remain unsupported.
+Reject memory forms, rotates other than register `D1 /3`, `/6` and `SAR` after decoding the complete
+ModR/M and displacement but before data access. Other byte shifts, implicit-one forms other than register `D1 /3`, `D1 /4` and `D1 /5`, immediate counts outside register `C1 /4` and prefixes remain unsupported.
 
 `8E` decodes the complete displacement before rejecting CS and fields 4–7.
 `MOV SS` accepts `8E D0`–`8E D7` (including SP) and 24 memory forms.
@@ -183,7 +183,7 @@ The [repeat store probe](../../tests/fixtures/test-rep-stosb.asm) clears four by
 
 The [REPNE SCASB probe](../../tests/fixtures/test-repne-scasb.asm) loads ES from PSP:002Ch and searches `C:\APP.COM`. `F2 AE` at `010Dh` finds the NUL going forward (DI=`000Fh`, CX=2); at `0124h` it finds `C` going backward from `M` (DI=`000Ah`, CX=7). At `0139h` the count runs out just before that `C` (DI=`000Bh`, CX=0). The probe checks ZF before comparing DI or CX, prints `REPNE SCASB OK` plus CRLF and returns via the PSP.
 
-The [STC probe](../../tests/fixtures/test-stc.asm) starts with `XOR AX,AX`. `F9` at `0102h` sets carry and leaves ZF set, so neither `JNC` nor `JNZ` branches. `F9` at `0107h` keeps carry set for a taken `JC`. After `MOV DX,0`, `ADC DX,0` (`83 D2 00` at `010Fh`) must yield 1 with carry clear. Two `CMC` instructions exercise both carry branches while preserving ZF. The probe prints `STC OK` plus CRLF and returns via the PSP.
+The [STC probe](../../tests/fixtures/test-stc.asm) starts with `XOR AX,AX`. `F9` at `0102h` sets carry and leaves ZF set, so neither `JNC` nor `JNZ` branches. `F9` at `0107h` keeps carry set for a taken `JC`. After `MOV DX,0`, `ADC DX,0` (`83 D2 00` at `010Fh`) must yield 1 with carry clear. Two `CMC` instructions exercise both carry branches while preserving ZF. With BX=3 and carry initially clear, `CMC; RCR BX,1; SHR BX,1` yields `4000h` with carry set. The probe prints `STC OK` plus CRLF and returns via the PSP.
 
 The [CLI/STI probe](../../tests/fixtures/test-cli-sti.asm) executes `CLI` at `010Dh`, queries DOS with `INT 21h` at `010Eh` and executes `STI` at `0114h`. It checks carry and zero before and after `STI`, the version reply and the original stack. Only the C tests inspect IF directly. These offsets are specific to the probe.
 

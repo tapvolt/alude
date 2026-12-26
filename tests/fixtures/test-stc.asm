@@ -24,6 +24,15 @@ carry_set:
     jc failed
     jnz failed
 
+    mov bx, 3
+    cmp bx, 3           ; CF clear
+    cmc
+    rcr bx, 1           ; 8001h, CF set
+    shr bx, 1           ; 4000h, CF set
+    jnc failed
+    cmp bx, 0x4000
+    jne failed
+
     mov dx, message
     mov ah, 0x09
     int 0x21

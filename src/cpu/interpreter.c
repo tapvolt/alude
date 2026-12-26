@@ -204,6 +204,18 @@ static void write_reg(Cpu *cpu, unsigned index, unsigned bits, unsigned value)
         cpu->reg[index] = (uint16_t)value;
 }
 
+static void rcr_word_one(Cpu *cpu, unsigned dest)
+{
+    uint16_t word = cpu->reg[dest];
+    uint16_t result = (word >> 1) | ((cpu->flags & CPU_FLAG_CF) ? 0x8000u : 0);
+    cpu->reg[dest] = result;
+    cpu->flags &= ~(CPU_FLAG_CF | CPU_FLAG_OF);
+    if (word & 1u)
+        cpu->flags |= CPU_FLAG_CF;
+    if ((result ^ (result << 1)) & 0x8000u)
+        cpu->flags |= CPU_FLAG_OF;
+}
+
 static void shift_reg(Cpu *cpu, unsigned dest, unsigned bits, unsigned count, int right)
 {
     uint32_t word = read_reg(cpu, dest, bits);
@@ -804,6 +816,10 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             if (op == 0xc1 && !fetch_byte(memory, cpu->cs, &cpu->ip, &count))
                 goto fetch_fault;
             int right = modrm.reg == 5 && (op == 0xd1 || op == 0xd3);
+            if (op == 0xd1 && modrm.reg == 3 && !modrm.is_memory) {
+                rcr_word_one(cpu, modrm.rm);
+                continue;
+            }
             if (modrm.is_memory || (modrm.reg != 4 && !right))
                 goto unsupported;
             shift_reg(cpu, modrm.rm, op == 0xd2 ? 8 : 16, count, right);

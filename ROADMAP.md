@@ -457,6 +457,7 @@
 - [x] Verify the quoted search tail and compare Microsoft FIND.EXE on a match, miss, empty stream and unterminated match. All 16 primary comparisons matched. Separate host controls also matched with DOS redirect padding.
 - [x] [Reposition redirected input](docs/decisions/0036-relative-input.md) via an existing stdin alias. Verify matches before, after and across a 4 KiB read and with CRLF split across reads. All 16 seekable comparisons passed.
 - [x] Test the [Microsoft FIND full-record limit](docs/research/msdos-2.md#find-with-a-full-record). Both Kickstart profiles completed a 4,096-byte matching line with CRLF. The stock 4,097-byte case exceeded the 420-second boot deadline. Host and vamos stopped on the cumulative budget.
+- [x] Compare [FIND switches](docs/research/msdos-2.md#find-with-switches) against DOS on redirected text. All four cases matched on host, vamos and both Kickstart profiles. Use unequal match and miss counts to distinguish combined switch behavior in a future test.
 - [ ] Keep paging, named files and physical timings separate. Retain the [GREP baseline](docs/research/grep-reference.md#alude-comparison) and open low-memory questions.
 
 ## Later, not implemented

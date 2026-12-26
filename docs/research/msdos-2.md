@@ -73,8 +73,8 @@ The program parses the PSP tail and uses DOS version 30h and the switch
 character query 3700h. Its line search uses LODSB, JCXZ, REPNE SCASB and
 REPE CMPSB. Output uses 40h and 4Ch supplies the guest return code.
 The existing loader, CPU and DOS paths suffice for the cases below.
-No direct BIOS dependency was found. Use an independent capture before
-extending the scope to switches or longer lines. The [4 KiB boundary](#find-at-a-4-kib-boundary)
+No direct BIOS dependency was found. See the [switch comparisons](#find-with-switches) for counting,
+numbering and inverted selection. The [4 KiB boundary](#find-at-a-4-kib-boundary)
 now has its own controls. AX=4201h backs up over a partial line. Named
 files use 3Dh/3Eh and require a contained, read-only drive design.
 Neither arbitrary host paths nor seekable pipes are available.
@@ -299,9 +299,44 @@ A separate private host build logged the budget consumed at AH=4Ch as in
 the [measurement protocol](#measurement-protocol), checking all four
 outputs and statuses again. The diagnostic channel is external to normal
 runs. Counts include exit. They do not predict physical startup speed.
-No runtime change was required on this path. Other terms, option parsing,
-named files, console use and physical measurements
-remain outside these results.
+No runtime change was required on this path. Other terms, named files,
+console use and physical measurements remain outside these results.
+
+## FIND with switches
+
+Redirect the same 33 bytes for every row, with a final CRLF.
+The input is `Beta\r\nAlpha\r\nAlpha Alpha\r\nalpha\r\n`. Use the
+[shell quoting rules](#how-to-preserve-the-quotes) above. For example,
+pass `/V /C '"Alpha"'` after the executable on POSIX. Each switch is
+a separate argument. The quotes reach the guest.
+
+| DOS arguments | Raw stdout | Bytes | Exit |
+|---|---|---:|---:|
+| `/C "Alpha"` | `2\r\n` | 3 | 0 |
+| `/N "Alpha"` | `[2]Alpha\r\n[3]Alpha Alpha\r\n` | 26 | 0 |
+| `/V "Alpha"` | `Beta\r\nalpha\r\n` | 13 | 0 |
+| `/V /C "Alpha"` | `2\r\n` | 3 | 0 |
+
+The repeated term on line 3 counts once. Line numbers start at one.
+Lowercase `alpha` survives inversion. Two lines match and two do not,
+so the combined result alone cannot establish whether inversion affected
+the count.
+
+The pinned executable ran under FreeDOS in Bochs with a fresh disk per
+row. The echo control returned the exact input with status 7. The DOS
+tail probe returned 9 and showed two trailing spaces from redirection.
+ALUDE received 11 bytes for one switch and 14 for two, including the
+leading space and excluding the terminating CR. The [CLI regression](../../tests/cli.sh)
+checks both lengths and the literal argument bytes without Microsoft files.
+
+All four outputs and exit codes matched on the host and 68000 vamos
+at 72 KiB, with empty stderr. The vamos launcher supplied a seekable
+input file to the production Hunk. Both [Kickstart profiles](#raw-reference-results)
+also matched all four rows at 72 KiB stock and 640 KiB expanded.
+Each ROM profile passed an initial argument and input check for every
+row. Each fresh utility boot recorded the immediate return byte and
+a final command-tail probe. ROM runs had no separate stderr capture.
+Physical hardware remains untested.
 
 ## FIND at a 4 KiB boundary
 

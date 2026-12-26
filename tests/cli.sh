@@ -408,6 +408,8 @@ check_output "\0013 alpha beta\r1$launch_end" build/test-psp.com alpha beta
 check_output "\0001 \r1$launch_end" build/test-psp.com ''
 # Literal quotes are guest bytes. A DOS shell can also leave redirect padding.
 check_output "\0010 \"Alpha\"\r1$launch_end" build/test-psp.com '"Alpha"'
+check_output "\0013 /N \"Alpha\"\r1$launch_end" build/test-psp.com /N '"Alpha"'
+check_output "\0016 /V /C \"Alpha\"\r1$launch_end" build/test-psp.com /V /C '"Alpha"'
 check_output "\0012 \"Alpha\"  \r1$launch_end" build/test-psp.com '"Alpha"  '
 check_output "~ $limit\r1$launch_end" build/test-psp.com "$limit" # '~' = 126
 

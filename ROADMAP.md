@@ -375,6 +375,8 @@
 
 ## Phase 2Q — GREP on redirected input
 
+- [x] Store DS through checked SS memory (`36 8C /3`) during GREP startup.
+
 - [x] Store a word register through checked SS memory (`36 89 /r`) for GREP startup.
 
 - [x] Store SS through checked SS memory (`36 8C /2`) for GREP startup.

@@ -17,7 +17,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 |---|---|
 | Data movement | `MOV r8/r16, imm`, `MOV r/m8/r16, r8/r16`, `MOV r8/r16, r/m8/r16`, `LEA r16,m` |
 | [Immediate memory stores](runtime.md#immediate-word-stores) | Unprefixed `MOV m8,imm8` (`C6 /0`) and `MOV m16,imm16` (`C7 /0`), all 24 memory forms. |
-| [Direct AX moves](runtime.md#direct-ax-moves) | Unprefixed `MOV moffs16,AX` (`A3`) and `MOV AX,moffs16` (`A1`) through DS. `36 A3 iw` stores AX through SS. `36 8C /2` stores SS and `36 89 /r` stores a word register through SS (memory only). Unprefixed `MOV moffs8,AL` (`A2 iw`) writes one DS byte. Bare `A0` remains unsupported. |
+| [Direct AX moves](runtime.md#direct-ax-moves) | Unprefixed `MOV moffs16,AX` (`A3`) and `MOV AX,moffs16` (`A1`) through DS. `36 A3 iw` stores AX through SS. `36 8C /2` stores SS, `36 8C /3` stores DS and `36 89 /r` stores a word register through SS (memory only). Unprefixed `MOV moffs8,AL` (`A2 iw`) writes one DS byte. Bare `A0` remains unsupported. |
 | [Segment reads](runtime.md#reading-segment-registers) | `MOV r/m16,Sreg` (`8C /r`), source ES, CS, SS or DS only |
 | [Segment loads](runtime.md#loading-data-segments) | Unprefixed `MOV Sreg,r/m16` (`8E /r`), destination ES (`/0`), [SS](runtime.md#loading-the-stack-segment) (`/2`) or DS (`/3`) only |
 | [LES and LDS](runtime.md#loading-an-offset-and-a-data-segment) | Unprefixed `LES r16,m16:16` (`C4 /r`) and `LDS r16,m16:16` (`C5 /r`), memory only. Load any word register and ES or DS together from four mapped bytes starting at `0000h`–`FFFCh` in the original DS or BP-based SS. |
@@ -71,7 +71,7 @@ ignores incoming ZF. Each successful read sets the six arithmetic flags as
 for AL minus the byte, moves DI by ±1 according to DF with 16-bit wrap and
 decrements CX. Stop at CX=0 or on a match for REPNE or mismatch for REPE, retaining the last comparison flags.
 
-`F2` accepts only `AE`, `F3` only `A4`, `A5`, `A6`, `AA`, `AB`, `AE` or `AF`, `36` only `AC`, `A3` or memory forms of `89 /r` and `8C /2`, and `26` only `AC` or the
+`F2` accepts only `AE`, `F3` only `A4`, `A5`, `A6`, `AA`, `AB`, `AE` or `AF`, `36` only `AC`, `A3` or memory forms of `89 /r`, `8C /2` and `8C /3`, and `26` only `AC` or the
 ES memory forms listed above. A missing
 follower gives `CPU_FETCH`; any other follower gives `CPU_UNSUPPORTED` at
 the prefix before accessing data. Unsupported forms include bare `AE`,
@@ -141,7 +141,7 @@ code and zero-filled space past EOF. A byte fetch at `FFFFh` advances IP to
 odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
 byte to `0000h`; this is an intentional safety difference from an 8086.
 
-Unsupported: segment overrides other than the CS store, ES comparisons, `26 AC`, `36 AC`, `36 A3`, `36 89 /r` and `36 8C /2`, prefix chains,
+Unsupported: segment overrides other than the CS store, ES comparisons, `26 AC`, `36 AC`, `36 A3`, `36 89 /r`, `36 8C /2` and `36 8C /3`, prefix chains,
 MOV to CS, `POP SS`, far calls and indirect far jumps, `POPF`, `IRET`, `HLT`, guest allocation/free (AH=48h/49h), 80186+ instructions,
 guest handler dispatch, other BIOS calls, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
@@ -173,7 +173,7 @@ The [test-only load probe](../../tests/fixtures/test-lods.asm) checks SI, AH pre
 
 The [ES:LODSB probe](../../tests/fixtures/test-es-lodsb.asm) loads ES from PSP:002Ch. With CX=0, `26 AC` at `010Eh` reads `C` from ES:0004, then `AC` at `011Ah` reads zero from DS:0005 rather than `:` from the environment. The probe checks AX and SI after each load, writes `ES LODSB OK` plus CRLF and returns via the PSP.
 
-The [SS:LODSB probe](../../tests/fixtures/test-ss-lodsb.asm) loads SS one paragraph above DS. `36 AC` at `010Eh` reads `S` at SS:0185 rather than `D` at DS:0185. Bare `AC` at `0112h` reads `d` at DS:0186 rather than `s`. It restores SS and checks both bytes, AH and SI. The probe then uses `36 A3` through the shifted SS, restores SS, checks the stored word and its DS decoy, repeats the check with `36 8C 17` at `0148h` using BX and SS, verifies the original SP via `36 89 67 04` at `0161h`, prints `SS LODSB OK` plus CRLF and returns via the PSP.
+The [SS:LODSB probe](../../tests/fixtures/test-ss-lodsb.asm) loads SS one paragraph above DS. `36 AC` at `010Eh` reads `S` at SS:019D rather than `D` at DS:019D. Bare `AC` at `0112h` reads `d` at DS:019E rather than `s`. It restores SS and checks both bytes, AH and SI. The probe then uses `36 A3` through the shifted SS, restores SS, checks the stored word and its DS decoy, repeats the check with `36 8C 17` at `0148h` using BX and SS, verifies the original SP via `36 89 67 04` at `0161h`, checks the direct DS store `36 8C 1E` at `017Ch` through SS, prints `SS LODSB OK` plus CRLF and returns via the PSP.
 
 The [ES comparison probe](../../tests/fixtures/test-es-cmp.asm) loads ES one paragraph below DS and SS. `26 81 3D 01 00` at `0107h` compares the odd word at ES:0165 (`8000h`) with 1 and checks overflow without borrow. `26 38 66 FF` at `0120h` compares its low byte with AH=1 and checks borrow. The following bare comparisons see 1 through DS and SS respectively. `26 38 05` at `012Dh` checks equality with AL=0. The probe also checks register-first AL equality through BX and AH against an ES byte through BP. It verifies AX and both words before printing `ES CMP OK` plus CRLF and returning via the PSP.
 

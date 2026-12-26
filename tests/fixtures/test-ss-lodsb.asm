@@ -54,6 +54,15 @@ org 0x100
     cmp word [saved_sp + 16], cx
     jne failed
 
+    mov cx, ds
+    mov ss, ax
+    mov [ss:saved_ds], ds
+    mov ss, dx
+    cmp word [saved_ds], 0
+    jne failed
+    cmp word [saved_ds + 16], cx
+    jne failed
+
     mov dx, message
     mov ah, 0x09
     int 0x21
@@ -70,3 +79,4 @@ message db 'SS LODSB OK', 13, 10, '$'
 store: times 18 db 0
 saved: times 18 db 0
 saved_sp: times 18 db 0
+saved_ds: times 18 db 0

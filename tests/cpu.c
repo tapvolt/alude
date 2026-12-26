@@ -1728,6 +1728,34 @@ static void ss_store_register(void)
     assert(!memcmp(wide + 0xfffd, "[FU]", 4));
 }
 
+static void ss_store_ds(void)
+{
+    static const uint8_t direct[] = {0x36, 0x8c, 0x1e, 0x76, 0x0b};
+    static const uint8_t bp[] = {0x36, 0x8c, 0x5e, 0x02};
+    for (unsigned i = 0; i < 2; ++i) {
+        GuestMemory map = split_map();
+        map.length = sizeof segment;
+        Cpu cpu = split_cpu;
+        cpu.ds = 0x1123;
+        Cpu expected = cpu;
+        size_t length = i ? sizeof bp : sizeof direct;
+        size_t offset = i ? 0x303 : 0xb76;
+        memcpy(segment, i ? bp : direct, length);
+        memcpy(segment + 0x1130 + offset - 1, "[Dd]", 4);
+        memcpy(segment + 0x1f00 + offset - 1, "[Ee]", 4);
+        memcpy(segment + 0x2f00 + offset - 1, "[Ss]", 4);
+        size_t budget = 1;
+        uint8_t value;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip += length;
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment, i ? bp : direct, length));
+        assert(!memcmp(segment + 0x1130 + offset - 1, "[Dd]", 4));
+        assert(!memcmp(segment + 0x1f00 + offset - 1, "[Ee]", 4));
+        assert(!memcmp(segment + 0x2f00 + offset - 1, "[\x23\x11]", 4));
+    }
+}
+
 static void ss_store_segment(void)
 {
     static const uint8_t bx[] = {0x36, 0x8c, 0x17};
@@ -1756,7 +1784,7 @@ static void ss_store_segment(void)
         assert(!memcmp(segment + 0x3170 + offset - 1, "[\x27\x13]", 4));
     }
     for (unsigned field = 0; field < 8; ++field) {
-        if (field == 2)
+        if (field == 2 || field == 3)
             continue;
         GuestMemory map = limited(split_map(), 3);
         Cpu cpu = split_cpu;
@@ -4027,6 +4055,9 @@ static void split_faults(void)
         {{0x36, 0x89, 0xa6, 0, 0}, 5, 0x303, 0x3202, CPU_MEMORY},
         {{0x36, 0x89, 0x26, 0xff, 0xff}, 5, 0x303, 0x3203, CPU_MEMORY},
         {{0x36, 0x89, 0xe7}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x36, 0x8c, 0x1e, 1, 3}, 5, 0x303, 0x3202, CPU_MEMORY},
+        {{0x36, 0x8c, 0x1e, 0xff, 0xff}, 5, 0x303, 0x3203, CPU_MEMORY},
+        {{0x36, 0x8c, 0xdb}, 3, 0x303, 3, CPU_UNSUPPORTED},
         {{0x36, 0x8c, 0x16, 1, 3}, 5, 0x303, 0x3202, CPU_MEMORY},
         {{0x36, 0x8c, 0x16, 0xff, 0xff}, 5, 0x303, 0x3203, CPU_MEMORY},
         {{0x36, 0x8c, 0xd0}, 3, 0x303, 3, CPU_UNSUPPORTED},
@@ -7275,6 +7306,7 @@ int main(void)
     mov_imm_mem_wrap();
     mov_imm_mem_alias();
     ss_store_register();
+    ss_store_ds();
     ss_store_segment();
     ss_direct_store();
     direct_ax_moves();

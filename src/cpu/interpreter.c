@@ -459,10 +459,10 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         uint16_t target = prefix == 0x36 ? cpu->ss : cpu->es;
         uint16_t source = cpu->reg[modrm.reg];
         if (next == 0x8c) {
-            if (prefix == 0x36 && modrm.reg == 2)
-                source = cpu->ss;
-            else if (prefix == 0x26 && (modrm.reg == 0 || modrm.reg == 3))
-                source = modrm.reg == 0 ? cpu->es : cpu->ds;
+            if (modrm.reg == 3)
+                source = cpu->ds;
+            else if (modrm.reg == (prefix == 0x36 ? 2 : 0))
+                source = target;
             else
                 return CPU_UNSUPPORTED;
         }

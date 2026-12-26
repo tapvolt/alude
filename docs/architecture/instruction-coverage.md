@@ -17,7 +17,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 |---|---|
 | Data movement | `MOV r8/r16, imm`, `MOV r/m8/r16, r8/r16`, `MOV r8/r16, r/m8/r16`, `LEA r16,m` |
 | [Immediate memory stores](runtime.md#immediate-word-stores) | Unprefixed `MOV m8,imm8` (`C6 /0`) and `MOV m16,imm16` (`C7 /0`), all 24 memory forms. |
-| [Direct AX moves](runtime.md#direct-ax-moves) | Unprefixed `MOV moffs16,AX` (`A3`) and `MOV AX,moffs16` (`A1`) through DS. `36 A3 iw` stores AX through SS. `36 8E /3` loads DS through SS memory. `36 8C /2` stores SS, `36 8C /3` stores DS and `36 89 /r` stores a word register through SS (memory only). Unprefixed `MOV moffs8,AL` (`A2 iw`) writes one DS byte. Bare `A0` remains unsupported. |
+| [Direct AX moves](runtime.md#direct-ax-moves) | Unprefixed `MOV moffs16,AX` (`A3`) and `MOV AX,moffs16` (`A1`) through DS. `36 A3 iw` stores AX through SS. `36 8E /3` loads DS through SS memory. `36 8C /2` stores SS, `36 8C /3` stores DS and `36 89 /r` stores a word register through SS (memory only). Unprefixed `MOV moffs8,AL` (`A2 iw`) writes one DS byte. Bare `MOV AL,DS:moffs8` (`A0 iw`) loads one byte and preserves AH and FLAGS. |
 | [Segment reads](runtime.md#reading-segment-registers) | `MOV r/m16,Sreg` (`8C /r`), source ES, CS, SS or DS only |
 | [Segment loads](runtime.md#loading-data-segments) | Unprefixed `MOV Sreg,r/m16` (`8E /r`), destination ES (`/0`), [SS](runtime.md#loading-the-stack-segment) (`/2`) or DS (`/3`) only |
 | [LES and LDS](runtime.md#loading-an-offset-and-a-data-segment) | Unprefixed `LES r16,m16:16` (`C4 /r`) and `LDS r16,m16:16` (`C5 /r`), memory only. Load any word register and ES or DS together from four mapped bytes starting at `0000h`–`FFFCh` in the original DS or BP-based SS. |
@@ -178,6 +178,8 @@ The [memory exchange probe](../../tests/fixtures/test-xchg-mem.asm) swaps AX=`12
 The [test-only load probe](../../tests/fixtures/test-lods.asm) checks SI, AH preservation and odd little-endian words in both directions, then writes `LODS OK` plus CRLF. CPU tests also check flags, zero and nonzero CX, budget limits, independent SI and IP wrap, rejected prefixes and unchanged state on failed reads.
 
 The [XLAT probe](../../tests/fixtures/test-xlat.asm) follows a byte table through indices 00h, 80h and FFh, verifying AH, BX, carry and zero. BX=FFFFh plus AL=1 reads CDh at PSP:0000. The probe prints `XLAT OK` plus CRLF and returns via the PSP.
+
+The [DS byte load probe](../../tests/fixtures/test-ds-load-al.asm) executes `A0 3B 01` at `0109h` with DS one paragraph below ES. It checks carry and AX=`5A81h`. After POP DS the same encoding at `0114h` must give AX=`5A32h`.
 
 The [ES:LODSW probe](../../tests/fixtures/test-es-lodsw.asm) reads `0019h` and `25E3h` at ES:0175h and ES:0177h with CX zero (`26 AD` at `010Ch` and `0110h`). Bare `AD` at `0124h` reads `1234h` through DS. With DF set, `012Eh` and `0132h` read the pair in reverse order and leave SI at `0173h`.
 

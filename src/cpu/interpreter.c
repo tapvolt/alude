@@ -482,6 +482,13 @@ static CpuStop direct_move(Cpu *cpu, GuestMemory *memory, GuestDataMode mode,
     if (!fetch_word(memory, cpu->cs, &cpu->ip, &offset))
         return CPU_FETCH;
     int ok;
+    if (op == 0xa0) {
+        uint8_t byte;
+        if (!guest_data8(memory, mode, segment, offset, &byte))
+            return CPU_MEMORY;
+        set_reg8(cpu, AX, byte);
+        return CPU_OK;
+    }
     if (op == 0xa1)
         ok = guest_data16(memory, mode, segment, offset, &cpu->reg[AX]);
     else if (op == 0xa2)
@@ -551,21 +558,8 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
     }
     if (prefix == 0x36 && next == 0xa3)
         return direct_move(cpu, memory, mode, cpu->ss, next);
-    if (prefix == 0x26 && (next == 0xa0 || next == 0xa1 || next == 0xa2)) { /* ES direct MOV */
-        uint16_t offset;
-        uint8_t byte;
-        if (!fetch_word(memory, cpu->cs, &cpu->ip, &offset))
-            return CPU_FETCH;
-        if (next == 0xa1)
-            return guest_data16(memory, mode, cpu->es, offset, &cpu->reg[AX])
-                ? CPU_OK : CPU_MEMORY;
-        if (next == 0xa2)
-            return guest_write8(memory, cpu->es, offset, reg8(cpu, AX)) ? CPU_OK : CPU_MEMORY;
-        if (!guest_data8(memory, mode, cpu->es, offset, &byte))
-            return CPU_MEMORY;
-        set_reg8(cpu, AX, byte);
-        return CPU_OK;
-    }
+    if (prefix == 0x26 && next >= 0xa0 && next <= 0xa2)
+        return direct_move(cpu, memory, mode, cpu->es, next);
     if (prefix != 0x26 || (next != 0x01 && next != 0x03 && next != 0x8a && next != 0xc7 &&
                            next != 0xc4 && next != 0x80 && next != 0x81 && next != 0x83 &&
                            next != 0x38 && next != 0x39 && next != 0x3a &&
@@ -775,7 +769,7 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             stop = write_rm(cpu, memory, &modrm, bits, immediate);
             if (stop != CPU_OK)
                 goto fault;
-        } else if (op == 0xa1 || op == 0xa2 || op == 0xa3) { /* Direct DS moves */
+        } else if (op >= 0xa0 && op <= 0xa3) { /* Direct DS moves */
             stop = direct_move(cpu, memory, mode, cpu->ds, op);
             if (stop == CPU_FETCH)
                 goto fetch_fault;

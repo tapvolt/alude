@@ -837,6 +837,67 @@ static void display_geometry(void)
     check_cpu(&cpu, &expected);
 }
 
+static void ds_load_al(void)
+{
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu;
+    cpu.reg[AX] = 0x1e03;
+    Cpu expected = cpu;
+    memcpy(segment, "\xa0\x01\x03", 3);
+    size_t budget = 1;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip += 3;
+    expected.reg[AX] = 0x1e44;
+    check_cpu(&cpu, &expected);
+    check_windows("[Dd]", "[Ee]", "[Ss]");
+
+    cpu = split_cpu;
+    cpu.ds = cpu.cs;
+    cpu.flags = 0xffff;
+    expected = cpu;
+    memcpy(segment + COM_ENTRY, "\xa0\xff\xff", 3);
+    segment[0xffff] = 0x80;
+    for (size_t length = 1; length <= 3; ++length) {
+        budget = 2;
+        map = limited(com_map, COM_ENTRY + length);
+        assert(cpu_run(&cpu, &map, &budget, &value) ==
+               (length == 3 ? CPU_MEMORY : CPU_FETCH));
+        assert(budget == 1 && !memcmp(segment + COM_ENTRY, "\xa0\xff\xff", 3));
+        check_cpu(&cpu, &expected);
+    }
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip += 3;
+    expected.reg[AX] = 0x1280;
+    check_cpu(&cpu, &expected);
+    assert(segment[0xffff] == 0x80);
+
+    static const struct {
+        uint16_t ds, offset;
+        GuestDataMode mode;
+    } cases[] = {
+        {0x40, 0x4a, GUEST_DISPLAY_UNAVAILABLE},
+        {0xffff, 5, GUEST_DOS_DATA}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        cpu = copy_cpu;
+        cpu.ds = cases[i].ds;
+        cpu.reg[AX] = 0x5a01;
+        expected = cpu;
+        segment[COM_ENTRY] = 0xa0;
+        segment[COM_ENTRY + 1] = (uint8_t)cases[i].offset;
+        segment[COM_ENTRY + 2] = 0;
+        assert(step(&cpu, com_map) == CPU_MEMORY);
+        check_cpu(&cpu, &expected);
+        budget = 1;
+        assert(cpu_run_with_data(&cpu, &com_map, &budget, &value, cases[i].mode)
+               == CPU_BUDGET && !budget);
+        expected.ip += 3;
+        expected.reg[AX] = 0x5a00;
+        check_cpu(&cpu, &expected);
+    }
+}
+
 static void es_direct_byte(void)
 {
     static const uint16_t offsets[] = {0x004a, 0x0301, 0xffff};
@@ -5170,7 +5231,8 @@ static void split_faults(void)
         {{0xd2, 0x24}, 2, 1, 2, CPU_UNSUPPORTED}, /* byte memory by CL */
         {{0xc0}, 1, 1, 1, CPU_UNSUPPORTED}, /* immediate counts */
         {{0xc1}, 1, 1, 1, CPU_FETCH},
-        {{0xa0}, 1, 0x303, 1, CPU_UNSUPPORTED}, /* bare AL load */
+        {{0xa0, 1, 3}, 3, 0x303, 0x1201, CPU_MEMORY},
+        {{0x36, 0xa0}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0xa2, 1, 3}, 3, 0x303, 0x1201, CPU_MEMORY},
         {{0x2e, 0xa2}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x2e, 0xa1}, 2, 0x303, 2, CPU_UNSUPPORTED},
@@ -8862,6 +8924,7 @@ int main(void)
     cs_byte_immediate();
     display_geometry();
     display_arithmetic();
+    ds_load_al();
     es_direct_byte();
     ds_store_al();
     es_store_al();

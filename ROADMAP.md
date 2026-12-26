@@ -377,6 +377,7 @@
 
 - [x] Shift a checked [ES word left by one](docs/architecture/runtime.md#es-word-shift-by-one) (`26 D1 /4`) for GREP.
 
+- [x] Read a [direct DS byte](docs/architecture/runtime.md#direct-ax-moves) into AL (`A0 iw`) for GREP at `2F3Ah`. The [probe](tests/fixtures/test-ds-load-al.asm) changes DS between reads at the same offset.
 - [x] Increment or decrement a checked [ES word](docs/architecture/runtime.md#es-word-adjustment) (`26 FF /0` and `26 FF /1`) for GREP.
 
 - [x] Load [a word through ES:SI](docs/architecture/runtime.md#directional-loads) (`26 AD`) for GREP at `26C4h`. The [probe](tests/fixtures/test-es-lodsw.asm) checks forward and backward reads and return to DS.

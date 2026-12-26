@@ -353,6 +353,7 @@ check_output 'SHR BYTE OK\r\n' build/test-shr-byte.com
 check_output 'XLAT OK\r\n' build/test-xlat.com
 check_output 'ES LODSB OK\r\n' build/test-es-lodsb.com
 check_output 'ES LODSW OK\r\n' build/test-es-lodsw.com
+check_output 'DS LOAD AL OK\r\n' build/test-ds-load-al.com
 check_output 'STOSB OK\r\n' build/test-stosb.com
 check_output 'REP STOSB OK\r\n' build/test-rep-stosb.com
 check_output 'REPNE SCASB OK\r\n' build/test-repne-scasb.com
@@ -429,6 +430,7 @@ check_output 'SHR BYTE OK\r\n' build/test-shr-byte.com
 check_output 'XLAT OK\r\n' build/test-xlat.com
 check_output 'ES LODSB OK\r\n' build/test-es-lodsb.com
 check_output 'ES LODSW OK\r\n' build/test-es-lodsw.com
+check_output 'DS LOAD AL OK\r\n' build/test-ds-load-al.com
 check_output 'STOSB OK\r\n' build/test-stosb.com
 check_output 'REP STOSB OK\r\n' build/test-rep-stosb.com
 check_output 'REPNE SCASB OK\r\n' build/test-repne-scasb.com

@@ -20,6 +20,21 @@ no_borrow:
     jne failed
     cmp word [sample+2], 1
     jne failed
+    mov bx, decoy - 12
+    mov ax, 1
+    cmp [es:bx+12], ax      ; 26 39 47 0C, zero minus one
+    jl less
+    jmp short failed
+less:
+    jnc failed
+    cmp ax, 1
+    jne failed
+    cmp word [sample], 0
+    jne failed
+    cmp ax, [es:bx+12]      ; reverse the same operands
+    jl failed
+    jc failed
+
     mov dx, message
     mov ah, 9
     int 0x21

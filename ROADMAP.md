@@ -375,6 +375,8 @@
 
 ## Phase 2Q — GREP on redirected input
 
+- [x] Compare a checked [ES memory word](docs/architecture/runtime.md#es-comparisons) against a register (`26 39 /r`) for GREP.
+
 - [x] Compare a word register against [ES memory](docs/architecture/runtime.md#es-comparisons) (`26 3B /r`) during GREP startup.
 
 - [x] Increment a checked [ES byte](docs/architecture/runtime.md#es-byte-increment) (`26 FE /0`) for GREP.

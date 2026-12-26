@@ -18,6 +18,13 @@ after_call:
     cmp sp, bx              ; RETF must have consumed both words
     jne failed
     mov ds, si
+    ; COM starts at 0200h. Reach a distinct CS with the same linear image.
+    call 0x0201:other_segment - 16
+    cmp cx, 2
+    jne failed
+    cmp sp, bx
+    jne failed
+
     mov dx, message
     mov ah, 0x09
     int 0x21
@@ -35,6 +42,16 @@ callee:
     retf
 
 failed:
+    mov ax, 0x4c01
+    int 0x21
+
+other_segment:
+    mov ax, cs
+    cmp ax, 0x0201
+    jne bad_segment
+    mov cx, 2
+    retf
+bad_segment:
     mov ax, 0x4c01
     int 0x21
 

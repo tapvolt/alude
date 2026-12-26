@@ -997,12 +997,28 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             if (condition(cpu, op & 15u) &&
                 !set_target(memory, cpu, (uint16_t)(cpu->ip + (uint16_t)(int16_t)(int8_t)byte)))
                 goto fetch_fault;
-        } else if (op == 0xea) { /* JMP ptr16:16 */
+        } else if (op == 0xea || op == 0x9a) { /* JMP or CALL ptr16:16 */
             uint16_t offset, segment;
             if (!fetch_word(memory, cpu->cs, &cpu->ip, &offset) ||
                 !fetch_word(memory, cpu->cs, &cpu->ip, &segment) ||
                 !guest_mapped(memory, segment, offset))
                 goto fetch_fault;
+            if (op == 0x9a) {
+                /* Both words must fit before either push, even if SS aliases CS. */
+                uint16_t saved_cs = (uint16_t)(cpu->reg[SP] - 2u);
+                uint16_t saved_ip = (uint16_t)(saved_cs - 2u);
+                uint8_t *cs_word, *ip_word;
+                if (!guest_borrow_mut(memory, cpu->ss, saved_cs, 2, &cs_word) ||
+                    !guest_borrow_mut(memory, cpu->ss, saved_ip, 2, &ip_word)) {
+                    stop = CPU_MEMORY;
+                    goto fault;
+                }
+                cs_word[0] = (uint8_t)cpu->cs;
+                cs_word[1] = (uint8_t)(cpu->cs >> 8);
+                ip_word[0] = (uint8_t)cpu->ip;
+                ip_word[1] = (uint8_t)(cpu->ip >> 8);
+                cpu->reg[SP] = saved_ip;
+            }
             cpu->cs = segment;
             cpu->ip = offset;
         } else if (op == 0xeb || op == 0xe9) {

@@ -2743,6 +2743,72 @@ static void retf_adjustment(void)
     check_cpu(&cpu, &expected);
 }
 
+static void immediate_far_call(void)
+{
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu;
+    Cpu expected = cpu;
+    /* 1001:00F6 aliases CS:0106. Preserve the actual target pair. */
+    memcpy(segment, "\x9a\xf6\x00\x01\x10\x90\xcb", 7);
+    memcpy(segment + 0x31fe, "[abcd]", 6);
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.cs = 0x1001;
+    expected.ip = 0xf6;
+    expected.reg[SP] -= 4;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0x31fe, "[\x05\x01\x00\x10]", 6));
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected = split_cpu;
+    expected.ip += 5;
+    check_cpu(&cpu, &expected);
+
+    /* SP=2 wraps between words. SP=1 or 3 straddles FFFF within a word. */
+    for (unsigned sp = 1; sp <= 3; ++sp) {
+        cpu = copy_cpu;
+        cpu.reg[SP] = sp;
+        expected = cpu;
+        memcpy(wide + COM_ENTRY, "\x9a\x30\x01\x00\x10", 5);
+        memset(wide, '!', 4);
+        memset(wide + 0xfffd, '!', 4);
+        assert(step(&cpu, wide_map) == (sp == 2 ? CPU_BUDGET : CPU_MEMORY));
+        if (sp == 2) {
+            expected.reg[SP] = 0xfffe;
+            expected.ip = 0x130;
+            assert(!memcmp(wide, "\x00\x10!!", 4));
+            assert(!memcmp(wide + 0xfffd, "!\x05\x01!", 4));
+        } else {
+            assert(!memcmp(wide, "!!!!", 4) && !memcmp(wide + 0xfffd, "!!!!", 4));
+        }
+        check_cpu(&cpu, &expected);
+    }
+
+    /* Only the low byte of the second push fits below the map end. */
+    cpu = copy_cpu;
+    cpu.reg[SP] = 2;
+    expected = cpu;
+    GuestMemory short_map = limited(wide_map, 0xffff);
+    assert(step(&cpu, short_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide, "!!!!", 4) && !memcmp(wide + 0xfffd, "!!!!", 4));
+
+    /* Both immediates are latched before the stack overwrites them. */
+    cpu = copy_cpu;
+    cpu.reg[SP] = COM_ENTRY + 5;
+    expected = cpu;
+    memcpy(segment + COM_ENTRY, "\x9a\x20\x01\x01\x10", 5);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.cs = 0x1001;
+    expected.ip = 0x120;
+    expected.reg[SP] -= 4;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + COM_ENTRY, "\x9a\x05\x01\x00\x10", 5));
+}
+
 static void retf_alias(void)
 {
     /* STOSB through ES:0009 replaces HLT at CS:0109. DS is unmapped.
@@ -3968,6 +4034,10 @@ static void split_faults(void)
         {{0x8f, 0x8e, 1, 3}, 4, 0x303, 4, CPU_UNSUPPORTED},
         {{0x8f, 0xc0}, 2, 0x303, 2, CPU_UNSUPPORTED}, /* not the one-byte POP AX */
         {{0x0e}, 1, 0x303, 1, CPU_MEMORY}, /* PUSH CS: opcode fits, stack does not */
+        {{0x9a, 0, 1, 0, 0x10}, 5, 0x303, 0x3202, CPU_MEMORY},
+        {{0x9a, 0, 1, 0xff, 0xff}, 5, 0x303, 5, CPU_FETCH},
+        {{0x9a, 0, 0, 0, 0x10}, 5, 0x303, 0x3203, CPU_FETCH},
+        {{0x26, 0x9a}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0xcb}, 1, 0x303, 1, CPU_MEMORY}, /* RETF: no follower needed */
         {{0xca, 1}, 2, 0x303, 2, CPU_FETCH}, /* immediate before stack */
         {{0x2e, 0xca}, 2, 0x303, 2, CPU_UNSUPPORTED},
@@ -7347,6 +7417,7 @@ int main(void)
     push_cs_budget();
     push_cs_call();
     retf_adjustment();
+    immediate_far_call();
     retf_alias();
     retf_faults();
     retf_segments();

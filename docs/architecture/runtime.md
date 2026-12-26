@@ -415,6 +415,16 @@ Success changes only IP, SP and the two little-endian return bytes. CS is not pu
 
 ## Same-CS returns
 
+Unprefixed `9A iw iw` fetches offset then segment via the original CS.
+Check one mapped destination byte before validating the two SS words.
+A short operand or unmapped target gives `CPU_FETCH` before any stack access.
+If either word fails, `CPU_MEMORY` preserves both words. Faults restore opcode IP.
+Success stores old CS at SP−2 and the already decoded fallthrough IP at SP−4,
+then commits SP−4 and the exact destination CS:IP for one budget unit.
+The stack can wrap between words. A word at FFFFh cannot wrap internally.
+Flags and all other registers are preserved. Return mapping is checked by
+RETF when executed. Indirect `FF /3` remains unsupported.
+
 Unprefixed `RETF` (`CB`) and `RETF imm16` (`CA iw`) restore the exact
 mapped CS:IP pair, including segment aliases, under
 [decision 0025](../decisions/0025-far-transfers.md). Fetch the unsigned

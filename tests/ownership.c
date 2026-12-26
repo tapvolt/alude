@@ -1,3 +1,4 @@
+#include "com.h"
 #include "ram.h"
 #include <assert.h>
 #include <stdlib.h>
@@ -77,7 +78,8 @@ long host_read(const char *path, uint8_t *buffer, size_t capacity)
 {
     expect('R');
     assert(!strcmp(path, "test.com"));
-    assert(buffer == backing + 0x110 && capacity == 65279);
+    size_t room = acquired - ENV_BYTES - COM_ENTRY;
+    assert(buffer == backing + 0x110 && capacity == (room < 89680ul ? room : 89680ul));
     for (size_t i = 0; i < acquired; ++i)
         assert(backing[i] == 0);
     if (!image)
@@ -145,7 +147,7 @@ int main(void)
     available = 253967;
     check(args, 10, "SCAAs");
     available = 253968;
-    short_block = true; /* Even the image probe byte is unmapped. */
+    short_block = true; /* The complete PSP segment is unavailable. */
     check(args, 10, "SCAAFs");
     short_block = false;
     image = NULL;

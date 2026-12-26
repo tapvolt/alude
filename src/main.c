@@ -29,12 +29,12 @@ static bool load_settings(RamSettings *settings, Workspace *work)
     return false;
 }
 
-static long read_image(const char *path, GuestMemory *memory)
+static long read_image(const char *path, GuestMemory *memory, size_t program_bytes)
 {
     /* Read one extra byte to detect oversize images without seeking. */
-    const size_t count = COM_MAX + 1;
     uint8_t *image;
-    if (!guest_borrow_mut(memory, PSP_SEGMENT, COM_ENTRY, count, &image))
+    size_t count = com_stage(memory, program_bytes, &image);
+    if (!count)
         return -1;
     return host_read(path, image, count);
 }
@@ -90,7 +90,7 @@ static int run_program(const char *path, const uint8_t *tail, size_t length, Wor
         .bytes = allocation.bytes, .capacity = allocation.size,
         .base = ENV_SEGMENT * 16ul, .length = allocation.size
     };
-    long size = allocation.size >= ENV_BYTES ? read_image(path, &memory) : -1;
+    long size = allocation.size >= ENV_BYTES ? read_image(path, &memory, allocation.size - ENV_BYTES) : -1;
     ComResult result = {0};
     if (size >= 0)
         result = com_run(&memory, allocation.size - ENV_BYTES, (size_t)size, tail, length,

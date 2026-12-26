@@ -8,6 +8,7 @@
 #define SEGMENT_SIZE 65536ul
 #define COM_ENTRY 0x100u
 #define COM_MAX (SEGMENT_SIZE - COM_ENTRY - 2) /* initial stack word */
+#define MZ_FILE_MAX 89679ul /* whole file, including the header */
 #define COM_TAIL_MAX 126u /* PSP 81h..FEh, reserving FFh for CR */
 #define COM_EXECUTION_BUDGET 1000000ul
 
@@ -18,6 +19,10 @@ typedef struct {
 } ComResult;
 
 struct DosBlocks;
+
+/* Loader-only linear span at PSP:0100. Includes one oversize probe byte.
+ * A full read must be rejected. Never use for CPU operands. */
+size_t com_stage(GuestMemory *memory, size_t program_bytes, uint8_t **image);
 
 /* Caller maps ENV_BYTES at ENV_SEGMENT:0000 and program_bytes from PSP:0000,
  * loads size bytes at COM_ENTRY and initialises RAM beyond the COM window.

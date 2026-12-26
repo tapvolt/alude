@@ -335,6 +335,55 @@ static void mz_startup(void)
     assert(!result.error && result.value == 7);
 }
 
+static void large_mz_startup(void)
+{
+    /* Generated MZ with a high entry and two fixups beyond the first 64 KiB. */
+    static const uint8_t header[] = {
+        'M','Z', 79,0, 176,0, 2,0, 3,0, 0,0, 255,255,
+        0,0x10, 0,0x80, 0,0, 1,0, 0,0x10, 28,0, 0,0,
+        9,0,0,0x10, 11,0,0,0x10
+    };
+    GuestMemory map = memory;
+    size_t program = 128ul * 1024 - ENV_BYTES;
+    map.length = ENV_BYTES + program;
+    uint8_t *file;
+    assert(com_stage(&map, program, &file) == 89680ul);
+    assert(file == bytes + ENV_BYTES + COM_ENTRY);
+    assert(com_stage(&map, SEGMENT_SIZE, &file) == 65280ul);
+    GuestMemory small = map;
+    small.length = ENV_BYTES + SEGMENT_SIZE;
+    assert(com_stage(&small, program, &file) == 65280ul);
+    small.length--;
+    assert(!com_stage(&small, program, &file));
+    assert(!com_stage(&map, SIZE_MAX, &file));
+    assert(!com_stage(&map, 0, &file));
+    memset(bytes, 0xa5, sizeof bytes);
+    memcpy(file, header, sizeof header);
+    reject_start(map, program, 89680ul, NULL, 0, "invalid COM size");
+    file[0] = 'Z';
+    file[1] = 'M';
+    reject_start(map, program, 89679ul, NULL, 0, "MZ executable not supported");
+    file[0] = 'X';
+    reject_start(map, program, 89679ul, NULL, 0, "invalid COM size");
+    memcpy(file, header, sizeof header);
+    reject_start(map, SEGMENT_SIZE, 89679ul, NULL, 0, "invalid MZ image");
+    file[32] = 0x1e;
+    file[33] = 0x5e; /* 1000:5E1E = 89,630, only the low byte fits */
+    reject_start(map, program, 89679ul, NULL, 0, "invalid MZ image");
+    memcpy(file, header, sizeof header);
+    file[6] = 6; /* six entries exceed the 48-byte header at table offset 28 */
+    reject_start(map, program, 89679ul, NULL, 0, "invalid MZ image");
+    memcpy(file, header, sizeof header);
+    uint8_t *image = file + 48;
+    memcpy(image + 65537ul, "\xb8\x07\x4c\xcd\x21", 5);
+    memcpy(image + 65545ul, "\x01\x00\xff\xff", 4);
+    ComResult result = run_image(&map, program, 89679ul);
+    assert(!result.error && result.value == 7);
+    assert(!memcmp(file + 65545ul, "\x11\x02\x0f\x02", 4));
+    assert(file[89630] == 0xa5 && !file[89631] && !bytes[map.length - 1]);
+    assert(bytes[map.length] == 0xa5);
+}
+
 static void invalid_startup(void)
 {
     uint8_t tail[127] = {0};
@@ -1288,6 +1337,7 @@ int main(void)
     maximum_image_and_tail(253952, sizeof bytes, 0x4000);
     invalid_arenas();
     mz_startup();
+    large_mz_startup();
     invalid_startup();
     missing_cpu();
     check_output(NULL, 0);

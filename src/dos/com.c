@@ -20,6 +20,22 @@ static uint32_t relative_address(const uint8_t *pair)
     return word(pair + 2) * 16ul + word(pair);
 }
 
+size_t com_stage(GuestMemory *memory, size_t program_bytes, uint8_t **image)
+{
+    uint8_t *psp;
+    if (!image || program_bytes < SEGMENT_SIZE || program_bytes % 16ul ||
+        program_bytes > CONVENTIONAL_LIMIT - PSP_SEGMENT * 16ul ||
+        !guest_borrow_mut(memory, PSP_SEGMENT, 0, SEGMENT_SIZE, &psp))
+        return 0;
+
+    /* The loader spans paragraphs in the same allocation. The checked PSP
+     * borrow proves the subtraction below and supplies the starting pointer. */
+    size_t mapped = memory->length - (size_t)(psp - memory->bytes);
+    size_t count = (mapped < program_bytes ? mapped : program_bytes) - COM_ENTRY;
+    *image = psp + COM_ENTRY;
+    return count < MZ_FILE_MAX + 1 ? count : MZ_FILE_MAX + 1;
+}
+
 /* Validate the entire file before applying even the first fixup. */
 static int load_mz(Cpu *state, uint8_t *file, size_t size, size_t available)
 {
@@ -69,7 +85,7 @@ const char *com_start(Cpu *cpu, DosBlocks *blocks, GuestMemory *memory,
     uint8_t *mem, *env;
     if (!cpu)
         return "invalid CPU state";
-    if (!size || size > COM_MAX)
+    if (!size || size > MZ_FILE_MAX)
         return "invalid COM size";
     int mz = 0;
     if (size >= 2) {
@@ -81,6 +97,8 @@ const char *com_start(Cpu *cpu, DosBlocks *blocks, GuestMemory *memory,
         if ((mz && size < 28) || (first == 'Z' && second == 'M'))
             return "MZ executable not supported";
     }
+    if (!mz && size > COM_MAX)
+        return "invalid COM size";
     if (length > COM_TAIL_MAX || (length && !tail))
         return "invalid command tail";
     if (!guest_borrow_mut(memory, PSP_SEGMENT, 0, SEGMENT_SIZE, &mem) ||
@@ -108,7 +126,10 @@ const char *com_start(Cpu *cpu, DosBlocks *blocks, GuestMemory *memory,
         .cs = PSP_SEGMENT, .ds = PSP_SEGMENT, .es = PSP_SEGMENT, .ss = PSP_SEGMENT
     };
     if (mz) {
-        if (!load_mz(&state, mem + COM_ENTRY, size, program_bytes - COM_ENTRY))
+        uint8_t *file;
+        if (size >= com_stage(memory, program_bytes, &file))
+            return "invalid MZ image";
+        if (!load_mz(&state, file, size, program_bytes - COM_ENTRY))
             return "invalid MZ image";
         memcpy(env, environment, sizeof environment);
         memcpy(env + 11, "EXE", 3);

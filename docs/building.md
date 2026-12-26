@@ -225,3 +225,13 @@ Successful sizing is silent. Unreadable or invalid settings, insufficient memory
 INT 1Ah/AH=00h returns [fixed BIOS ticks](architecture/runtime.md#fixed-bios-ticks), not host time. Programs waiting for the count to advance can exhaust the budget. Other INT 1Ah functions return status 10 with the function number in `value`.
 
 Use trusted programs only. The [one-million-unit execution budget](architecture/runtime.md#execution-bounds) spans returning interrupts. Instructions cost one unit except `REP MOVSB`, `REP STOSB` and `REPNE SCASB`, which cost one per byte attempted (minimum one). A scan stops charging at the first match, even if CX is still nonzero. This limits loops, not output bytes or terminal control sequences. Execution can continue beyond the file’s end into zero-filled memory or copied code anywhere in the [COM segment](decisions/0007-whole-segment-execution.md).
+
+## Large MZ staging checks
+
+`make test` and `make test-amiga` generate a temporary 89,679-byte MZ
+with an entry beyond the first 64 KiB and verify that one additional byte
+is rejected. The CLI case needs a program block with room for the PSP,
+file, probe and initial stack. Use the default RAM configuration. The
+[loader](architecture/runtime.md#bounded-mz-startup) reuses the same arena
+on both platforms. COM keeps its 65,278-byte limit. No external DOS
+utility is required.

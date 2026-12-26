@@ -864,4 +864,13 @@ check 0 "$image"
 test ! -s "$tmp/out"
 printf 'x' >> "$image"
 reject 'invalid COM size'
+# A 32-byte MZ header and code at relative 1000:0000, past the COM window.
+printf 'MZ\117\000\260\000\000\000\002\000\000\000\377\377\000\020\000\200' > "$image"
+printf '\000\000\000\000\000\020\034\000\000\000\000\000\000\000' >> "$image"
+dd if=/dev/zero bs=65536 count=1 2>/dev/null >> "$image"
+printf '\315\040' >> "$image"
+dd if=/dev/zero bs=24109 count=1 2>/dev/null >> "$image"
+check_output '' "$image"
+printf 'x' >> "$image"
+reject 'invalid COM size'
 printf '%s CLI checks passed\n' "$1"

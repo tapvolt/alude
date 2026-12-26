@@ -67,21 +67,18 @@ establishes an 8086-only instruction stream.
 
 A 128 KiB allocation leaves 130,800 bytes after the 16-byte environment
 and 256-byte PSP, enough for both file staging and the minimum image plus
-extra RAM. The 640 KiB profile also fits. The first blocker is earlier:
-[read_image](../../src/main.c) requests only 65,279 bytes including the
-oversize sentinel. [com_start](../../src/dos/com.c) rejects sizes above
+extra RAM. The 640 KiB profile also fits. At `51a0f2f` the first blocker was earlier:
+[read_image](../../src/main.c) requested only 65,279 bytes including the
+oversize sentinel. [com_start](../../src/dos/com.c) rejected sizes above
 65,278 before inspecting the signature. Simply increasing the count would
 also violate the [segment span check](../../src/guest_memory.c).
 
-## Proposed staging boundary
+## Checked staging boundary
 
-For the next synthetic step, keep COM at 1–65,278 bytes including its
-existing oversize rejection. Permit only MZ files up to **89,679 bytes**,
-the smallest file ceiling covering this pin. Derive the read count from
+The synthetic staging step keeps COM at 1–65,278 bytes. [Decision 24](../decisions/0024-mz.md) permits MZ files up to **89,679 bytes**,
+the smallest file ceiling covering this pin. The read count is
 the lesser of 89,680 (one sentinel byte included) and the available
-program block after subtracting the PSP with checked arithmetic. A map
-with insufficient sentinel space needs an explicit EOF check or a
-conservative rejection for an exactly full read. Require a valid map and
+program block after subtracting the PSP with checked arithmetic. Reject a full read conservatively even when RAM sets the bound. Require a valid map and
 a complete checked linear span from the load base within both the backing
 and the program block. Keep segment-relative CPU access limits intact.
 
@@ -96,6 +93,6 @@ COM boundaries. This proposal adds no instruction or CPU generation.
 The [host reader](../../src/platform/posix.c) uses `fread` with `size_t`
 and converts the result to `long`. The [Amiga reader](../../src/platform/amiga.c)
 loops over DOS `Read` with signed 32-bit `LONG` results and a `long` total.
-The proposed 89,680-byte request fits both. Keep the count and all address,
+The bounded 89,680-byte request fits both. Keep the count and all address,
 page, image and relocation arithmetic at least 32 bits on the 68000.
 Do not narrow the request to a 16-bit offset or allocate a second image.

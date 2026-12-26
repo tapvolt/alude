@@ -299,11 +299,13 @@ static CpuStop movs(Cpu *cpu, GuestMemory *memory, int width, GuestDataMode mode
     return CPU_OK;
 }
 
-static CpuStop stosb(Cpu *cpu, GuestMemory *memory)
+static CpuStop stos(Cpu *cpu, GuestMemory *memory, int width)
 {
     uint16_t di = cpu->reg[DI];
-    int delta = (cpu->flags & CPU_FLAG_DF) ? -1 : 1;
-    if (!guest_write8(memory, cpu->es, di, reg8(cpu, AX)))
+    int delta = (cpu->flags & CPU_FLAG_DF) ? -width : width;
+    int ok = width == 2 ? guest_write16(memory, cpu->es, di, cpu->reg[AX])
+                        : guest_write8(memory, cpu->es, di, reg8(cpu, AX));
+    if (!ok)
         return CPU_MEMORY;
     cpu->reg[DI] = (uint16_t)(di + delta);
     return CPU_OK;
@@ -628,8 +630,8 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             unsigned ax = cpu->reg[AX];
             flags_sub(cpu, ax, word, ax - word, 16, 0);
             cpu->reg[DI] = (uint16_t)(di + ((cpu->flags & CPU_FLAG_DF) ? -2 : 2));
-        } else if (op == 0xaa) { /* STOSB */
-            stop = stosb(cpu, memory);
+        } else if (op == 0xaa || op == 0xab) { /* STOSB / STOSW */
+            stop = stos(cpu, memory, op == 0xab ? 2 : 1);
             if (stop != CPU_OK)
                 goto fault;
         } else if (op == 0xac || op == 0xad) { /* LODSB / LODSW */
@@ -710,7 +712,8 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             if (!fetch_byte(memory, cpu->cs, &cpu->ip, &next))
                 goto fetch_fault;
             int scan = next == 0xae;
-            if (!scan && (op == 0xf2 || (next != 0xa4 && next != 0xa5 && next != 0xaa && next != 0xa6)))
+            int store = next == 0xaa || next == 0xab;
+            if (!scan && (op == 0xf2 || (!store && next != 0xa4 && next != 0xa5 && next != 0xa6)))
                 goto unsupported;
             int compare = next == 0xa6;
             /* The prefix fetch paid for the first attempt or an empty repeat. */
@@ -719,8 +722,10 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
                     stop = scasb(cpu, memory, mode);
                 else if (compare)
                     stop = cmpsb(cpu, memory, mode);
+                else if (store)
+                    stop = stos(cpu, memory, next == 0xab ? 2 : 1);
                 else
-                    stop = next == 0xaa ? stosb(cpu, memory) : movs(cpu, memory, next == 0xa5 ? 2 : 1, mode);
+                    stop = movs(cpu, memory, next == 0xa5 ? 2 : 1, mode);
                 if (stop != CPU_OK)
                     goto fault;
                 --cpu->reg[CX];

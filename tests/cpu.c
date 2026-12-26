@@ -3928,6 +3928,7 @@ static void split_faults(void)
         {{0x81, 0x5e, 0, 1, 0}, 5, 0x303, 0x3203, CPU_UNSUPPORTED},
         {{0xcd}, 1, 0x303, 1, CPU_FETCH}, /* missing vector */
         {{0xaa}, 1, 0x303, 0x2201, CPU_MEMORY}, /* ES:0301 just outside despite spare backing */
+        {{0xf3, 0xab}, 2, 0x303, 0x2202, CPU_MEMORY}, /* missing follower or short word */
         {{0xf3, 0xaa}, 2, 0x303, 0x2201, CPU_MEMORY},
         {{0xf2, 0xae}, 2, 0x303, 0x2201, CPU_MEMORY}, /* first scan byte unmapped */
         {{0x26, 0xac}, 2, 0x303, 0x2201, CPU_MEMORY}, /* DS:0301 mapped, ES:0301 just outside */
@@ -4293,7 +4294,7 @@ static void stosb_alias_fetch(void)
 static void unsupported_stores(void)
 {
     static const uint8_t forms[][2] = {
-        {0xab, 0}, {0xf3, 0xab}, {0xf2, 0xaa}, {0x26, 0xaa},
+        {0xf2, 0xab}, {0x26, 0xab}, {0xf2, 0xaa}, {0x26, 0xaa},
         {0x2e, 0xaa}, {0x36, 0xaa}, {0x3e, 0xaa}, {0xf0, 0xaa}
     };
     for (unsigned unmapped = 0; unmapped < 2; ++unmapped) {
@@ -4303,7 +4304,7 @@ static void unsupported_stores(void)
         for (size_t i = 0; i < sizeof forms / sizeof forms[0]; ++i) {
             Cpu cpu = split_cpu;
             if (unmapped)
-                cpu.reg[CX] = 0; /* An empty repeat still rejects STOSW. */
+                cpu.reg[CX] = 0; /* Reject invalid prefixes even with CX zero. */
             Cpu expected = cpu;
             size_t budget = 2;
             uint8_t value = 0;
@@ -4325,7 +4326,7 @@ static void unsupported_repeat_followers(uint8_t prefix)
         cpu.reg[CX] = count;
         Cpu expected = cpu;
         for (unsigned next = 0; next < 256; ++next) {
-            if (next == 0xae || (prefix == 0xf3 && (next == 0xa4 || next == 0xa5 || next == 0xaa || next == 0xa6)))
+            if (next == 0xae || (prefix == 0xf3 && (next == 0xa4 || next == 0xa5 || next == 0xaa || next == 0xab || next == 0xa6)))
                 continue;
             size_t budget = 2;
             uint8_t value = 0;
@@ -4338,6 +4339,84 @@ static void unsupported_repeat_followers(uint8_t prefix)
             check_windows("[Dd]", "[Ee]", "[Ss]");
         }
     }
+}
+
+static void word_stores(void)
+{
+    Cpu cpu = copy_cpu;
+    cpu.reg[AX] = 0;
+    cpu.reg[CX] = 0x100;
+    cpu.reg[DI] = 0x534c;
+    cpu.flags = 0x0206;
+    Cpu expected = cpu;
+    memcpy(segment + COM_ENTRY, "\xf3\xab\x11\xc9\xf3\xaa", 6);
+    memset(segment + 0x534b, '!', 514);
+    size_t budget = 0x100;
+    uint8_t value;
+    assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip += 2;
+    expected.reg[CX] = 0;
+    expected.reg[DI] = 0x554c;
+    check_cpu(&cpu, &expected);
+    for (unsigned i = 0x534c; i < 0x554c; ++i)
+        assert(!segment[i]);
+    budget = 2;
+    assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip += 4;
+    expected.flags = 0x0246;
+    check_cpu(&cpu, &expected);
+    assert(segment[0x534b] == '!' && segment[0x554c] == '!');
+
+    for (unsigned back = 0; back < 2; ++back) {
+        cpu = copy_cpu;
+        cpu.reg[AX] = 0x1234;
+        cpu.reg[DI] = back ? 0 : 0xfffe;
+        cpu.reg[CX] = 0;
+        cpu.flags = back ? 0x0ed7 : 0x0ad7;
+        expected = cpu;
+        segment[COM_ENTRY] = 0xab;
+        memset(segment, '!', 3);
+        memset(segment + 0xfffd, '!', 3);
+        assert(step(&cpu, com_map) == CPU_BUDGET);
+        expected.ip++;
+        expected.reg[DI] = back ? 0xfffe : 0;
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment + (back ? 0 : 0xfffe), "\x34\x12", 2));
+        assert(segment[0xfffd] == '!' && segment[2] == '!');
+    }
+
+    cpu = copy_cpu;
+    cpu.reg[DI] = 0xffff;
+    expected = cpu;
+    wide[COM_ENTRY] = 0xab;
+    wide[0xffff] = wide[0x10000] = wide[0] = '!';
+    assert(step(&cpu, wide_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(wide[0xffff] == '!' && wide[0x10000] == '!' && wide[0] == '!');
+
+    GuestMemory map = limited(split_map(), 0x2206);
+    memcpy(segment, "\xf3\xab", 2);
+    memset(segment + 0x2200, '!', 8);
+    cpu = split_cpu;
+    cpu.reg[CX] = 3;
+    expected = cpu;
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.reg[DI] += 2;
+    expected.reg[CX]--;
+    check_cpu(&cpu, &expected);
+    budget = 2;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_MEMORY && !budget);
+    expected.reg[DI] += 2;
+    expected.reg[CX]--;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0x2200, "!\x34\x12\x34\x12!!!", 8));
+    map.length++;
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.reg[DI] += 2;
+    expected.reg[CX] = 0;
+    expected.ip += 2;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0x2200, "!\x34\x12\x34\x12\x34\x12!", 8));
 }
 
 static void directional_rep_stosb(void)
@@ -7075,6 +7154,7 @@ int main(void)
     alias_repeat_budget();
     empty_repeat_unmapped(0xf3, 0xa4);
     empty_repeat_unmapped(0xf3, 0xaa);
+    empty_repeat_unmapped(0xf3, 0xab);
     empty_repeat_unmapped(0xf2, 0xae);
     empty_repeat_unmapped(0xf3, 0xae);
     hardware_vectors();
@@ -7169,6 +7249,7 @@ int main(void)
     unsupported_stores();
     unsupported_repeat_followers(0xf3);
     unsupported_repeat_followers(0xf2);
+    word_stores();
     directional_rep_stosb();
     rep_stosb_clear();
     rep_stosb_wrap();

@@ -40,6 +40,17 @@ org 0x100
     cmp byte [scratch + 4], ']'
     jne failed
 
+    mov di, scratch + 0x10
+    mov ax, 0x1234
+    mov cx, 2
+    rep stosw
+    cmp word [scratch], ax
+    jne failed
+    cmp word [scratch + 2], ax
+    jne failed
+    cmp di, scratch + 0x14
+    jne failed
+
     mov dx, message
     mov ah, 0x09
     int 0x21

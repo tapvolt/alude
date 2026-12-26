@@ -143,7 +143,9 @@ Bare `STOSB` (`AA`) writes AL, the low byte of AX, to the current ES:DI. It read
 
 Fetching `AA` costs one unit. An unmapped destination gives `CPU_MEMORY` at `AA` without changing DI or memory; an earlier ES load stays committed. No follower or next opcode is required. If the store spends the last unit, `CPU_BUDGET` occurs after the store, before the next fetch.
 
-`REP STOSB` (`F3 AA`) repeats that checked store while the full 16-bit CX is nonzero, regardless of ZF. Each successful write advances DI in the direction selected by DF and decrements CX. There is no range preflight. DS:SI need not be mapped. AX, SI, all segments, unrelated registers and the entire FLAGS word stay unchanged. `STOSW` (`AB`, `F3 AB`), `F2 AA` and segment overrides on stores remain unsupported.
+`REP STOSB` (`F3 AA`) repeats that checked store while the full 16-bit CX is nonzero, regardless of ZF. Each successful write advances DI in the direction selected by DF and decrements CX. There is no range preflight. DS:SI need not be mapped. AX, SI, all segments, unrelated registers and the entire FLAGS word stay unchanged. `F2 AA`, `F2 AB` and segment overrides on stores remain unsupported.
+
+`STOSW` (`AB`) stores AX little-endian at ES:DI and advances DI by two or subtracts two when DF is set. Odd words are valid. A word at `FFFEh` can succeed and then DI wraps to zero with DF clear. A word at `FFFFh` or a short mapping faults before either byte changes. `REP STOSW` (`F3 AB`) charges one unit per attempted word, or one unit for zero CX with no access. Each completed word commits DI and decrements CX. A fault or budget stop retains prior progress and restores IP to the prefix.
 
 ## Directional byte scans
 
@@ -424,7 +426,7 @@ Fetching either opcode costs one unit, even on failure. Faults leave IP at the o
 
 IP wraps after a byte at `FFFFh` or a word at `FFFEh`. Words starting at `FFFFh`, including immediates and displacements, never wrap: they fault before either byte is accessed. A bad instruction operand fetch reports `CPU_FETCH` at the instruction start; a bad stack or data access reports `CPU_MEMORY`.
 
-Fetching the first byte of an instruction costs one unit. That is the entire cost of `STC`, `CLI`, `STI`, `STD`, `CLD`, bare `MOVSB`, `MOVSW`, `SCASW`, `STOSB`, `LODSB`, `ES:LODSB`, `SS:LODSB` and `LODSW`. For all six repeats the prefix pays for the first attempt or an empty repeat. Charge before each additional attempt, following [decision 0006](../decisions/0006-repeat-budget.md). A completed `REP MOVSB` or `REP STOSB` costs `max(1, initial CX)` units. A completed `REPE SCASB`, `REPNE SCASB` or `REPE CMPSB` costs `max(1, comparisons performed)`.
+Fetching the first byte of an instruction costs one unit. That is the entire cost of `STC`, `CLI`, `STI`, `STD`, `CLD`, bare `MOVSB`, `MOVSW`, `SCASW`, `STOSB`, `STOSW`, `LODSB`, `ES:LODSB`, `SS:LODSB` and `LODSW`. For all seven repeats the prefix pays for the first attempt or an empty repeat. Charge before each additional attempt, following [decision 0006](../decisions/0006-repeat-budget.md). A completed `REP MOVSB`, `REP MOVSW`, `REP STOSB` or `REP STOSW` costs `max(1, initial CX)` units. A completed `REPE SCASB`, `REPNE SCASB` or `REPE CMPSB` costs `max(1, comparisons performed)`.
 
 If another byte is needed after *k* successful attempts, exhaustion gives `CPU_BUDGET` before that access (*k* units spent). A failed access instead gives `CPU_MEMORY` (*k* + 1 units spent). Both leave IP at the prefix, CX counting the remaining elements and DI at the next element. `MOVSB`, `MOVSW` and `CMPSB` also advance SI. Completed writes stand. The scan and comparison retain the last comparison flags or the original FLAGS if no comparison completed.
 

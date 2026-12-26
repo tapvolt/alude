@@ -616,8 +616,8 @@ printf '\363' > "$image" # F3 00: zero-filled follower, not a fetch fault
 reject 'unsupported opcode (IP=0100, value=F3)'
 printf '\363\252\303' > "$image" # REP STOSB with CX=0; RET via the PSP
 check_output '' "$image"
-printf '\363\253' > "$image" # REP STOSW
-reject 'unsupported opcode (IP=0100, value=F3)'
+printf '\362\253' > "$image" # REPNE STOSW
+reject 'unsupported opcode (IP=0100, value=F2)'
 printf '\270\377\377\216\300\271\001\000\363\252' > "$image" # ES=FFFFh, CX=1; REP STOSB
 reject 'invalid guest memory access (IP=0108, value=00)'
 printf '\270\377\377\216\300\252' > "$image" # MOV AX,FFFFh / MOV ES,AX / STOSB

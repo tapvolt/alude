@@ -381,6 +381,7 @@
 - [x] Increment or decrement a checked [ES word](docs/architecture/runtime.md#es-word-adjustment) (`26 FF /0` and `26 FF /1`) for GREP.
 
 - [x] Load [a word through ES:SI](docs/architecture/runtime.md#directional-loads) (`26 AD`) for GREP at `26C4h`. The [probe](tests/fixtures/test-es-lodsw.asm) checks forward and backward reads and return to DS.
+- [x] Shift a [byte register right by one](docs/architecture/runtime.md#byte-register-shift-right-by-one) (`D0 /5`) for GREP. The [probe](tests/fixtures/test-shr-one.asm) checks two shifts of CL followed by a taken equality branch.
 - [x] Shift a [byte register right by CL](docs/architecture/runtime.md#byte-shifts-by-cl) (`D2 /5`) for GREP.
 
 - [x] Read a checked [translation table byte](docs/architecture/runtime.md#byte-table-lookup) with bare `XLAT` (`D7`) for GREP.

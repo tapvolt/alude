@@ -945,11 +945,11 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             } else {
                 exchange_regs(cpu, modrm.reg, modrm.rm, op == 0x86 ? 8u : 16u);
             }
-        } else if (op == 0xc1 || op == 0xd1 || op == 0xd2 || op == 0xd3) { /* Register shifts */
+        } else if (op == 0xc1 || (op >= 0xd0 && op <= 0xd3)) { /* Register shifts */
             CpuModRm modrm;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
                 goto fetch_fault;
-            uint8_t count = op == 0xd1 ? 1u : reg8(cpu, CX);
+            uint8_t count = (op == 0xd0 || op == 0xd1) ? 1u : reg8(cpu, CX);
             if (op == 0xc1 && !fetch_byte(memory, cpu->cs, &cpu->ip, &count))
                 goto fetch_fault;
             int right = modrm.reg == 5 && op != 0xc1;
@@ -957,9 +957,10 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 rcr_word_one(cpu, modrm.rm);
                 continue;
             }
-            if (modrm.is_memory || (modrm.reg != 4 && !right))
+            int left = modrm.reg == 4 && op != 0xd0;
+            if (modrm.is_memory || (!left && !right))
                 goto unsupported;
-            unsigned bits = op == 0xd2 ? 8 : 16;
+            unsigned bits = (op == 0xd0 || op == 0xd2) ? 8 : 16;
             unsigned source = read_reg(cpu, modrm.rm, bits);
             write_reg(cpu, modrm.rm, bits, shift_result(cpu, source, bits, count, right));
         } else if (op == 0xf6 || op == 0xf7) { /* Group 3 arithmetic and logic */

@@ -50,6 +50,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Set carry](runtime.md#set-carry) | Unprefixed `STC` (`F9`) sets CF and `CMC` (`F5`) complements it. `CLC` (`F8`) clears it. All three cost one unit, advance IP by one and preserve every other flag. |
 | [Guest interrupt flag](runtime.md#guest-interrupt-flag) | Unprefixed `CLI` (`FA`) clears IF and `STI` (`FB`) sets IF. Neither masks software `INT` or affects host interrupts. |
 | [Add with carry](runtime.md#add-with-carry) | `ADC r16,r16` (`11 /r`), `ADC r16,r/m16` (`13 /r`), `ADC r/m8,imm8` (`80 /2 ib`) and `ADC r/m16,sign-extended imm8` (`83 /2 ib`) |
+| [Byte shift by one](runtime.md#byte-register-shift-right-by-one) | Register `SHR r8,1` (`D0 E8`–`D0 EF`). |
 | [Byte shifts by CL](runtime.md#byte-shifts-by-cl) | Register `SHL r8,CL` (`D2 E0`–`D2 E7`) and `SHR r8,CL` (`D2 E8`–`D2 EF`). |
 | [Word shifts](runtime.md#word-shifts-by-cl) | Register `SHL r16,imm8` (`C1 E0`–`C1 E7`, 80186+), unprefixed `SHL`/`SAL r16,CL` (`D3 E0`–`D3 E7`) and `SHR r16,CL` (`D3 E8`–`D3 EF`), plus `RCR r16,1` (`D1 D8`–`D1 DF`), `SHL r16,1` (`D1 E0`–`D1 E7`) and `SHR r16,1` (`D1 E8`–`D1 EF`) |
 | [Immediate TEST](runtime.md#register-immediate-test) | Unprefixed `TEST r/m8,imm8` (`F6 /0`) and `TEST r16,imm16` (`F7 /0`, `mod=11b`) |
@@ -105,7 +106,7 @@ an invalid data word gives `CPU_MEMORY` rather than `CPU_UNSUPPORTED`.
 `D2` and `D3` use the full original CL, not just five bits. Zero preserves all flags;
 nonzero counts use the [shift flag policy](../decisions/0019-word-shifts-by-cl.md).
 Except for `26 D1 /4`, reject memory forms, rotates other than register `D1 /3`, `/6` and `SAR` after decoding the complete
-ModR/M and displacement but before data access. Byte shifts outside register `D2 /4` and `D2 /5`, implicit-one forms other than register `D1 /3`, `D1 /4` and `D1 /5`, immediate counts outside register `C1 /4` and shift prefixes other than the ES word SHL above remain unsupported.
+ModR/M and displacement but before data access. Byte shifts outside register `D0 /5`, `D2 /4` and `D2 /5`, implicit-one word forms other than register `D1 /3`, `D1 /4` and `D1 /5`, immediate counts outside register `C1 /4` and shift prefixes other than the ES word SHL above remain unsupported.
 
 `8E` decodes the complete displacement before rejecting CS and fields 4–7.
 `MOV SS` accepts `8E D0`–`8E D7` (including SP) and 24 memory forms.
@@ -210,6 +211,8 @@ The [STC probe](../../tests/fixtures/test-stc.asm) starts with `XOR AX,AX`. `F9`
 The [CLI/STI probe](../../tests/fixtures/test-cli-sti.asm) executes `CLI` at `010Dh`, queries DOS with `INT 21h` at `010Eh` and executes `STI` at `0114h`. It checks carry and zero before and after `STI`, the version reply and the original stack. Only the C tests inspect IF directly. These offsets are specific to the probe.
 
 With CF set and CX=1, `ADC CX,CX` (`13 C9`) sets CX to 3. The following `REP MOVSB` (`F3 A4`) copies the three letters of `ADC` and leaves the fourth destination byte untouched. The [test-only ADC probe](../../tests/fixtures/test-adc.asm) carries through an odd `LODSW`, `ADC AX,AX` (`11 C0`), `ADC CX,CX` (`11 C9`) and `ADC CX,+1` (`83 D1 01`). It checks CF clear, AX=1 and CX=3 and executes `ADC AH,0` (`80 D4 00`) with carry set and clear, preserving AL=5Ah, before writing `ADC OK` plus CRLF. CPU tests cover all 64 register pairs and eight immediate destinations with both carry inputs, flag edges, sign extension, fetch wrap, budgets and fault ordering.
+
+The [single-bit byte probe](../../tests/fixtures/test-shr-one.asm) executes `D0 E9` at `0107h` and `0109h`. With AX=0030h and CX=22C0h, `CMP CL,AL` takes JE at `010Dh` and leaves CH intact. `D0 EC` at `0122h` shifts AH=81h into 40h with CF and OF set.
 
 The [byte shift probe](../../tests/fixtures/test-shr-byte.asm) shifts AL=10h right by four with carry set and checks AX=1 and CX=2204h. It verifies OF and CF for AH=81h shifted once, then checks `SHR CL,CL` and a count of 32 on CH. Success prints `SHR BYTE OK` plus CRLF.
 

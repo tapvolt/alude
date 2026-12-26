@@ -279,6 +279,12 @@ Before changing flags, an ADC memory destination must pass the strict RAM
 read for its full width. [Unavailable display geometry](guest-memory.md#unavailable-display-geometry)
 can supply a comparison operand but cannot back a read-modify-write.
 
+## Byte register shift right by one
+
+Bare `D0 /5` shifts a byte register right by one with zero fill. The count is always one, even when CL is zero or CL itself is the destination. Copy bit 0 to CF and bit 7 to OF, clear AF, set ZF and PF from the result and clear SF. Preserve all other flags and the sibling byte. Two `D0 E9` instructions take CL from `C0h` through `60h` to `30h` without changing CH.
+
+Decode the entire displacement before rejecting memory forms. Only register encodings `D0 E8`–`D0 EF` execute. A truncated encoding gives `CPU_FETCH`. Other forms give `CPU_UNSUPPORTED` at D0h. Both faults preserve registers, IP, flags and memory. Fetching the opcode costs one unit. Success advances IP by two modulo 65536.
+
 ## Byte shifts by CL
 
 Bare `D2 /4` (SHL) and `D2 /5` (SHR) take a byte register and the full unsigned CL before writing. ModR/M selects AL, CL, DL, BL, AH, CH, DH or BH. Only the selected byte changes. For example, `D2 E8` with AX=0010h and CX=2204h gives AX=0001h and leaves CX intact. `SHR CL,CL` uses the original CL as both input and count.

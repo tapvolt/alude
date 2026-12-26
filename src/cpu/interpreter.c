@@ -681,12 +681,12 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
                     goto fault;
                 }
             }
-        } else if (op == 0xf2 || op == 0xf3) { /* REPNE SCASB / REPE CMPSB / REP MOVSB or STOSB */
+        } else if (op == 0xf2 || op == 0xf3) { /* Repeated string operations */
             uint8_t next;
-            int scan = op == 0xf2;
             if (!fetch_byte(memory, cpu->cs, &cpu->ip, &next))
                 goto fetch_fault;
-            if (scan ? next != 0xae : (next != 0xa4 && next != 0xa5 && next != 0xaa && next != 0xa6))
+            int scan = next == 0xae;
+            if (!scan && (op == 0xf2 || (next != 0xa4 && next != 0xa5 && next != 0xaa && next != 0xa6)))
                 goto unsupported;
             int compare = next == 0xa6;
             /* The prefix fetch paid for the first attempt or an empty repeat. */
@@ -700,8 +700,8 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 if (stop != CPU_OK)
                     goto fault;
                 --cpu->reg[CX];
-                if (!cpu->reg[CX] || (scan && (cpu->flags & CPU_FLAG_ZF)) ||
-                    (compare && !(cpu->flags & CPU_FLAG_ZF)))
+                if (!cpu->reg[CX] || ((scan || compare) &&
+                    !!(cpu->flags & CPU_FLAG_ZF) != (op == 0xf3)))
                     break;
                 if (!*budget) {
                     stop = CPU_BUDGET;

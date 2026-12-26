@@ -35,6 +35,16 @@ org 0x100
     cmp cx, 0
     jne failed
 
+    mov di, 4
+    mov cx, 3
+    mov al, 'C'             ; match C then stop on the colon
+    repe scasb
+    je failed
+    cmp di, 6
+    jne failed
+    cmp cx, 1
+    jne failed
+
     mov dx, message
     mov ah, 0x09
     int 0x21

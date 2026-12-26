@@ -4179,7 +4179,7 @@ static void unsupported_repeat_followers(uint8_t prefix)
         cpu.reg[CX] = count;
         Cpu expected = cpu;
         for (unsigned next = 0; next < 256; ++next) {
-            if (prefix == 0xf2 ? next == 0xae : (next == 0xa4 || next == 0xa5 || next == 0xaa || next == 0xa6))
+            if (next == 0xae || (prefix == 0xf3 && (next == 0xa4 || next == 0xa5 || next == 0xaa || next == 0xa6)))
                 continue;
             size_t budget = 2;
             uint8_t value = 0;
@@ -4388,6 +4388,70 @@ static void rep_stosb_alias_fetch(void)
             expected.reg[DI] = 3;
             expected.reg[CX] = 0;
         }
+        check_cpu(&cpu, &expected);
+    }
+}
+
+static void repe_scasb(void)
+{
+    uint8_t code[] = {0xf3, 0xae};
+    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    Cpu cpu = split_cpu;
+    cpu.reg[AX] = 0x4a20;
+    cpu.reg[CX] = 0;
+    cpu.reg[DI] = 0x81;
+    cpu.flags = 0x0206;
+    Cpu expected = cpu;
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 2;
+    check_cpu(&cpu, &expected);
+
+    /* Resume at the prefix after an equal byte, then fault on the third. */
+    map = split_map();
+    map.length = 0x2203;
+    memcpy(segment, code, sizeof code);
+    memcpy(segment + 0x2201, "  !", 3);
+    cpu = split_cpu;
+    cpu.reg[AX] = 0x4a20;
+    cpu.reg[CX] = 4;
+    cpu.flags = 0x0206;
+    expected = cpu;
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.reg[DI]++;
+    expected.reg[CX]--;
+    expected.flags = 0x0246;
+    check_cpu(&cpu, &expected);
+    size_t budget = 2;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_MEMORY && !budget);
+    expected.reg[DI]++;
+    expected.reg[CX]--;
+    check_cpu(&cpu, &expected);
+    map.length++;
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 2;
+    expected.reg[DI]++;
+    expected.reg[CX]--;
+    expected.flags = 0x0297; /* 20h minus 21h */
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0x2201, "  !", 3));
+
+    for (unsigned back = 0; back < 2; ++back) {
+        cpu = split_cpu;
+        cpu.es = cpu.cs;
+        cpu.reg[DI] = back ? 0 : 0xffff;
+        cpu.reg[CX] = 2;
+        cpu.reg[AX] = 0x4a20;
+        cpu.flags = back ? 0x0602 : 0x0202;
+        expected = cpu;
+        memcpy(segment + COM_ENTRY, code, sizeof code);
+        segment[0xffff] = segment[0] = 0x20;
+        budget = 2;
+        assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip += 2;
+        expected.reg[DI] = back ? 0xfffe : 1;
+        expected.reg[CX] = 0;
+        expected.flags |= CPU_FLAG_ZF | CPU_FLAG_PF;
         check_cpu(&cpu, &expected);
     }
 }
@@ -6739,6 +6803,7 @@ int main(void)
     empty_repeat_unmapped(0xf3, 0xa4);
     empty_repeat_unmapped(0xf3, 0xaa);
     empty_repeat_unmapped(0xf2, 0xae);
+    empty_repeat_unmapped(0xf3, 0xae);
     hardware_vectors();
     arithmetic_edges();
     flag_effect(0xf9, CPU_FLAG_CF, 1);
@@ -6834,6 +6899,7 @@ int main(void)
     rep_stosb_faults();
     rep_stosb_budget();
     rep_stosb_alias_fetch();
+    repe_scasb();
     directional_repne_scasb();
     repne_scasb_flags();
     loaded_es_repne_scasb();

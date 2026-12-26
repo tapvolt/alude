@@ -5,7 +5,7 @@ the current CS for fetch and all targets, SS for the stack and the 8086 DS/SS de
 for ModR/M operands except for CS and ES memory overrides. `MOVSB` and bare
 `LODSB`/`LODSW` read DS:SI; `ES:LODSB` and `SS:LODSB` read ES:SI and SS:SI respectively for one instruction. `MOVSB` writes the
 copied byte to ES:DI, while `STOSB` writes AL there without a source read.
-`REPNE SCASB` reads ES:DI without writing memory.
+`REPE SCASB` and `REPNE SCASB` read ES:DI without writing memory.
 COM startup sets all four segment registers to `0200h`. Only CS stays fixed.
 DS, ES and SS can change, but every offset remains 16 bits.
 
@@ -23,7 +23,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Memory exchange](runtime.md#exchanging-a-register-and-memory) | Unprefixed `XCHG m16,r16` (`87 /r`, all 24 memory forms × 8 registers). No byte memory exchange or `LOCK`. |
 | [Directional byte copies](runtime.md#directional-byte-copies) | `STD` (`FD`), `CLD` (`FC`), `MOVSB` (`A4`), `REP MOVSB` (`F3 A4`), `MOVSW` (`A5`), `REP MOVSW` (`F3 A5`) |
 | [Directional byte stores](runtime.md#directional-byte-stores) | `STOSB` (`AA`), `REP STOSB` (`F3 AA`), AL to ES:DI only |
-| [Directional byte scans](runtime.md#directional-byte-scans) | `REPNE SCASB` (`F2 AE`, also `REPNZ SCASB`), AL compared with ES:DI, bare `SCASW` (`AF`) compares AX with ES:DI |
+| [Directional byte scans](runtime.md#directional-byte-scans) | `REPE SCASB` (`F3 AE`) and `REPNE SCASB` (`F2 AE`, also `REPNZ SCASB`), AL compared with ES:DI, bare `SCASW` (`AF`) compares AX with ES:DI |
 | [Repeated byte comparison](runtime.md#execution-bounds) | `REPE CMPSB` (`F3 A6`), DS:SI compared with ES:DI |
 | [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) through DS:SI; `ES:LODSB` (`26 AC`, AL) through ES:SI and `SS:LODSB` (`36 AC`, AL) through SS:SI |
 | [Word pushes](runtime.md#pushing-a-register-or-memory-word) | Unprefixed `PUSH imm8` (`6A ib`, sign-extended word, 80186+), `PUSH r16` (`50`–`57`) and `PUSH r/m16` (`FF /6`), all eight registers and all 24 memory forms |
@@ -65,7 +65,7 @@ preserves FLAGS and indices, but still requires decode. `REP MOVSB` and
 `REP STOSB` decrement CX after each write regardless of ZF. `REPNE SCASB`
 ignores incoming ZF. Each successful read sets the six arithmetic flags as
 for AL minus the byte, moves DI by ±1 according to DF with 16-bit wrap and
-decrements CX. Stop on a match or CX=0, retaining the last comparison flags.
+decrements CX. Stop at CX=0 or on a match for REPNE or mismatch for REPE, retaining the last comparison flags.
 
 `F2` accepts only `AE`, `F3` only `A4`, `A6` or `AA`, `36` only `AC`, and `26` only `AC` or the
 ES memory forms listed above. A missing

@@ -143,15 +143,15 @@ Fetching `AA` costs one unit. An unmapped destination gives `CPU_MEMORY` at `AA`
 Bare SCASW (AF) subtracts the checked ES:DI word from AX for flags only,
 then steps DI by two according to DF. CX is untouched.
 
-`REPNE SCASB` (`F2 AE`, also `REPNZ SCASB`) searches for AL starting at the live ES:DI. With nonzero CX, compare the first byte regardless of incoming ZF. Read one checked byte per attempt, without preflighting the range. No DS:SI read or memory write occurs.
+`REPE SCASB` (`F3 AE`) scans while bytes equal AL. `REPNE SCASB` (`F2 AE`, also `REPNZ SCASB`) scans while they differ. Both start at the live ES:DI. Zero CX costs one unit and advances IP by two without reading data or changing FLAGS or DI. With nonzero CX, compare the first byte regardless of incoming ZF. Read one checked byte per attempt, without preflighting the range. No DS:SI read or memory write occurs.
 
-After each successful read, set CF, PF, AF, ZF, SF and OF as for byte `CMP AL,[ES:DI]` (AL minus the byte). Preserve every other FLAGS bit. Advance DI by +1 with DF clear or −1 with DF set, wrapping to 16 bits, and decrement the full 16-bit CX. Stop if the comparison set ZF or CX reached zero. The matching byte counts, even at the mapping limit. The last comparison supplies the flags, not the count test. AX, SI, all segments and unrelated registers are unchanged.
+After each successful read, set CF, PF, AF, ZF, SF and OF as for byte `CMP AL,[ES:DI]` (AL minus the byte). Preserve every other FLAGS bit. Advance DI by +1 with DF clear or −1 with DF set, wrapping to 16 bits, and decrement the full 16-bit CX. Stop on CX exhaustion, a mismatch for REPE or a match for REPNE. The stopping byte counts, even at the mapping limit. The last comparison supplies the flags, not the count test. AX, SI, all segments and unrelated registers are unchanged.
 
 For example, after loading ES from PSP:002Ch, AL=0, DI=4, CX=13 and DF clear find the [program path](#dos-environment) terminator in 11 comparisons. DI is then `000Fh`, CX=2 and ZF set. Zero is an ordinary search byte; recognising a double NUL is up to the guest.
 
 ## Repeat decoding
 
-Fetch the prefix and follower separately through CS:IP, wrapping between bytes. `F2` accepts only `AE`; `F3` accepts only `A4` or `AA`. Even with CX=0, a missing follower gives `CPU_FETCH` and a wrong one (including zero just past EOF) gives `CPU_UNSUPPORTED` reporting the first prefix. Both leave IP at that prefix without touching data. A valid empty repeat advances past the follower without accessing data or changing indices or FLAGS.
+Fetch the prefix and follower separately through CS:IP, wrapping between bytes. `F2` accepts only `AE`; `F3` accepts `A4`, `A5`, `A6`, `AA` and `AE`. Even with CX=0, a missing follower gives `CPU_FETCH` and a wrong one (including zero just past EOF) gives `CPU_UNSUPPORTED` reporting the first prefix. Both leave IP at that prefix without touching data. A valid empty repeat advances past the follower without accessing data or changing indices or FLAGS.
 
 Decode once per repeat, even if the writes replace the instruction itself. Later fetches see those writes through any alias. No prefix state survives a stop: a new `cpu_run` decodes the current bytes. See [execution bounds](#execution-bounds) for partial progress.
 
@@ -409,7 +409,7 @@ Fetching either opcode costs one unit, even on failure. Faults leave IP at the o
 
 IP wraps after a byte at `FFFFh` or a word at `FFFEh`. Words starting at `FFFFh`, including immediates and displacements, never wrap: they fault before either byte is accessed. A bad instruction operand fetch reports `CPU_FETCH` at the instruction start; a bad stack or data access reports `CPU_MEMORY`.
 
-Fetching the first byte of an instruction costs one unit. That is the entire cost of `STC`, `CLI`, `STI`, `STD`, `CLD`, bare `MOVSB`, `MOVSW`, `SCASW`, `STOSB`, `LODSB`, `ES:LODSB`, `SS:LODSB` and `LODSW`. For all five repeats the prefix pays for the first attempt or an empty repeat. Charge before each additional attempt, following [decision 0006](../decisions/0006-repeat-budget.md). A completed `REP MOVSB` or `REP STOSB` costs `max(1, initial CX)` units. A completed `REPNE SCASB` or `REPE CMPSB` costs `max(1, comparisons performed)`.
+Fetching the first byte of an instruction costs one unit. That is the entire cost of `STC`, `CLI`, `STI`, `STD`, `CLD`, bare `MOVSB`, `MOVSW`, `SCASW`, `STOSB`, `LODSB`, `ES:LODSB`, `SS:LODSB` and `LODSW`. For all six repeats the prefix pays for the first attempt or an empty repeat. Charge before each additional attempt, following [decision 0006](../decisions/0006-repeat-budget.md). A completed `REP MOVSB` or `REP STOSB` costs `max(1, initial CX)` units. A completed `REPE SCASB`, `REPNE SCASB` or `REPE CMPSB` costs `max(1, comparisons performed)`.
 
 If another byte is needed after *k* successful attempts, exhaustion gives `CPU_BUDGET` before that access (*k* units spent). A failed access instead gives `CPU_MEMORY` (*k* + 1 units spent). Both leave IP at the prefix, CX counting the remaining elements and DI at the next element. `MOVSB`, `MOVSW` and `CMPSB` also advance SI. Completed writes stand. The scan and comparison retain the last comparison flags or the original FLAGS if no comparison completed.
 

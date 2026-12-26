@@ -338,6 +338,8 @@
 
 ## Phase 2P — TEE without file operands
 
+- [x] Support [REPE SCASB](docs/architecture/runtime.md#directional-byte-scans) (`F3 AE`) for TEE startup.
+
 - [x] Load AX from checked ES memory (`26 A1 iw`) for TEE startup.
 
 - [x] Store DS through checked ES memory (`26 8C /3`) for TEE startup.

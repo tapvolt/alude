@@ -66,6 +66,17 @@ long host_read_stdin(uint8_t *buffer, size_t capacity)
     return input.result;
 }
 
+static int32_t move_delta;
+static long move_reply;
+static unsigned moves;
+
+long host_seek_stdin(int32_t delta)
+{
+    ++moves;
+    assert(delta == move_delta);
+    return move_reply;
+}
+
 static void check_environment(const GuestMemory *map)
 {
     uint16_t segment, word;
@@ -128,7 +139,7 @@ static ComResult run_image(GuestMemory *map, size_t program_bytes, size_t size)
 {
     DosVector *pairs = malloc(DOS_VECTOR_COUNT * sizeof *pairs);
     assert(pairs);
-    ComResult result = com_run(map, program_bytes, size, NULL, 0, pairs);
+    ComResult result = com_run(map, program_bytes, size, NULL, 0, pairs, NULL);
     free(pairs);
     return result;
 }
@@ -335,6 +346,49 @@ static void mz_startup(void)
     assert(!result.error && result.value == 7);
 }
 
+static void bounded_mz_grant(void)
+{
+    /* 32-byte header, one paragraph on disk, two logical tail bytes.
+     * Keep the entry and stack within the actual image and granted block. */
+    uint8_t file[48] = {
+        'M','Z', 50,0, 1,0, 0,0, 2,0, 1,0, 1,0,
+        1,0, 32,0, [32] = 0xcd,0x20, [47] = 0x55
+    };
+    uint8_t *image = bytes + ENV_BYTES + COM_ENTRY;
+    Cpu cpu;
+    DosBlocks blocks;
+    memcpy(image, file, sizeof file);
+    assert(!com_start(&cpu, &blocks, &memory, SEGMENT_SIZE, sizeof file, NULL, 0));
+    assert(blocks.used == 3 && blocks.records[1].count == 19);
+    assert(blocks.records[2].kind == DOS_FREE && blocks.records[2].start == 0x213);
+    assert(blocks.records[2].count == 4096 - 19 && bytes[ENV_BYTES + 2] == 0x13);
+    assert(!image[16] && !image[17]);
+    for (unsigned n = 0; n < 4; ++n) {
+        memset(bytes, 0xa5, sizeof bytes);
+        memcpy(image, file, sizeof file);
+        if (!n) image[2] = 64;             /* entire paragraph absent */
+        if (n == 1) image[20] = 16;        /* entry in absent tail */
+        if (n == 2) image[16] = 33;        /* beyond grant */
+        if (n == 3) {
+            image[6] = 1;
+            image[24] = 28;
+            image[28] = 15;                /* half a relocation */
+        }
+        reject_start(memory, SEGMENT_SIZE, sizeof file, NULL, 0, "invalid MZ image");
+    }
+    static const uint8_t query[] = {
+        0xba,0x78,0x56, 0xb8,0,0x37, 0xcd,0x21,
+        0x81,0xfa,'/',0x56, 0x74,1,0xf4, 0x3d,0,0x37, 0x74,1,0xf4, 0xcd,0x20
+    };
+    memcpy(image, query, sizeof query);
+    ComResult result = run_image(&memory, SEGMENT_SIZE, sizeof query);
+    assert(!result.error && !result.value);
+    memcpy(image, query, sizeof query);
+    image[4] = 1;
+    result = run_image(&memory, SEGMENT_SIZE, sizeof query);
+    assert(result.error && result.value == 0x37);
+}
+
 static void large_mz_startup(void)
 {
     /* Generated MZ with a high entry and two fixups beyond the first 64 KiB. */
@@ -428,7 +482,7 @@ static void missing_cpu(void)
     check_cpu(&cpu, &sentinel);
     assert(dos_output(NULL, &memory, &standard));
     assert(dos_input(NULL, &memory, &standard));
-    ComResult result = com_run(&memory, SEGMENT_SIZE, 1, NULL, 0, NULL);
+    ComResult result = com_run(&memory, SEGMENT_SIZE, 1, NULL, 0, NULL, NULL);
     assert(result.error && !strcmp(result.error, "missing DOS vector storage"));
     for (size_t i = 0; i < sizeof bytes; ++i)
         assert(bytes[i] == 0xa5);
@@ -815,7 +869,7 @@ static ComResult readonly_run(DosVector *pairs, const uint8_t *image, size_t siz
     memcpy(bytes + 16 + COM_ENTRY, image, size);
     assert(!com_start(&cpu, &blocks, &memory, SEGMENT_SIZE, size, NULL, 0));
     memcpy(before, bytes, memory.length);
-    ComResult result = com_run(&memory, SEGMENT_SIZE, size, NULL, 0, pairs);
+    ComResult result = com_run(&memory, SEGMENT_SIZE, size, NULL, 0, pairs, NULL);
     assert(!memcmp(before, bytes, memory.length));
     check_output(NULL, 0);
     return result;
@@ -860,6 +914,62 @@ static void vector_runs(DosVector *pairs)
             assert(!result.error && !result.value);
         fresh_vector(pairs, numbers[i]);
     }
+}
+
+static unsigned polls, break_at;
+
+static int take_break(void)
+{
+    return ++polls == break_at;
+}
+
+static ComResult run_sliced(DosVector *pairs, const uint8_t *image, size_t size, unsigned at)
+{
+    memcpy(bytes + ENV_BYTES + COM_ENTRY, image, size);
+    polls = 0;
+    break_at = at;
+    return com_run(&memory, SEGMENT_SIZE, size, NULL, 0, pairs, take_break);
+}
+
+static void execution_breaks(DosVector *pairs)
+{
+    static const uint8_t loop[] = {0xeb, 0xfe};
+    static const uint8_t interrupts[] = {0xb8, 0, 0x63, 0xcd, 0x21, 0xeb, 0xf9};
+    static const uint8_t fill[] = {
+        0xbf, 0, 0x20, 0xb9, 0, 0x08, 0xb0, 0x5a, /* DI=2000h CX=2048 AL=5Ah */
+        0xf3, 0xaa, 0xcd, 0x20
+    };
+    ComResult result = run_sliced(pairs, loop, sizeof loop, 1);
+    assert(result.interrupted && polls == 1 && result.ip == COM_ENTRY);
+    result = run_sliced(pairs, loop, sizeof loop, 2);
+    assert(result.interrupted && polls == 2 && result.ip == COM_ENTRY);
+    result = run_sliced(pairs, interrupts, sizeof interrupts, 0);
+    assert(result.error && !strcmp(result.error, "execution budget exhausted"));
+    assert(result.ip == COM_ENTRY + (COM_EXECUTION_BUDGET % 3 == 1 ? 3 : 0));
+    assert(polls == (COM_EXECUTION_BUDGET + COM_BREAK_INTERVAL - 1) / COM_BREAK_INTERVAL);
+
+    uint8_t *target = bytes + ENV_BYTES + 0x2000;
+    result = run_sliced(pairs, fill, sizeof fill, 2);
+    assert(result.interrupted && polls == 2 && result.ip == COM_ENTRY + 8);
+    assert(target[-1] == 0);
+    for (unsigned i = 0; i < 2 * COM_BREAK_INTERVAL; ++i)
+        assert(target[i] == (i < COM_BREAK_INTERVAL - 3 ? 0x5a : 0));
+
+    /* The final slice finishes the last three stores and exits. */
+    result = run_sliced(pairs, fill, sizeof fill, 0);
+    assert(!result.error && !result.interrupted && !result.value && polls == 3);
+    for (unsigned i = 0; i < 2 * COM_BREAK_INTERVAL; ++i)
+        assert(target[i] == 0x5a);
+    assert(!target[-1] && !target[2 * COM_BREAK_INTERVAL]);
+
+    /* Overwriting the prefix cannot change the decoded operation at refill. */
+    static const uint8_t overwrite[] = {
+        0xbf, 8, 1, 0xb9, 0, 0x20, 0xb0, 0xf4, 0xf3, 0xaa
+    };
+    result = run_sliced(pairs, overwrite, sizeof overwrite, 3);
+    assert(result.interrupted && result.ip == COM_ENTRY + 8 && polls == 3);
+    assert(bytes[ENV_BYTES + COM_ENTRY + 8 + 2 * COM_BREAK_INTERVAL - 4] == 0xf4);
+    check_output(NULL, 0);
 }
 
 static void dbcs_query(DosVector *pairs)
@@ -1103,6 +1213,64 @@ static void check_read_failure(Cpu cpu, GuestMemory *map, const char *diagnostic
     const char *error = dos_input(&cpu, map, &standard);
     assert(error && !strcmp(error, diagnostic));
     check_cpu(&cpu, &before);
+}
+
+static void relative_input_positions(void)
+{
+    static const struct {
+        uint16_t high, low;
+        int32_t delta;
+        long position;
+    } cases[] = {
+        {0xffff, 0xfffe, -2, 4094}, {0, 0, 0, 0},
+        {1, 3, 65539, 0x12345}, {0x7fff, 0xffff, INT32_MAX, INT32_MAX},
+        {0x8000, 0, INT32_MIN, -1}, {0xffff, 0xffff, -1, -1}
+    };
+    DosHandles handles = standard;
+    handles.slots[5] = DOS_STDIN;
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        Cpu cpu = sentinel;
+        cpu.reg[AX] = 0x4201;
+        cpu.reg[BX] = i & 1 ? 0 : 5;
+        cpu.reg[CX] = cases[i].high;
+        cpu.reg[DX] = cases[i].low;
+        Cpu expected = cpu;
+        move_delta = cases[i].delta;
+        move_reply = cases[i].position;
+        if (move_reply < 0) {
+            expected.reg[AX] = 25;
+            expected.flags |= CPU_FLAG_CF;
+        } else {
+            expected.reg[AX] = (uint16_t)move_reply;
+            expected.reg[DX] = (uint16_t)((uint32_t)move_reply >> 16);
+            expected.flags &= ~CPU_FLAG_CF;
+        }
+        moves = 0;
+        dos_seek_input(&cpu, &handles);
+        check_cpu(&cpu, &expected);
+        assert(moves == 1);
+    }
+    moves = 0;
+    for (unsigned i = 0; i < 256; ++i) {
+        Cpu cpu = sentinel;
+        cpu.reg[AX] = 0x4200 | i;
+        cpu.reg[BX] = i == 1 ? 0x100 : 0;
+        Cpu expected = cpu;
+        expected.reg[AX] = i == 1 ? 6 : 1;
+        expected.flags |= CPU_FLAG_CF;
+        dos_seek_input(&cpu, &handles);
+        check_cpu(&cpu, &expected);
+    }
+    for (unsigned i = 1; i <= DOS_HANDLE_COUNT; ++i) {
+        if (i == 5)
+            continue;
+        Cpu cpu = sentinel;
+        cpu.reg[AX] = 0x4201;
+        cpu.reg[BX] = i;
+        dos_seek_input(&cpu, &handles);
+        assert(cpu.reg[AX] == 6 && (cpu.flags & CPU_FLAG_CF));
+    }
+    assert(!moves);
 }
 
 static void counted_reads(void)
@@ -1441,6 +1609,7 @@ int main(void)
     maximum_image_and_tail(253952, sizeof bytes, 0x4000);
     invalid_arenas();
     mz_startup();
+    bounded_mz_grant();
     large_mz_startup();
     invalid_startup();
     missing_cpu();
@@ -1458,6 +1627,7 @@ int main(void)
     assert(pairs);
     vector_services(pairs);
     vector_runs(pairs);
+    execution_breaks(pairs);
     dbcs_query(pairs);
     collation_query(pairs);
     interrupts_after_cli(pairs);
@@ -1491,6 +1661,7 @@ int main(void)
     fresh_vector(pairs, 0);
     free(pairs);
     dollar_strings();
+    relative_input_positions();
     counted_reads();
     read_limit();
     counted_writes();

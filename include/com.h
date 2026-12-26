@@ -11,11 +11,13 @@
 #define MZ_FILE_MAX 89679ul /* whole file, including the header */
 #define COM_TAIL_MAX 126u /* PSP 81h..FEh, reserving FFh for CR */
 #define COM_EXECUTION_BUDGET 1000000ul
+#define COM_BREAK_INTERVAL 1024u
 
 typedef struct {
     const char *error; /* NULL on normal termination */
     uint16_t ip;
     uint8_t value;     /* exit status, or offending opcode/vector/function */
+    int interrupted; /* Host break, distinct from a guest exit code. */
 } ComResult;
 
 struct DosBlocks;
@@ -79,6 +81,9 @@ static inline uint8_t dos_stream(const DosHandles *handles, uint16_t number)
 /* AH=3Eh, AX=4400h, AH=45h/46h: close, query, duplicate or replace a stream. */
 void dos_change_handle(Cpu *cpu, DosHandles *handles);
 
+/* INT 21h/AH=42h: only a relative move on an existing stdin alias. */
+void dos_seek_input(Cpu *cpu, const DosHandles *handles);
+
 /* INT 21h/AH=3Fh: read stdin. NULL resumes execution; a fatal error
  * leaves the CPU unchanged, but host I/O cannot be rolled back. */
 const char *dos_input(Cpu *cpu, GuestMemory *memory, const DosHandles *handles);
@@ -88,8 +93,11 @@ const char *dos_input(Cpu *cpu, GuestMemory *memory, const DosHandles *handles);
 const char *dos_output(Cpu *cpu, const GuestMemory *memory, const DosHandles *handles);
 
 /* Supply private scratch outside guest memory for this call only. The slots
- * need no initialisation and may be reused after any return. */
+ * need no initialisation and may be reused after any return. A NULL poll
+ * uses the whole budget directly. Otherwise consume a break on entry,
+ * between slices and around returning DOS stdin reads. */
 ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
-                  const uint8_t *tail, size_t length, DosVector pairs[DOS_VECTOR_COUNT]);
+                  const uint8_t *tail, size_t length, DosVector pairs[DOS_VECTOR_COUNT],
+                  int (*take_break)(void));
 
 #endif

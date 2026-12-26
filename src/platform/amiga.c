@@ -67,12 +67,32 @@ HostConfig host_read_config(uint8_t *buffer, size_t capacity)
     return (HostConfig){path, read_file(file, buffer, capacity)};
 }
 
+int host_take_break(void)
+{
+    return (SetSignal(0, SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C) != 0;
+}
+
 long host_read_stdin(uint8_t *buffer, size_t capacity)
 {
     BPTR input = Input();
     if (!input)
         return -1;
     return Read(input, buffer, (LONG)capacity);
+}
+
+long host_seek_stdin(int32_t delta)
+{
+    BPTR input = Input();
+    if (!input || IsInteractive(input))
+        return -1;
+
+    /* AmigaDOS Seek returns the old position. Query before moving so that
+     * neither an invalid target nor signed overflow can move the stream. */
+    LONG old = Seek(input, 0, OFFSET_CURRENT);
+    long target = host_seek_target(old, delta);
+    if (target < 0 || !delta)
+        return target;
+    return Seek(input, target, OFFSET_BEGINNING) < 0 ? -1 : target;
 }
 
 int host_write(const uint8_t *buffer, size_t size)

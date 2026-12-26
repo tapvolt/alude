@@ -60,4 +60,10 @@ CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value);
 CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
                           uint8_t *value, GuestDataMode mode);
 
+/* Called only at an empty budget, including inside a decoded repeat.
+ * Return the next grant or zero to stop. No CPU or guest access. */
+typedef size_t (*CpuRefill)(void *context);
+CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
+                       uint8_t *value, GuestDataMode mode, CpuRefill refill, void *context);
+
 #endif

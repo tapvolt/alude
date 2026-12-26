@@ -342,7 +342,12 @@ check_probe_line build/test-es-cmp.com 'ES CMP OK'
 check_probe_line build/test-es-word-cmp.com 'ES WORD CMP OK'
 check_probe_line build/test-es-imm-cmp.com 'ES IMM CMP OK'
 check_probe_line build/test-es-add-source.com 'ES ADD OK'
+check_probe_line build/test-es-adc.com 'ES ADC OK'
+check_probe_line build/test-adc-dest.com 'ADC DEST OK'
+check_probe_line build/test-lahf.com 'LAHF OK'
+check_probe_line build/test-sahf.com 'SAHF OK'
 check_probe_line build/test-es-inc.com 'ES INC OK'
+check_probe_line build/test-es-test.com 'ES TEST OK'
 check_probe_line build/test-es-shl.com 'ES SHL OK'
 check_output 'MOV SS OK\r\n' build/test-mov-ss.com
 check_output 'CLI STI OK\r\n' build/test-cli-sti.com
@@ -363,6 +368,7 @@ check_output 'DS STACK OK\r\n' build/test-ds-stack.com
 check_output 'POP MEM OK\r\n' build/test-pop-mem.com
 check_output 'JMP INDIRECT OK\r\n' build/test-jmp-indirect.com
 check_output 'CALL INDIRECT OK\r\n' build/test-call-indirect.com
+check_output 'ES FAR CALL OK\r\n' build/test-es-far-call.com
 check_output 'PUSH CS OK\r\n' build/test-push-cs.com
 check_output 'RETF OK\r\n' build/test-retf.com
 check_output 'PUSH RM OK\r\n' build/test-push-rm.com
@@ -400,6 +406,9 @@ check_output '' build/test-ioctl.com
 check_output "\000\r1$launch_end" build/test-psp.com
 check_output "\0013 alpha beta\r1$launch_end" build/test-psp.com alpha beta
 check_output "\0001 \r1$launch_end" build/test-psp.com ''
+# Literal quotes are guest bytes. A DOS shell can also leave redirect padding.
+check_output "\0010 \"Alpha\"\r1$launch_end" build/test-psp.com '"Alpha"'
+check_output "\0012 \"Alpha\"  \r1$launch_end" build/test-psp.com '"Alpha"  '
 check_output "~ $limit\r1$launch_end" build/test-psp.com "$limit" # '~' = 126
 
 mkdir -p "$settings"
@@ -419,8 +428,16 @@ check_probe_line build/test-mov-imm-mem.com 'MOV IMM MEM OK'
 check_probe_line build/test-es-cmp.com 'ES CMP OK'
 check_probe_line build/test-es-word-cmp.com 'ES WORD CMP OK'
 check_probe_line build/test-es-imm-cmp.com 'ES IMM CMP OK'
+check_probe_line build/test-cs-arithmetic.com 'CS MATH OK'
+check 0 build/test-grant.exe
+test ! -s "$tmp/out"
 check_probe_line build/test-es-add-source.com 'ES ADD OK'
+check_probe_line build/test-es-adc.com 'ES ADC OK'
+check_probe_line build/test-adc-dest.com 'ADC DEST OK'
+check_probe_line build/test-lahf.com 'LAHF OK'
+check_probe_line build/test-sahf.com 'SAHF OK'
 check_probe_line build/test-es-inc.com 'ES INC OK'
+check_probe_line build/test-es-test.com 'ES TEST OK'
 check_probe_line build/test-es-shl.com 'ES SHL OK'
 check_output 'MOV SS OK\r\n' build/test-mov-ss.com
 check_output 'CLI STI OK\r\n' build/test-cli-sti.com
@@ -441,6 +458,7 @@ check_output 'DS STACK OK\r\n' build/test-ds-stack.com
 check_output 'POP MEM OK\r\n' build/test-pop-mem.com
 check_output 'JMP INDIRECT OK\r\n' build/test-jmp-indirect.com
 check_output 'CALL INDIRECT OK\r\n' build/test-call-indirect.com
+check_output 'ES FAR CALL OK\r\n' build/test-es-far-call.com
 check_output 'PUSH CS OK\r\n' build/test-push-cs.com
 check_output 'RETF OK\r\n' build/test-retf.com
 check_output 'PUSH RM OK\r\n' build/test-push-rm.com
@@ -525,8 +543,25 @@ if [ "$1" = host ]; then
 fi
 rm "$config"
 
+# Split Al|pha at 4096. Seeking the duplicate must reposition handle zero.
+printf '%04094dAlpha\r\n\000\032\200\377' 0 > "$tmp/in"
+if [ "$1" = host ]; then
+    check_output 'Alpha\r\n\000\032\200\377' build/test-seek-stdin.com < "$tmp/in"
+    # A rejected pipe seek must leave the unread suffix intact.
+    cat "$tmp/in" | check_output 'pha\r\n\000\032\200\377' build/test-seek-stdin.com pipe
+else
+    # This vamos CLI maps stdin to CONSOLE: even with '< regular-file'.
+    # Require a DOS error and verify that the suffix is still readable.
+    check_output 'pha\r\n\000\032\200\377' build/test-seek-stdin.com console < "$tmp/in"
+fi
+
 printf 'AB' > "$tmp/in"
 check_output 'AB' build/test-handles.com < "$tmp/in"
+# Redirected output starts before the first read. Preserve the final byte at EOF.
+for sample in '' 'A\r\n' 'A\r\nB\r\n' 'A'; do
+    printf '%b' "$sample" > "$tmp/in"
+    check_output "\r\n$sample" build/test-saved-input.com < "$tmp/in"
+done
 : > "$tmp/in"
 check_echo < "$tmp/in"
 printf 'A\000$\032\200\377B' > "$tmp/in"
@@ -558,6 +593,9 @@ ALUDE: MZ executable not supported (IP=0000, value=00)
 ALUDE: unsupported opcode (IP=0100, value=F4)
 ALUDE: console write failed (IP=0104, value=02)
 ALUDE: standard input read failed (IP=0107, value=3F)
+ALUDE: Execution interrupted
+ALUDE: Execution interrupted
+ALUDE: Execution interrupted
 END
 
     # A closed descriptor must not look like EOF.

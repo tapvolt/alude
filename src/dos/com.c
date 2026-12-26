@@ -37,7 +37,8 @@ size_t com_stage(GuestMemory *memory, size_t program_bytes, uint8_t **image)
 }
 
 /* Validate the entire file before applying even the first fixup. */
-static int load_mz(Cpu *state, uint8_t *file, size_t size, size_t available)
+static int load_mz(Cpu *state, uint8_t *file, size_t size, size_t available,
+                   size_t *grant)
 {
     if (size < 28)
         return 0;
@@ -45,19 +46,27 @@ static int load_mz(Cpu *state, uint8_t *file, size_t size, size_t available)
     size_t table = word(file + 24);
     size_t count = word(file + 6);
     unsigned last = word(file + 2);
-    uint32_t declared = word(file + 4) * 512ul;
-    if (last >= 512 || declared != size + (last ? 512 - last : 0) ||
+    uint32_t pages = word(file + 4);
+    if (!pages || last >= 512)
+        return 0;
+    uint32_t declared = (pages - 1) * 512ul + (last ? last : 512);
+    /* Permit an omitted final partial paragraph only at an aligned EOF.
+     * Code entry and fixups must still be backed by physical file bytes. */
+    if (declared < size || (declared != size && (size % 16 || declared - size >= 16)) ||
         header < 28 || header >= size || word(file + 26) ||
         (count && (table < 28 || table > header || count > (header - table) / 4)))
         return 0;
 
     size_t image = size - header;
-    size_t minimum = (image + 15) / 16 + word(file + 10);
+    uint32_t rounded = (declared - header + 15) / 16;
+    uint32_t minimum = rounded + word(file + 10);
+    uint32_t maximum = rounded + word(file + 12);
+    *grant = maximum < available / 16 ? (size_t)maximum : available / 16;
     /* SS precedes SP in the header, unlike a relocation record. */
     uint32_t stack = word(file + 14) * 16ul + word(file + 16);
     if (minimum > available / 16 || word(file + 10) > word(file + 12) ||
         relative_address(file + 20) >= image || word(file + 16) < 2 ||
-        stack > available)
+        stack > *grant * 16ul)
         return 0;
     for (size_t i = 0; i < count; ++i) {
         if (relative_address(file + table + i * 4) + 2 > image)
@@ -109,7 +118,7 @@ const char *com_start(Cpu *cpu, DosBlocks *blocks, GuestMemory *memory,
         program_bytes > CONVENTIONAL_LIMIT - PSP_SEGMENT * 16ul)
         return "invalid DOS program block";
     const uint32_t paragraphs = program_bytes / 16ul;
-    const DosBlocks initial = {
+    DosBlocks initial = {
         .memory = memory, .first = ENV_SEGMENT, .limit = PSP_SEGMENT + paragraphs,
         .used = 2, .records = {
             {ENV_SEGMENT, ENV_BYTES / 16ul, DOS_AUXILIARY, PSP_SEGMENT},
@@ -129,8 +138,16 @@ const char *com_start(Cpu *cpu, DosBlocks *blocks, GuestMemory *memory,
         uint8_t *file;
         if (size >= com_stage(memory, program_bytes, &file))
             return "invalid MZ image";
-        if (!load_mz(&state, file, size, program_bytes - COM_ENTRY))
+        size_t grant;
+        if (!load_mz(&state, file, size, program_bytes - COM_ENTRY, &grant))
             return "invalid MZ image";
+        if (grant + PSP_PARAGRAPHS < paragraphs) {
+            initial.records[1].count = grant + PSP_PARAGRAPHS;
+            end_paragraph = PSP_SEGMENT + initial.records[1].count;
+            initial.records[2] = (DosBlock){end_paragraph, initial.limit - end_paragraph,
+                                           DOS_FREE, 0};
+            initial.used = 3;
+        }
         memcpy(env, environment, sizeof environment);
         memcpy(env + 11, "EXE", 3);
     } else {
@@ -294,8 +311,24 @@ void dos_change_handle(Cpu *cpu, DosHandles *handles)
     cpu->flags &= ~CPU_FLAG_CF;
 }
 
+typedef struct {
+    size_t remaining;
+    int (*take_break)(void);
+} ExecutionSlices;
+
+static size_t refill_slice(void *context)
+{
+    ExecutionSlices *slices = context;
+    if (!slices->remaining || slices->take_break())
+        return 0;
+    size_t grant = slices->remaining < COM_BREAK_INTERVAL ? slices->remaining : COM_BREAK_INTERVAL;
+    slices->remaining -= grant;
+    return grant;
+}
+
 ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
-                  const uint8_t *tail, size_t length, DosVector pairs[DOS_VECTOR_COUNT])
+                  const uint8_t *tail, size_t length, DosVector pairs[DOS_VECTOR_COUNT],
+                  int (*take_break)(void))
 {
     Cpu cpu;
     DosBlocks blocks;
@@ -307,14 +340,15 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
         result.error = "missing DOS vector storage";
         return result;
     }
-    size_t budget = COM_EXECUTION_BUDGET;
+    ExecutionSlices slices = {COM_EXECUTION_BUDGET, take_break};
+    size_t budget = take_break ? 0 : COM_EXECUTION_BUDGET;
     result.error = com_start(&cpu, &blocks, memory, program_bytes, size, tail, length);
     if (result.error)
         return result;
     for (;;) {
         uint8_t vector = 0;
-        CpuStop stop = cpu_run_with_data(&cpu, memory, &budget, &vector,
-                                         GUEST_DOS_DATA);
+        CpuStop stop = cpu_run_sliced(&cpu, memory, &budget, &vector, GUEST_DOS_DATA,
+                                      take_break ? refill_slice : NULL, &slices);
         result.ip = cpu.ip;
         result.value = vector;
         if (stop == CPU_FETCH) {
@@ -326,6 +360,8 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
             return result;
         }
         if (stop == CPU_BUDGET) {
+            if (take_break && slices.remaining)
+                goto interrupted;
             result.error = "execution budget exhausted";
             return result;
         }
@@ -378,6 +414,10 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
             dos_version(&cpu);
             continue;
         }
+        if (cpu.reg[AX] == 0x3700) { /* Query the fixed DOS switch character. */
+            cpu.reg[DX] = (cpu.reg[DX] & 0xff00u) | '/';
+            continue;
+        }
         if (result.value == 0x35) {
             dos_get_vector(&cpu, &vectors);
             continue;
@@ -397,9 +437,18 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
             dos_change_handle(&cpu, &handles);
             continue;
         }
-        if (result.value == 0x3f)
+        if (result.value == 0x42) {
+            dos_seek_input(&cpu, &handles);
+            continue;
+        }
+        if (result.value == 0x3f) {
+            /* A synchronous host read may return an error on Ctrl+C. */
+            if (take_break && take_break())
+                goto interrupted;
             result.error = dos_input(&cpu, memory, &handles);
-        else if (result.value == 0x47)
+            if (take_break && take_break())
+                goto interrupted;
+        } else if (result.value == 0x47)
             result.error = dos_current_directory(&cpu, memory);
         else if (result.value == 0x48)
             result.error = dos_allocate_memory(&cpu, &blocks);
@@ -410,4 +459,8 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
         if (result.error)
             return result;
     }
+interrupted:
+    result.interrupted = 1;
+    result.ip = cpu.ip;
+    return result;
 }

@@ -23,6 +23,10 @@ Before writing anything in `com_start`, validate the image and tail, borrow the 
 
 [COM startup](runtime.md) still sets CS=DS=ES=SS=`0200h`, IP=`0100h`, SP=`FFFEh`, FLAGS=`0202h`. Preserve the PSP stub, 126-byte tail with CR, [bounded file staging](runtime.md#bounded-mz-startup), 1–65,278-byte COM gate, separate MZ validation and ZM rejection and zero return word. [DS and ES loads](runtime.md#loading-data-segments) make extra RAM accessible as data and [SS loads](runtime.md#loading-the-stack-segment) allow a stack there without widening offsets. For example, setting SS=`1200h` and SP=2 works at both 72 and 73 KiB. The subsequent push at `1200:0000` fails at 72 KiB but succeeds at 73 KiB, even though only the first KiB of that window is mapped. Neither size permits a word at `0200:FFFF`.
 
+For MZ the arena sizes above are ceilings. [The MZ grant](../decisions/0035-mz-grant.md)
+can leave free paragraphs at launch. PSP:0002 then identifies the first
+free paragraph. The following full-block examples assume COM startup.
+
 ## After launch
 
 [INT 21h/AH=4Ah](runtime.md#program-block-resize) changes paragraph ownership within the acquired arena, not the host allocation. Subtract `0200h` from the initial PSP:0002 to get the program count. Requesting that count at entry changes nothing. A request for `1000h` paragraphs (64 KiB) instead has these effects:

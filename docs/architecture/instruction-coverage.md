@@ -6,7 +6,7 @@ The [DBCS probe](../../tests/fixtures/dbcs.asm) checks the [AX=6300h response](r
 
 ALUDE interprets a bounded real-mode subset. [Checked translation](guest-memory.md#access-and-commit-order) uses
 the current CS for fetch and all targets, SS for the stack and the 8086 DS/SS defaults
-for ModR/M operands except for CS and ES memory overrides. `MOVSB` and bare
+for ModR/M operands except for the memory overrides listed below. `MOVSB` and bare
 `LODSB`/`LODSW` read DS:SI; `ES:LODSB` and `ES:LODSW` read ES:SI for one instruction. `SS:LODSB` reads SS:SI. `MOVSB` writes the
 copied byte to ES:DI, while `STOSB` writes AL there without a source read.
 `REPE SCASB` and `REPNE SCASB` read ES:DI without writing memory.
@@ -21,7 +21,8 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Segment reads](runtime.md#reading-segment-registers) | `MOV r/m16,Sreg` (`8C /r`), source ES, CS, SS or DS only |
 | [Segment loads](runtime.md#loading-data-segments) | Unprefixed `MOV Sreg,r/m16` (`8E /r`), destination ES (`/0`), [SS](runtime.md#loading-the-stack-segment) (`/2`) or DS (`/3`) only |
 | [LES and LDS](runtime.md#loading-an-offset-and-a-data-segment) | Unprefixed `LES r16,m16:16` (`C4 /r`) and `LDS r16,m16:16` (`C5 /r`), memory only. Load any word register and ES or DS together from four mapped bytes starting at `0000h`–`FFFCh` in the original DS or BP-based SS. |
-| [CS memory overrides](runtime.md#cs-word-stores) | `2E` with memory only: SUB byte immediate (80 /5), MOV byte immediate (C6 /0), store r16 or DS, load r16 (`8B /r`), ES or DS, POP a word or JMP near indirect. Includes BP-based addresses |
+| DS immediate word store | `3E C7 /0` writes a checked memory word through DS including BP-based forms |
+| [CS memory overrides](runtime.md#cs-word-stores) | `2E` with memory only: SUB byte immediate (80 /5), MOV byte immediate (C6 /0), store r8 or r16, store DS, load r16 (`8B /r`), ES or DS, POP a word or JMP near indirect. Also CMP r8,m8 (3A), ADD and SUB r16,m16 (03 and 2B), ADD and CMP m16 with sign-extended imm8 (83 /0 and /7) and DEC m16 (FF /1). Includes BP-based addresses |
 | Sign extension | `CBW` (`98`) copies AL bit 7 into every bit of AH, preserving AL. `CWD` (`99`) fills DX with AX bit 15, preserving AX. Both preserve all flags. |
 | Register exchange | `XCHG r8,r8` (`86 /r`) and `XCHG r16,r16` (`87 /r`) with `mod=11b`; `XCHG AX,r16` (`90`–`97`, including `90` NOP) |
 | [Memory exchange](runtime.md#exchanging-a-register-and-memory) | Unprefixed `XCHG m16,r16` (`87 /r`, all 24 memory forms × 8 registers). No byte memory exchange or `LOCK`. |
@@ -34,11 +35,11 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Word pushes](runtime.md#pushing-a-register-or-memory-word) | Unprefixed `PUSH imm8` (`6A ib`, sign-extended word, 80186+), `PUSH r16` (`50`–`57`) and `PUSH r/m16` (`FF /6`), all eight registers and all 24 memory forms |
 | [ES and FLAGS stack operations](runtime.md#es-and-flags-stack-operations) | Unprefixed `PUSH ES` (`06`), `POP ES` (`07`) and `PUSHF` (`9C`) |
 | Stack and calls | `PUSH SS` (`16`), `POP r16` (`58`–`5F`), unprefixed [PUSH CS (`0E`)](runtime.md#saving-cs), [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL` (`E8`), near `RET`, `RET imm16` |
-| [Far transfers](runtime.md#same-cs-returns) | `RETF` (`CB`), `RETF imm16` (`CA iw`), direct far CALL (`9A`), [memory far CALL](runtime.md#far-indirect-calls) (`FF /3`), direct far JMP (`EA`) and [memory far JMP](runtime.md#far-indirect-jumps) (`FF /5`) accept mapped CS:IP pairs. `CA` skips an unsigned byte count after the frame. |
+| [Far transfers](runtime.md#same-cs-returns) | `RETF` (`CB`), `RETF imm16` (`CA iw`), direct far CALL (`9A`), [memory far CALL](runtime.md#far-indirect-calls) (`FF /3` or `26 FF /3`), direct far JMP (`EA`) and [memory far JMP](runtime.md#far-indirect-jumps) (`FF /5`) accept mapped CS:IP pairs. `CA` skips an unsigned byte count after the frame. |
 | [Unsigned word division](runtime.md#unsigned-word-division) | Unprefixed `DIV r/m16` (`F7 /6`) uses DX:AX and a checked register or memory divisor. Divide errors stop before writing either result. |
 | [SORT arithmetic](runtime.md#sort-startup-arithmetic) | Register ADC byte (`10`), NOT byte (`F6 /2`), unsigned MUL AX by r/m16 (`F7 /4`, register or memory), SBB r/m16,imm8 (`83 /3`), SBB r16,r/m16 (`1B /r`) and SBB r/m16,r16 (`19 /r`) |
 | [DOS display data](guest-memory.md#unavailable-display-geometry) | The [display probe](../../tests/fixtures/display.asm) reads column and page-size values through ES. CPU-only tests retain strict mapping by default. |
-| ES memory override | `26` with direct `MOV AL,ES:moffs8` (`A0 iw`), `MOV AX,ES:moffs16` (`A1 iw`) and `MOV ES:moffs8,AL` (`A2 iw`), ADD (`01`), [ADD r16,ES:m16](runtime.md#es-word-addition) (`03`, memory only), MOV (`88`, `89`, `8A`, `8B`, `8C /0` and `8C /3` memory-only ES and DS stores, `8E /0` memory-only ES load through old ES, `C6 /0`, `C7 /0`), OR (`0B`), [SUB r16,ES:m16](runtime.md#es-word-subtraction) (`2B`, memory only), LES (`C4`) and memory-only CALL (`FF /2`) and PUSH (`FF /6`) |
+| ES memory override | `26` with direct `MOV AL,ES:moffs8` (`A0 iw`), `MOV AX,ES:moffs16` (`A1 iw`) and `MOV ES:moffs8,AL` (`A2 iw`), ADD (`01`), [ADD r16,ES:m16](runtime.md#es-word-addition) (`03`, memory only), MOV (`88`, `89`, `8A`, `8B`, `8C /0` and `8C /3` memory-only ES and DS stores, `8E /0` memory-only ES load through old ES, `C6 /0`, `C7 /0`), OR (`0B`), [SUB r16,ES:m16](runtime.md#es-word-subtraction) (`2B`, memory only), LES (`C4`) and memory-only near CALL (`FF /2`), far CALL (`FF /3`) and PUSH (`FF /6`) |
 | [Memory POP](runtime.md#popping-a-word-into-memory) | Unprefixed `POP m16` (`8F /0`, `mod` ≠ `11b`), DS or BP-based SS destination only |
 | Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 (`40`–`4F`) and r/m8 (`FE /0`, `/1`) |
 | [ES word shift by one](runtime.md#es-word-shift-by-one) | `SHL ES:m16,1` (`26 D1 /4`), all 24 memory forms, independent of CL. |
@@ -47,18 +48,22 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [ES byte masks](runtime.md#es-byte-masks) | `AND m8,imm8` (`26 80 /4`) and `OR m8,imm8` (`26 80 /1`), each with 24 memory forms. |
 | [ES comparisons](runtime.md#es-comparisons) | `CMP m8,imm8` (`26 80 /7 ib`, 24 forms), `CMP m16,imm16` (`26 81 /7 iw`, 24 forms), `CMP m16,sign-extended imm8` (`26 83 /7 ib`, 24 forms), `CMP m8,r8` (`26 38 /r`), `CMP m16,r16` (`26 39 /r`), `CMP r8,m8` (`26 3A /r`) and `CMP r16,m16` (`26 3B /r`), each with 24 addresses × 8 registers. Both operands are read-only. |
 | [Memory word increment and decrement](runtime.md#decrementing-a-memory-word) | Unprefixed `INC m16` (`FF /0`) and `DEC m16` (`FF /1`), all 24 memory forms. |
+| [Store AH into flags](runtime.md#store-ah-into-flags) | Bare `SAHF` (`9E`) replaces SF, ZF, AF, PF and CF from AH. Preserves AX and all other flags. |
+| [Load flags into AH](runtime.md#load-flags-into-ah) | Bare `LAHF` (`9F`) copies SF, ZF, AF, PF and CF with fixed reserved bits into AH. AL and FLAGS are preserved. |
 | [Set carry](runtime.md#set-carry) | Unprefixed `STC` (`F9`) sets CF and `CMC` (`F5`) complements it. `CLC` (`F8`) clears it. All three cost one unit, advance IP by one and preserve every other flag. |
 | [Guest interrupt flag](runtime.md#guest-interrupt-flag) | Unprefixed `CLI` (`FA`) clears IF and `STI` (`FB`) sets IF. Neither masks software `INT` or affects host interrupts. |
-| [Add with carry](runtime.md#add-with-carry) | `ADC r16,r16` (`11 /r`), `ADC r16,r/m16` (`13 /r`), `ADC r/m8,imm8` (`80 /2 ib`) and `ADC r/m16,sign-extended imm8` (`83 /2 ib`) |
+| [Add with carry](runtime.md#add-with-carry) | `ADC r/m16,r16` (`11 /r`, register or memory destination), `ADC r16,r/m16` (`13 /r`), `ADC r16,ES:m16` (`26 13 /r`, 24 memory forms), `ADC r/m8,imm8` (`80 /2 ib`) and `ADC r/m16,sign-extended imm8` (`83 /2 ib`) |
 | [Byte shift by one](runtime.md#byte-register-shift-right-by-one) | Register `SHR r8,1` (`D0 E8`–`D0 EF`). |
 | [Byte shifts by CL](runtime.md#byte-shifts-by-cl) | Register `SHL r8,CL` (`D2 E0`–`D2 E7`) and `SHR r8,CL` (`D2 E8`–`D2 EF`). |
 | [Word shifts](runtime.md#word-shifts-by-cl) | Register `SHL r16,imm8` (`C1 E0`–`C1 E7`, 80186+), unprefixed `SHL`/`SAL r16,CL` (`D3 E0`–`D3 E7`) and `SHR r16,CL` (`D3 E8`–`D3 EF`), plus `RCR r16,1` (`D1 D8`–`D1 DF`), `SHL r16,1` (`D1 E0`–`D1 E7`) and `SHR r16,1` (`D1 E8`–`D1 EF`) |
-| [Immediate TEST](runtime.md#register-immediate-test) | Unprefixed `TEST r/m8,imm8` (`F6 /0`) and `TEST r16,imm16` (`F7 /0`, `mod=11b`) |
+| [Immediate TEST](runtime.md#register-immediate-test) | `TEST ES:m8,imm8` (`26 F6 /0`, memory only), unprefixed `TEST r/m8,imm8` (`F6 /0`) and `TEST r16,imm16` (`F7 /0`, `mod=11b`) |
 | [Register complement](runtime.md#register-complement) | Unprefixed `NOT r16` (`F7 /2` with `mod=11b`, `F7 D0`–`F7 D7`) |
 | [Register negation](runtime.md#register-negation) | Unprefixed `NEG r16` (`F7 /3` with `mod=11b`, `F7 D8`–`F7 DF`) |
 | Relative control flow | Short and near relative `JMP` (`EB`, `E9`), all short `Jcc`, `LOOP`, `LOOPE`, `LOOPNE`, `JCXZ` |
 | [Near indirect call](runtime.md#near-indirect-calls) | Unprefixed `CALL r/m16` (`FF /2`), absolute offset from a register or a DS or BP-based SS word. The ES override `26 FF /2` reads a memory word through ES. Both push only the fall-through IP. |
 | [Near indirect jump](runtime.md#near-indirect-jumps) | Unprefixed `JMP r/m16` (`FF /4`), absolute offset from a register or a DS or BP-based SS word. Only IP changes. |
+| [Relative input position](runtime.md#relative-input-position) | DOS INT 21h AX=4201h, signed CX:DX through an open stdin alias. Other AH=42h origins return a guest error. |
+| [Switch character](runtime.md#dos-switch-character) | INT 21h AX=3700h queries the fixed DOS option prefix. |
 | Interrupt boundary | `INT imm8`; runtime handles `1Ah/AH=00h` ([fixed BIOS ticks](runtime.md#fixed-bios-ticks)), `20h`, `21h/AH=02h`, `09h`, `19h`/`47h` ([current drive and directory](runtime.md#current-drive-and-directory)), `25h`/`35h` ([set/get interrupt vector](runtime.md#guest-interrupt-vectors)), `30h` ([DOS version](runtime.md#dos-version)), `3Eh`/`45h`/`46h` ([close, duplicate and force duplicate](runtime.md#redirected-stream-handles)), `3Fh` ([stdin aliases](runtime.md#counted-stdin)), `40h` ([stdout aliases](runtime.md#counted-stdout)), `48h` ([paragraph allocation](runtime.md#paragraph-allocation)), `4Ah` ([program block resize](runtime.md#program-block-resize)) and `4Ch` |
 
 The model implements CF, PF, AF, ZF, SF and OF with reference-style eager
@@ -93,7 +98,7 @@ Memory `87` reads and writes the word at the original effective address
 before replacing the register. A truncated encoding gives `CPU_FETCH`;
 an invalid word gives `CPU_MEMORY` without changing either operand.
 
-Memory forms of `86`, `11`, `F7 /0`, `F7 /2` and `F7 /3` decode the displacement and any
+Memory forms of `86`, `10`, `F7 /0`, `F7 /2` and `F7 /3` decode the displacement and any
 immediate but never access the operand: a truncated encoding gives `CPU_FETCH`,
 a complete one `CPU_UNSUPPORTED` at the original opcode. Other `ADC` encodings
 (`12`, `14`, `15`, `81 /2`), `LOCK` and other `SBB` forms remain unsupported.
@@ -148,7 +153,7 @@ code and zero-filled space past EOF. A byte fetch at `FFFFh` advances IP to
 odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
 byte to `0000h`; this is an intentional safety difference from an 8086.
 
-Unsupported: segment overrides other than the CS store, ES comparisons, word addition and subtraction, byte and word increments, word decrement, word shift by one and byte masks, `26 AC`, `26 AD`, `36 AC`, `36 A3`, `36 89 /r`, `36 8C /2`, `36 8C /3` and `36 8E /3`, prefix chains,
+Unsupported: segment overrides other than the CS memory forms and DS immediate word store listed above, ES word ADC, ES indirect far CALL, ES comparisons, word addition and subtraction, byte and word increments, word decrement, word shift by one, immediate byte TEST and byte masks, `26 AC`, `26 AD`, `36 AC`, `36 A3`, `36 89 /r`, `36 8C /2`, `36 8C /3` and `36 8E /3`, prefix chains,
 MOV to CS, `POP SS`, `POPF`, `IRET`, `HLT`, guest free (AH=49h), 80186+ instructions,
 guest handler dispatch, other BIOS calls, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
@@ -190,7 +195,15 @@ The [SS:LODSB probe](../../tests/fixtures/test-ss-lodsb.asm) loads SS one paragr
 
 The [ES shift probe](../../tests/fixtures/test-es-shl.asm) executes `26 D1 67 0E` at `010Ah` with CL=0 and CF set. It checks that the word changes from 1 to 2 and carry clears. The odd BP form `26 D1 66 02` at `011Fh` shifts 8000h to zero with CL=FFh and verifies OF, CF and ZF. The probe checks adjacent bytes and the DS and SS decoys before printing `ES SHL OK` plus CRLF.
 
+The [ES far CALL probe](../../tests/fixtures/test-es-far-call.asm) executes `26 FF 5F 1C` at `010Fh` and `26 FF 5E 00` at `0120h`. Both read the odd pointer at ES:0173h, one paragraph below the DS and SS decoy. The callee at `0143h` checks the saved CS and returns the saved IP in DX via RETF. The caller checks `0113h` and `0124h` respectively, restored SP and the decoy word.
+
+The [ES byte TEST probe](../../tests/fixtures/test-es-test.asm) executes `26 F6 47 28 01` at `0108h` against ES:014Eh. The zero byte takes JZ with CF clear. At `0119h`, ES:[BP+1] selects 81h at odd offset 014Fh, so mask 01h leaves ZF clear. Mask 81h at `0120h` sets SF and PF. The probe checks both source and decoy words before printing `ES TEST OK` plus CRLF.
+
 The [ES increment probe](../../tests/fixtures/test-es-inc.asm) uses `26 FE 07` to increment zero with carry set, then increments FFh through BP with carry clear. It then executes `26 FF 47 0C` at `0142h` with carry set and `26 FF 46 02` at `0155h` with carry clear. The odd ES words change from zero to one and FFFFh to zero respectively. At `018Dh`, `26 FF 4F 04` decrements zero to FFFFh and takes JS with CF set. At `019Fh`, `26 FF 4E 00` decrements one to zero with CF clear. It checks CF, ZF, the DS and SS decoys and the surrounding bytes before printing `ES INC OK` plus CRLF.
+
+The [word ADC destination probe](../../tests/fixtures/test-adc-dest.asm) executes `11 16 A8 13` at `0104h` with DX zero and CF clear, then at `0117h` after ADD wraps AX to zero. The carry changes DS:13A8h from 7FFFh to 8000h with OF set and CF clear. At `013Bh`, `11 6E 01` uses BP=13A8h as both source and address base. The odd SS word at 13A9h becomes 1429h and adjacent bytes stay zero.
+
+The [ES ADC probe](../../tests/fixtures/test-es-adc.asm) executes `26 13 57 0E` at `0109h` with CF clear. The word at ES:016Dh gives DX=`25DEh`. A low-word ADD wraps AX from FFFFh to zero and sets CF. At `0121h`, `26 13 56 02` adds the zero word at ES:016Fh and that carry to `7FFFh`. The probe checks DX=`8000h`, OF, SF and PF set, CF clear and intact source and decoy words.
 
 The [ES word addition probe](../../tests/fixtures/test-es-add-source.asm) adds the odd word 00F8h to zero with incoming carry set (`26 03 44 1E`). It checks AX=00F8h and clear CF, then uses BP to add 1 to 7FFFh through ES. It verifies OF set, CF clear, DX=8000h and intact source and decoy words before printing `ES ADD OK` plus CRLF.
 
@@ -205,6 +218,10 @@ The [test-only STOSB probe](../../tests/fixtures/test-stosb.asm) loads ES from P
 The [repeat store probe](../../tests/fixtures/test-rep-stosb.asm) clears four bytes forward, writes two exclamation marks backward and stores two copies of AX through ES with `REP STOSW`. It checks the resulting words through DS. It prints `REP STOSB OK` plus CRLF and returns via the PSP.
 
 The [REPNE SCASB probe](../../tests/fixtures/test-repne-scasb.asm) loads ES from PSP:002Ch and searches `C:\APP.COM`. `F2 AE` at `010Dh` finds the NUL going forward (DI=`000Fh`, CX=2); at `012Ah` it finds `C` going backward from `M` (DI=`000Ah`, CX=7). At `013Fh` the count runs out just before that `C` (DI=`000Bh`, CX=0). The final bare `AE` at `0186h` checks equality and a one-byte advance with CX still zero. The probe checks ZF before comparing DI or CX, prints `REPNE SCASB OK` plus CRLF and returns via the PSP.
+
+The [SAHF probe](../../tests/fixtures/test-sahf.asm) saves 47h in AH at `0103h`. After ADD produces AL=80h, `9E` at `0108h` restores CF, ZF and PF, clears SF and keeps OF set. The branches check these flags before comparing AX with 4780h. At `011Ah` and `0123h`, SAHF followed by LAHF maps FFh and 00h in AH to D7h and 02h while preserving AL=80h.
+
+The [LAHF probe](../../tests/fixtures/test-lahf.asm) replaces stale FFh in AH at `0105h` with 06h while AL stays 0Bh. At `0112h` it captures zero, parity and carry as 47h. At `0121h` the sum 7Fh + 1 gives AX=9280h after LAHF. The following branches check that overflow and sign remain set and carry stays clear. Success prints `LAHF OK` plus CRLF.
 
 The [STC probe](../../tests/fixtures/test-stc.asm) starts with `XOR AX,AX`. `F9` at `0102h` sets carry and leaves ZF set, so neither `JNC` nor `JNZ` branches. `F9` at `0107h` keeps carry set for a taken `JC`. After `MOV DX,0`, `ADC DX,0` (`83 D2 00` at `010Fh`) must yield 1 with carry clear. The final pair of `CLC` instructions checks both incoming carry states with `JC` and `JNC` while retaining ZF. Two `CMC` instructions exercise both carry branches while preserving ZF. With BX=3 and carry initially clear, `CMC; RCR BX,1; SHR BX,1` yields `4000h` with carry set. The probe prints `STC OK` plus CRLF and returns via the PSP.
 
@@ -227,6 +244,8 @@ The [synthetic unpacking probe](../../tests/fixtures/test-unpack.asm) combines r
 An odd `LODSW` reads `8000h` with carry set. `ADC AX,AX` yields 1 and sets carry. `NOT AX` yields −2 without clearing carry, so `ADC CX,CX` then `ADC CX,+1` take CX from 1 to 3 to 4. With two literal bytes `AB` at `0600h`, the four-byte forward match reads its own first two writes. The guest appends CRLF, checks the indices, CX and a trailing guard, then returns to `0100h`. The fixed-up call checks the stack and return IP, writes the eight generated bytes via AH=40h and checks CF and AX. The CLI requires `ABABAB` plus CRLF and status 0 via the PSP. This single invented match says nothing about a real unpacker's budget or format.
 
 The [segment probe](../../tests/fixtures/test-segments.asm) starts with `MOV DX,CS` (`8C CA`) and stores CS, DS, ES and SS at odd offsets alongside PSP:0002 and PSP:002Ch. Both CLI suites check all six words at 72, 73, 256 and 640 KiB. Only PSP:0002 varies. This probe reads `01FFh` from the PSP without following it. The COM tests check the [environment contents](runtime.md#dos-environment) separately. CPU tests use distinct segments to distinguish all 32 register forms and verify that memory destinations use DS or SS independently of the source.
+
+The [CS arithmetic probe](../../tests/fixtures/test-cs-arithmetic.asm) stores DL and compares AL through CS with DS pointing one paragraph lower. It adds two to FFFFh, compares with one and decrements to zero while preserving carry. It then adds and subtracts the same word through CS and checks the DS decoy, then writes through DS at BP and BP−2 before printing `CS MATH OK` plus CRLF.
 
 The [CS store probe](../../tests/fixtures/test-cs-store.asm) uses `MOV DX,CS` then `MOV [CS:0109h],DX` at `0102h` to patch the immediate of the upcoming `MOV BX,imm16`. After checking BX, it writes `CS` through `[CS:BP]` to produce `CS OK` plus CRLF. The CPU tests distinguish CS from DS and SS, check that the next store uses the default again, and cover IP wrap, budget, truncation and faults without partial writes.
 

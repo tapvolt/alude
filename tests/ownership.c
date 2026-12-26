@@ -17,6 +17,14 @@ static long document_size;
 static const char *image; /* NUL-free test images; NULL simulates read failure. */
 static const char *expected; /* Scratch (S/s), Config, Alloc, Read, Input, Write and Free. */
 
+static unsigned break_after;
+static bool break_during_read;
+
+int host_take_break(void)
+{
+    return break_after && !--break_after;
+}
+
 static void expect(char call)
 {
     assert(*expected == call);
@@ -94,6 +102,15 @@ long host_read_stdin(uint8_t *buffer, size_t capacity)
 {
     expect('I');
     assert(buffer == backing + 0x211 && capacity == 4);
+    if (break_during_read)
+        break_after = 1;
+    return -1;
+}
+
+long host_seek_stdin(int32_t delta)
+{
+    (void)delta;
+    assert(0 && "unexpected input seek");
     return -1;
 }
 
@@ -160,6 +177,17 @@ int main(void)
     check(args, 10, "SCAARWFs");
     image = "\xba\x01\x02\xb1\x04\xb4\x3f\xcd\x21\xc3"; /* read four bytes at DS:0201 */
     check(args, 10, "SCAARIFs");
+    break_after = 2; /* Pending before Read. */
+    check(args, 10, "SCAARFs");
+    assert(!break_after);
+    break_during_read = true; /* Read returns -1 with a pending break. */
+    check(args, 10, "SCAARIFs");
+    assert(!break_after);
+    break_during_read = false;
+    image = "\xeb\xfe"; /* LOOP.COM, consume the break at the first refill. */
+    break_after = 2;
+    check(args, 10, "SCAARFs");
+    assert(!break_after);
     image = "\xc3"; /* RET via the PSP */
     check(args, 0, "SCAARFs");
     image = "\xb8\x2a\x4c\xcd\x21"; /* exit with AL=42 */

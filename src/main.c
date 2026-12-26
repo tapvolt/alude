@@ -92,12 +92,21 @@ static int run_program(const char *path, const uint8_t *tail, size_t length, Wor
     };
     long size = allocation.size >= ENV_BYTES ? read_image(path, &memory, allocation.size - ENV_BYTES) : -1;
     ComResult result = {0};
+#ifdef ALUDE_AMIGA_BREAK
+    int (*take_break)(void) = host_take_break;
+#else
+    int (*take_break)(void) = NULL;
+#endif
     if (size >= 0)
         result = com_run(&memory, allocation.size - ENV_BYTES, (size_t)size, tail, length,
-                         work->pairs);
+                         work->pairs, take_break);
     host_ram.release(allocation);
     if (size < 0) {
         fputs("ALUDE: cannot read program\n", stderr);
+        return 10;
+    }
+    if (result.interrupted) {
+        fputs("ALUDE: Execution interrupted\n", stderr);
         return 10;
     }
     if (result.error) {

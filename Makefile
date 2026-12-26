@@ -82,20 +82,20 @@ build/test-alloc: $(ALLOC_TEST_DEPS) src/platform/posix.c | build
 		$(ALLOC_TEST_SRC) src/platform/posix.c -o $@
 
 build/test-main.o: src/main.c $(CLI_HEADERS) Makefile | build
-	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude -Dmain=alude_main -c $< -o $@
+	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude -DALUDE_AMIGA_BREAK -Dmain=alude_main -c $< -o $@
 
 build/test-ownership: tests/ownership.c build/test-main.o $(CLI_CORE) $(CLI_HEADERS) Makefile | build
 	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude $< build/test-main.o $(CLI_CORE) -o $@
 
 # Binary probes for tests only, not part of the Amiga deployment.
-PROBES = build/test-allocate.com build/test-ioctl.com build/test-dbcs.com build/test-date.com build/test-handles.com build/test-display.com build/test-psp.com build/test-write.com build/test-stdin.com build/test-copy.com \
+PROBES = build/test-grant.exe build/test-allocate.com build/test-ioctl.com build/test-dbcs.com build/test-date.com build/test-handles.com build/test-saved-input.com build/test-display.com build/test-psp.com build/test-write.com build/test-stdin.com build/test-seek-stdin.com build/test-copy.com \
 	build/test-relocate.com build/test-xchg.com build/test-lods.com build/test-shr-byte.com build/test-shr-one.com build/test-xlat.com build/test-es-lodsb.com build/test-es-lodsw.com build/test-ds-load-al.com \
 	build/test-ss-lodsb.com build/test-stosb.com build/test-rep-stosb.com build/test-repne-scasb.com \
-	build/test-stc.com build/test-cli-sti.com build/test-adc.com build/test-shift-cl.com build/test-not.com \
+	build/test-stc.com build/test-lahf.com build/test-sahf.com build/test-cli-sti.com build/test-adc.com build/test-adc-dest.com build/test-shift-cl.com build/test-not.com \
 	build/test-neg.com build/test-unpack.com build/test-segments.com build/test-cs-store.com \
 	build/test-version.com build/test-drive.com build/test-environment.com build/test-moffs.com \
-	build/test-mov-imm-mem.com build/test-es-cmp.com build/test-es-inc.com build/test-es-shl.com build/test-es-add-source.com build/test-es-imm-cmp.com build/test-es-word-cmp.com build/test-ds-stack.com \
-	build/test-pop-mem.com build/test-jmp-indirect.com build/test-call-indirect.com build/test-push-cs.com \
+	build/test-mov-imm-mem.com build/test-es-cmp.com build/test-es-inc.com build/test-es-test.com build/test-es-shl.com build/test-cs-arithmetic.com build/test-es-add-source.com build/test-es-adc.com build/test-es-imm-cmp.com build/test-es-word-cmp.com build/test-ds-stack.com \
+	build/test-pop-mem.com build/test-jmp-indirect.com build/test-call-indirect.com build/test-es-far-call.com build/test-push-cs.com \
 	build/test-retf.com build/test-push-rm.com build/test-dec-mem.com build/test-xchg-mem.com \
 	build/test-bios-ticks.com build/test-resize.com build/test-vectors.com build/test-set-vectors.com \
 	build/test-les.com build/test-lds.com build/test-mov-ss.com build/test-startup.com \
@@ -108,7 +108,11 @@ PROBES = build/test-allocate.com build/test-ioctl.com build/test-dbcs.com build/
 	build/test-startup-single-word.com build/test-startup-quoted-limit.com \
 	build/test-startup-quoted-second.com build/test-startup-quoted-middle.com \
 	build/test-startup-quoted-pair.com
+build/test-grant.exe: tests/fixtures/grant.asm | build
+	$(NASM) -f bin -o $@ $<
 build/test-allocate.com: tests/fixtures/allocate.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-saved-input.com: tests/fixtures/saved-input.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-handles.com: tests/fixtures/handles.asm | build
 	$(NASM) -f bin -o $@ $<
@@ -125,6 +129,8 @@ build/test-psp.com: tests/fixtures/psp.asm | build
 build/test-write.com: tests/fixtures/test-write.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-stdin.com: tests/fixtures/test-stdin.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-seek-stdin.com: tests/fixtures/test-seek-stdin.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-copy.com: tests/fixtures/test-copy.asm | build
 	$(NASM) -f bin -o $@ $<
@@ -154,11 +160,17 @@ build/test-rep-stosb.com: tests/fixtures/test-rep-stosb.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-repne-scasb.com: tests/fixtures/test-repne-scasb.asm | build
 	$(NASM) -f bin -o $@ $<
+build/test-sahf.com: tests/fixtures/test-sahf.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-lahf.com: tests/fixtures/test-lahf.asm | build
+	$(NASM) -f bin -o $@ $<
 build/test-stc.com: tests/fixtures/test-stc.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-cli-sti.com: tests/fixtures/test-cli-sti.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-mov-ss.com: tests/fixtures/test-mov-ss.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-adc-dest.com: tests/fixtures/test-adc-dest.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-adc.com: tests/fixtures/test-adc.asm | build
 	$(NASM) -f bin -o $@ $<
@@ -186,7 +198,13 @@ build/test-mov-imm-mem.com: tests/fixtures/test-mov-imm-mem.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-es-shl.com: tests/fixtures/test-es-shl.asm | build
 	$(NASM) -f bin -o $@ $<
+build/test-es-test.com: tests/fixtures/test-es-test.asm | build
+	$(NASM) -f bin -o $@ $<
 build/test-es-inc.com: tests/fixtures/test-es-inc.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-es-adc.com: tests/fixtures/test-es-adc.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-cs-arithmetic.com: tests/fixtures/test-cs-arithmetic.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-es-add-source.com: tests/fixtures/test-es-add-source.asm | build
 	$(NASM) -f bin -o $@ $<
@@ -201,6 +219,8 @@ build/test-ds-stack.com: tests/fixtures/test-ds-stack.asm | build
 build/test-pop-mem.com: tests/fixtures/test-pop-mem.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-jmp-indirect.com: tests/fixtures/test-jmp-indirect.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-es-far-call.com: tests/fixtures/test-es-far-call.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-call-indirect.com: tests/fixtures/test-call-indirect.asm | build
 	$(NASM) -f bin -o $@ $<
@@ -283,7 +303,7 @@ test: all build/test-memory build/test-blocks build/test-com build/test-cpu \
 amiga: build/amiga/ALUDE $(AMIGA_FIXTURES)
 
 build/amiga/ALUDE: $(CLI) src/platform/amiga.c $(CLI_HEADERS) Makefile | build/amiga
-	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude $(CLI) src/platform/amiga.c -o $@
+	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude -DALUDE_AMIGA_BREAK $(CLI) src/platform/amiga.c -o $@
 
 build/amiga/%.COM: build/%.COM | build/amiga
 	cp $< $@
@@ -314,7 +334,8 @@ build/test-alloc-68k: $(ALLOC_TEST_DEPS) src/platform/amiga.c | build
 
 build/test-stdin-68k: tests/amiga_stdin.c src/platform/amiga.c $(RAM_HEADERS) Makefile | build
 	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude -D_NO_INLINE \
-		-DInput=record_input -DRead=record_read $< src/platform/amiga.c -o $@
+		-DSetSignal=record_signal -DInput=record_input -DRead=record_read \
+		-DSeek=record_seek -DIsInteractive=record_interactive $< src/platform/amiga.c -o $@
 
 test-amiga: amiga build/test-memory-68k build/test-blocks-68k build/test-com-68k build/test-cpu-68k \
 		build/test-alloc-68k build/test-stdin-68k build/test-ram-68k build/test-ram-config-68k $(PROBES)

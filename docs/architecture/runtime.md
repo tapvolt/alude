@@ -1,9 +1,9 @@
 # First COM execution path
 
 1. `src/main.c` accepts `ALUDE program.com [arguments ...]`. Only `argv[1]` names the program. The CLI validates the entire command tail before [optional host settings discovery](conventional-ram.md#discovery). It [acquires conventional RAM](#host-allocation), clears the successful allocation, maps it at linear `01FF0h` and borrows a [checked destination](guest-memory.md#one-translation-for-every-access) at `0200:0100` for `host_read`. The loader takes the smaller of 89,680 bytes and the mapped program block after the PSP. This linear span includes a probe byte. A full read is rejected even when RAM sets the limit. No seek or second image allocation is required. A failed check skips the host read. Either check or read failure returns status 10 without execution. No guest operation takes a path. For files the POSIX adapter uses stdio; the Amiga adapter uses native DOS `Open`/`Read`/`Close`.
-2. `src/dos/com.c` receives the same `GuestMemory`, the explicit program block byte count, image length and separate command tail. `com_start` accepts 1–65,278 bytes for COM and up to 89,679 for MZ, checking for MZ/ZM (see [MZ startup](#bounded-mz-startup) for the MZ branch) with two guest byte reads only when both bytes are in the image. COM has no magic number: this is a size and format gate, not proof of valid code. After validating the tail, it borrows the full 64 KiB window at `0200:0000` and the [environment](#dos-environment) at `01FF:0000`. It validates the [program extent](conventional-ram.md#from-a-successful-allocation-to-a-dos-program) and [both blocks](guest-memory.md#dos-accounting-not-protection) owned by PSP `0200h`, checking that the exclusive program end fits a word before changing any bytes. It fills the environment, clears the PSP, writes `CD 20`, the validated end at `0002h` (`00 12` at 72 KiB, `00 A0` at 640 KiB), the environment segment at `002Ch` and the counted tail. It preserves the image and zeros the rest of the window including the return word, leaving any extra RAM and guards untouched. Only then does it set CS=DS=ES=SS=`0200h`, IP=`0100h`, SP=`FFFEh`, FLAGS=`0202h` (IF set, DF clear) and all remaining general registers to zero. Setup failure leaves the map contents, CPU and block table unchanged and prevents execution. No relocations.
-3. `com_run` owns the table until it returns. Guest writes to the PSP do not change ownership. The guest can [resize its program and owned auxiliary blocks](#program-block-resize) and allocate auxiliary blocks. Guest free remains unsupported. `com_run` passes only the map, not the table, to `cpu_run_with_data` with [unavailable display geometry](guest-memory.md#unavailable-display-geometry) on entry and after each returning interrupt. The interpreter uses [checked logical addresses](guest-memory.md#access-and-commit-order), including for odd little-endian words. It makes no OS calls and never borrows guest bytes. The loader uses file length for validation and zero-fill. The CPU sees the map, not the file length. Copied or modified instructions can execute anywhere in the [COM segment](#execution-bounds). The initial-stack `RET` still reaches the PSP's `INT 20h`. Each COM run has a [one-million-unit execution budget](#execution-bounds), retained across intercepted interrupts. It bounds guest work, not time blocked in host I/O. See [instruction coverage](instruction-coverage.md).
-4. Interrupts are intercepted, not dispatched through a guest vector table or stack. INT 1Ah/AH=00h returns [fixed BIOS ticks](#fixed-bios-ticks). INT 20h returns 0 and INT 21h/AH=4Ch returns AL. INT 21h/AH=30h returns the [guest DOS version](#dos-version), AH=19h/47h report the [current drive and directory](#current-drive-and-directory) and AH=25h/35h set and get [guest interrupt vectors](#guest-interrupt-vectors). [Input](../../src/dos/input.c) and [output](../../src/dos/output.c) use the same map as the CPU. AH=3Eh/45h/46h manage [stream handles](#redirected-stream-handles). AH=3Fh reads [counted stdin](#counted-stdin). AH=02h writes DL and returns it in AL. AH=09h reads DS:DX bytewise until the first `$`, without wrapping at `FFFFh`. Reaching the mapping or offset limit first gives `unterminated DOS string` with no output. Only after finding `$` does it borrow the preceding bytes for one write (none for empty text) and return `$` in AL on success. AH=40h writes [counted stdout](#counted-stdout). Output bytes, including CRLF, are preserved. Errors report the INT's original IP and either AH for a recognised service family or the vector number for an unknown interrupt. Returning calls resume after the INT with the remaining budget.
+2. `src/dos/com.c` receives the same `GuestMemory`, the explicit program block byte count, image length and separate command tail. `com_start` accepts 1–65,278 bytes for COM and up to 89,679 for MZ, checking for MZ/ZM (see [MZ startup](#bounded-mz-startup) for the MZ branch) with two guest byte reads only when both bytes are in the image. COM has no magic number: this is a size and format gate, not proof of valid code. After validating the tail, it borrows the full 64 KiB window at `0200:0000` and the [environment](#dos-environment) at `01FF:0000`. It validates the [program extent](conventional-ram.md#from-a-successful-allocation-to-a-dos-program) and [both blocks](guest-memory.md#dos-accounting-not-protection) owned by PSP `0200h`, checking that the exclusive program end fits a word before changing any bytes. It fills the environment, clears the PSP, writes `CD 20`, the validated end at `0002h` (for COM, `00 12` at 72 KiB and `00 A0` at 640 KiB), the environment segment at `002Ch` and the counted tail. It preserves the image and zeros the rest of the window including the return word, leaving any extra RAM and guards untouched. Only then does it set CS=DS=ES=SS=`0200h`, IP=`0100h`, SP=`FFFEh`, FLAGS=`0202h` (IF set, DF clear) and all remaining general registers to zero. Setup failure leaves the map contents, CPU and block table unchanged and prevents execution. No relocations.
+3. `com_run` owns the table until it returns. Guest writes to the PSP do not change ownership. The guest can [resize its program and owned auxiliary blocks](#program-block-resize) and allocate auxiliary blocks. Guest free remains unsupported. `com_run` passes only the map, not the table, to `cpu_run_sliced` with [unavailable display geometry](guest-memory.md#unavailable-display-geometry) on entry and after each returning interrupt. The interpreter uses [checked logical addresses](guest-memory.md#access-and-commit-order), including for odd little-endian words. It makes no OS calls and never borrows guest bytes. The loader uses file length for validation and zero-fill. The CPU sees the map, not the file length. Copied or modified instructions can execute anywhere in the [COM segment](#execution-bounds). The initial-stack `RET` still reaches the PSP's `INT 20h`. Each COM run has a [one-million-unit execution budget](#execution-bounds), retained across intercepted interrupts. It bounds guest work, not time blocked in host I/O. See [instruction coverage](instruction-coverage.md).
+4. Interrupts are intercepted, not dispatched through a guest vector table or stack. INT 1Ah/AH=00h returns [fixed BIOS ticks](#fixed-bios-ticks). INT 20h returns 0 and INT 21h/AH=4Ch returns AL. INT 21h/AH=30h returns the [guest DOS version](#dos-version), AH=19h/47h report the [current drive and directory](#current-drive-and-directory) and AH=25h/35h set and get [guest interrupt vectors](#guest-interrupt-vectors). [Input](../../src/dos/input.c) and [output](../../src/dos/output.c) use the same map as the CPU. AH=3Eh/45h/46h manage [stream handles](#redirected-stream-handles). AH=3Fh reads [counted stdin](#counted-stdin). AX=4201h can [reposition redirected input](#relative-input-position). AH=02h writes DL and returns it in AL. AH=09h reads DS:DX bytewise until the first `$`, without wrapping at `FFFFh`. Reaching the mapping or offset limit first gives `unterminated DOS string` with no output. Only after finding `$` does it borrow the preceding bytes for one write (none for empty text) and return `$` in AL on success. AH=40h writes [counted stdout](#counted-stdout). Output bytes, including CRLF, are preserved. Errors report the INT's original IP and either AH for a recognised service family or the vector number for an unknown interrupt. Returning calls resume after the INT with the remaining budget.
 
 ## Host allocation
 
@@ -18,6 +18,11 @@ Before mapping, the CLI clears exactly the owned host bytes, not a logical span.
 ## PSP command tail
 
 The CLI prefixes each argument from `argv[2]` onwards with one ASCII space, even for an empty string. It checks space for both the separator and argument before each append. CR, LF or more than 126 bytes in total cause status 10 before execution. No quoting, expansion, character conversion, FCB parsing or drive mapping is performed by ALUDE. See [the argument policy](../decisions/0004-command-tail.md).
+
+A guest that parses a quoted literal needs actual 22h bytes in its PSP.
+The [FIND controls](../research/msdos-2.md#how-to-preserve-the-quotes) show
+the native and Kickstart spellings. Trailing spaces inside an argument
+survive tail construction and count toward the 126-byte limit.
 
 Redirection belongs to the host shell. In the [Kickstart 1.3 CLI tests](../testing.md#kickstart-13-in-fs-uae), `ALUDE <DH0:multi.in >DH0:tail.txt PSP.COM Amiga` delivered only `06 20 41 6D 69 67 61 0D` from PSP:0080 through CR. ALUDE uses the inherited streams; it never strips operators or paths from arguments delivered by startup.
 
@@ -38,6 +43,12 @@ INT 21h with exactly AX=`6300h` returns AL=`FFh` and sets CF. Preserve AH, DS:SI
 ## Unavailable collation table
 
 INT 21h with AX=`6506h` returns [invalid function](../decisions/0026-collation.md) with carry set and AX=1. All other flags and registers are preserved apart from normal IP advancement. The service leaves memory untouched and ignores ES:DI and CX. Other AH=65h requests stop at the INT with an unsupported-function diagnostic.
+
+## DOS switch character
+
+INT 21h AX=3700h returns AL=0 and DL=2Fh (slash), preserving DH, AH,
+other registers and flags. The switch character is fixed. Set operations
+and other AH=37h requests remain unsupported. This exposes no host paths.
 
 ## DOS version
 
@@ -116,6 +127,38 @@ one INT unit. No call touches guest buffers or opens, duplicates or closes
 host resources. An alias retains its stream when the original is replaced.
 AH=02h and AH=09h still write directly to the original output stream.
 
+### Saved input after reassignment
+
+A second AH=45h after closing handle 0 can place an alias of opaque handle 2
+in slot 0. AH=3Fh through the saved input handle still reads the original
+stream up to EOF. Character and string output continue through stdout.
+The [saved-input probe](../../tests/fixtures/saved-input.asm) tests slot
+reuse, short refills and exact output. This covers the [redirected DOS 2
+filter](../research/msdos-2.md#redirected-more-comparison). Paging would
+also need a console read after flushing input (AX=0C01h).
+
+## Relative input position
+
+INT 21h AX=4201h uses all of BX to select an existing input handle.
+CX:DX is a signed 32-bit displacement in bytes from the current position.
+A displacement of zero queries that position. The [input service](../../src/dos/input.c)
+reports the resulting absolute byte position in DX:AX with CF clear.
+The position belongs to the shared input stream, including saved aliases
+after close or replacement of the original slot.
+
+| Condition in check order | CF set, AX | Host operation |
+|---|---:|---|
+| AH=42h with AL other than 1 | 1 | None |
+| BX outside the table, closed or not an input alias | 6 | None |
+| No seek support, invalid position, overflow or handler failure | 25 decimal | No read or emulated discard |
+
+Preserve DX on failure. Preserve all other registers and flags except AX,
+successful DX and CF. One returning INT consumes one unit. Ignore guest
+memory, including PSP slot bytes. Validate current and destination in
+0..7FFFFFFFh before addition. Never open a guest-supplied pathname.
+See the [stream boundary decision](../decisions/0036-relative-input.md)
+and [regression probe](../../tests/fixtures/test-seek-stdin.asm).
+
 ## Counted stdin
 
 INT 21h/AH=3Fh checks all 16 bits of BX before considering CX or DS:DX. Only an open input alias succeeds. Closed, opaque, output and out-of-range handles return AX=6 with CF set before memory or stdin access. For an input alias, CX=0 returns AX=0 with CF clear without looking up the address or testing the stream for EOF.
@@ -126,7 +169,7 @@ Pass that span to `host_read_stdin` once. POSIX uses `read(STDIN_FILENO, …)`, 
 
 On success return the actual count in AX and clear CF. A short read changes only that prefix; zero means EOF for this positive request. No byte translation, terminator or padding. All returning paths preserve other registers and FLAGS bits and resume after the INT with the same budget (one unit for the INT). **Supply finite input:** the budget cannot interrupt a blocked read.
 
-A negative count or one above CX stops with `standard input read failed`. Both fatal paths leave the CPU reply uncommitted and report status 10, the original INT IP and value `3F`. After host I/O, neither consumption nor writes to the borrowed span can be undone. See [decision 0022](../decisions/0022-counted-stdin.md).
+A negative count or one above CX stops with `standard input read failed`. A pending [host break](#amiga-shell-break) takes priority on return from the read. Otherwise both fatal paths leave the CPU reply uncommitted and report status 10, the original INT IP and value `3F`. After host I/O, neither consumption nor writes to the borrowed span can be undone. See [decision 0022](../decisions/0022-counted-stdin.md).
 
 ## Counted stdout
 
@@ -190,7 +233,7 @@ Bare `LODSB` (`AC`) and `LODSW` (`AD`) read DS:SI. `ES:LODSB` (`26 AC`), `ES:LOD
 
 Only after a successful read, add the width to SI if DF is clear or subtract it if set, wrapping to 16 bits. Every load executes once, even with CX=0. Apart from IP, AL/AX and SI, all registers, FLAGS and memory are unchanged.
 
-Fetch `26` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts `AC`, memory forms of `89 /r`, `8C /2` and `8C /3` and [the direct AX store](#direct-ax-moves) (`A3`); `26` also accepts `AD`, [ES comparisons](#es-comparisons), [word addition](#es-word-addition), [word subtraction](#es-word-subtraction), [byte increment](#es-byte-increment), [word adjustment](#es-word-adjustment), [word shift by one](#es-word-shift-by-one) and [byte masks](#es-byte-masks). Other followers, including `36 AD`, either override on `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
+Fetch `26` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts `AC`, memory forms of `89 /r`, `8C /2` and `8C /3` and [the direct AX store](#direct-ax-moves) (`A3`); `26` also accepts `AD`, [ES comparisons](#es-comparisons), [word addition](#es-word-addition), [word addition with carry](#add-with-carry), [word subtraction](#es-word-subtraction), [byte increment](#es-byte-increment), [word adjustment](#es-word-adjustment), [word shift by one](#es-word-shift-by-one), [immediate byte TEST](#register-immediate-test) and [byte masks](#es-byte-masks). Other followers, including `36 AD`, either override on `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
 
 A missing source byte, including the high byte of a word starting at `FFFFh`, gives `CPU_MEMORY`. Never fall back to DS if ES:SI or SS:SI is unmapped. All faults preserve state at the original IP (the prefix for `26 AC`, `26 AD` or `36 AC`). Fetching the first byte pays for the entire instruction, even on a later fault. An unmapped first byte gives `CPU_FETCH` without a charge.
 
@@ -244,6 +287,32 @@ Fetch ModR/M, any displacement and (for `80`, `81` and `83`) the full immediate 
 
 The effective offset wraps to 16 bits. A byte at `FFFFh` fits; a word there or any unmapped operand gives `CPU_MEMORY` without trying another segment. Fetching `26` costs one unit even on a later fault. Faults leave state unchanged at the prefix; retries decode afresh. Exact exhaustion on success stops after the full instruction.
 
+## Load flags into AH
+
+Bare `LAHF` (`9F`) replaces AH with `(FLAGS & 00D5h) | 02h`.
+Bits 7 through 0 read SF, ZF, zero, AF, zero, PF, one and CF.
+The reserved bits in AH are fixed even if the corresponding guest FLAGS
+bits differ. Preserve AL, all 16 FLAGS bits and every other register.
+The instruction performs no stack or data access.
+
+One successful opcode fetch costs one unit. Advance IP by one with 16-bit
+wrap. No follower is required. With zero budget leave IP and AX untouched.
+A later fetch fault leaves the completed load intact. Prefixes remain unsupported.
+
+## Store AH into flags
+
+Bare `SAHF` (`9E`) copies AH bits 7, 6, 4, 2 and 0 to SF, ZF, AF, PF and CF
+respectively. Ignore AH bits 5, 3 and 1. Keep every other guest FLAGS bit,
+including OF, DF, IF and any reserved bits, exactly as it was. AX, all
+other registers and guest memory stay intact. For example, saving CF and ZF
+with [LAHF](#load-flags-into-ah), adding one to AL=7Fh and executing SAHF
+restores carry and zero while retaining the addition’s signed overflow.
+
+Fetch only the opcode, spend one unit and advance IP by one, wrapping from
+FFFFh to zero. Zero budget leaves the CPU untouched. A later fetch fault
+preserves the completed flag update. No stack or data access is needed.
+Prefixes and `POPF` (`9D`) remain unsupported.
+
 ## Set carry
 
 Unprefixed `STC` (`F9`) sets guest CF to 1 even if already set. It preserves the other 15 FLAGS bits, including reserved bits, and all general and segment registers. It accesses no data or stack. The next `JC`, `JNC` or [ADC](#add-with-carry) sees the set carry immediately. Unprefixed `CMC` (`F5`) toggles only CF and has the same one-byte cost and fault behavior. Two consecutive complements restore the original FLAGS. Unprefixed `CLC` (`F8`) clears only CF, including when already clear. All three reject prefixes.
@@ -258,11 +327,24 @@ Unprefixed `CLI` (`FA`) clears IF (FLAGS bit 9, `0200h`); `STI` (`FB`) sets it i
 
 ## Add with carry
 
-Unprefixed `11 /r` selects two word registers. `13 /r` adds a register or checked data word to the word register in the ModR/M reg field with incoming carry. Resolve the effective address before replacing an aliased register. Memory sources follow the data-read policy and remain unchanged. `10` and `11` are register-only and `12` is unsupported. `80 /2 ib` uses an immediate
+Unprefixed `11 /r` adds a word register and incoming CF to a register or RAM word. In `11 16 A8 13` the source is DX and the destination is DS:13A8h. With DX, CF and the word all zero the result stays zero with ZF and PF set. Read the whole original RAM word before calculating flags. The stable checked map guarantees the same two bytes for writeback. An odd BP destination uses SS even when BP is also the source. Preserve the register source on memory forms.
+
+`13 /r` adds a register or checked data word to the word register in the ModR/M reg field with incoming carry. Resolve the effective address before replacing an aliased register. Memory sources follow the data-read policy and remain unchanged. `10` is register-only and `12` is unsupported. `80 /2 ib` uses an immediate
 byte and a byte register (including AH through BH) or a checked memory byte.
 `83 /2 ib` sign-extends the immediate to a word for a register or memory word.
-BP-based addresses use SS and other addresses use DS. Sample both operands
+Bare BP-based addresses use SS and other bare addresses use DS. Sample both operands
 and incoming CF before writing. A byte destination preserves its sibling.
+
+`26 13 /r` accepts only a memory source. Use live ES even for BP addressing.
+Decode the full displacement before the checked word read. Use the original
+registers to form the offset even if the destination also supplies the base.
+At `26 13 57 0E`, BX=`05EEh` selects ES:05FCh. DX=0 plus `25DEh`
+with CF clear gives DX=`25DEh`. A mapped odd word or a complete word at
+`FFFEh` works. At `FFFFh` or on a missing byte, return `CPU_MEMORY`.
+A short encoding gives `CPU_FETCH`. A register source gives `CPU_UNSUPPORTED`
+at `26`. All three faults preserve the prefix IP, registers, flags and memory.
+Charge one unit for the prefixed instruction. The source uses the same
+read-only data policy as [ES word addition](#es-word-addition).
 
 Store the low 8 or 16 bits of destination + source + incoming CF. CF reports
 carry from the top bit, AF carry from bit 3 and OF signed overflow at that
@@ -271,7 +353,7 @@ byte. Other flags are preserved.
 
 Each form costs one unit on opcode fetch. Fetch all displacement and
 immediate bytes before reading data. Truncation gives `CPU_FETCH`. A memory
-form of `11` is unsupported. Unmapped byte or word operands give `CPU_MEMORY`
+form of `10` is unsupported. Segment overrides on `11` remain unsupported. Unmapped byte or word operands give `CPU_MEMORY`
 with the original IP, flags and operands intact. A byte fits at `FFFFh`.
 A word there faults. `81 /2` remains unsupported.
 
@@ -314,6 +396,8 @@ DOS selects `GUEST_DOS_DATA` on each CPU entry. It retains the display policy an
 ## Register immediate TEST
 
 Unprefixed `F6 /0` tests a byte register (including AH through BH) or a checked byte at DS, or SS for BP addressing. Fetch the entire displacement and immediate before reading data. A truncated encoding gives `CPU_FETCH` and an unmapped byte gives `CPU_MEMORY` at the original IP with flags and operands intact. The display read policy applies. A mapped byte at `FFFFh` is valid. The byte AND sets SF, ZF and PF and clears CF, OF and AF. Neither operand changes.
+
+`26 F6 /0 ib` selects live ES for all 24 memory forms, including BP. Decode the entire displacement before rejecting register forms and other fields with `CPU_UNSUPPORTED` at the prefix. For a valid form fetch the mask through CS before checking the source under the active data policy. Apply the same byte TEST flags as above. There is no write or writable borrow. Fetch and memory faults preserve the prefix IP, registers, FLAGS and memory. The prefix costs one unit for the whole instruction.
 
 Unprefixed `TEST r16,imm16` (`F7 /0`, `mod=11b`) sets SF, ZF and PF from the word AND, clears CF, OF and AF, and leaves the register and all other flags intact. The immediate is fetched as a checked little-endian word through CS. Reject memory forms after ModR/M and displacement decode, before data access.
 
@@ -449,6 +533,14 @@ Both words may be odd. A word at `FFFEh` fits (SP wraps to zero if popped there)
 
 ## CS word stores
 
+The [segment arithmetic probe](../../tests/fixtures/test-cs-arithmetic.asm)
+keeps CS and DS distinct. CS overrides select code memory even for BP-based
+addresses. Byte MOV stores and CMP reads, word ADD/SUB memory sources
+for registers, ADD/CMP with sign-extended byte and memory DEC retain their
+ordinary operand order. DEC preserves carry. The DS override on C7 /0
+supersedes BP’s SS default. Fetch the full immediate and validate both
+destination bytes before writing. A prefix and its instruction cost one unit.
+
 `MOV r16,CS:m16` (`2E 8B /r`) decodes the effective offset with the original registers, including when the destination supplies the address. The checked data read uses CS even for BP forms. Both bytes must be readable before the destination changes. Success advances IP past the full encoding, costs one unit and preserves FLAGS and memory. A missing displacement or unreadable word restores IP to the prefix. Register sources are unsupported.
 
 `MOV CS:m8,imm8` (`2E C6 /0`) requires a memory destination. Fetch the entire displacement and immediate before checking the destination byte through CS, even for BP addressing. A successful store preserves all flags and registers except IP. The following fetch sees the modified byte. A truncated operand or inaccessible destination leaves memory intact and reports the prefix IP.
@@ -497,7 +589,7 @@ Success changes only IP, SP and the two little-endian return bytes. CS is not pu
 
 Unprefixed `FF /3` (`CALL m16:16`) reads a complete [far pointer](#far-indirect-jumps) from DS or BP-based SS. Decode the displacement before rejecting a register operand. A missing instruction byte gives `CPU_FETCH`. A pointer above FFFCh or an incomplete RAM word gives `CPU_MEMORY`, even if the destination or stack would also fail.
 
-Latch both words before checking the destination byte. An unmapped target yields `CPU_FETCH` before any stack access. As for `9A`, check both SS words before writing either. Save the original CS at SP−2 and the IP after the complete encoding at SP−4. Commit SP−4 and the exact target CS:IP. An overlapping frame can overwrite the pointer safely. SP wraps between words only. A failed push gives `CPU_MEMORY` with both words intact. Preserve FLAGS and all other registers. Charge one unit and restore the opcode IP on faults. Segment overrides remain unsupported for this form.
+Latch both words before checking the destination byte. An unmapped target yields `CPU_FETCH` before any stack access. As for `9A`, check both SS words before writing either. Save the original CS at SP−2 and the IP after the complete encoding at SP−4. Commit SP−4 and the exact target CS:IP. An overlapping frame can overwrite the pointer safely. SP wraps between words only. A failed push gives `CPU_MEMORY` with both words intact. Preserve FLAGS and all other registers. Charge one unit and restore the opcode IP on faults. The ES override `26 FF /3` selects live ES for the entire pointer, including BP-based addresses. The return frame still uses SS. The saved IP includes the prefix, ModR/M and full displacement. A fault restores the prefix IP. Register forms, other overrides and `26 FF /5` remain unsupported.
 
 ## Same-CS returns
 
@@ -524,6 +616,16 @@ the stack. Missing immediate bytes give `CPU_FETCH`.
 
 Fetching either opcode costs one unit, even on failure. Faults leave IP at the opcode and the frame unconsumed. Exact exhaustion on success gives `CPU_BUDGET` at the target. Only the next unit decodes the current bytes there; a later fault does not undo the return.
 
+## Amiga Shell break
+
+The Amiga CLI supplies `host_take_break`. Exec `SetSignal(0, SIGBREAKF_CTRL_C)` returns the old task signals and clears only Ctrl+C. The portable DOS runner checks before the first guest fetch and after each 1,024 charged units while credit remains. POSIX supplies NULL and runs with the original one-million-unit budget. Guest IF, DOS vectors and stdin byte 03h do not control this host signal.
+
+Each refill subtracts at most 1,024 units from the unissued balance. The current grant survives returning INTs. The last grant is 576 units. A refill inside REP continues the decoded operation with its existing registers and IP. A refused refill stops at the next IP or the partial repeat prefix. Once the global balance is spent, ordinary exhaustion applies. See [decision 0034](../decisions/0034-amiga-break.md).
+
+The runner also checks before and after AH=3Fh. A synchronous AmigaDOS `Read` can block until its handler returns. The check then consumes a pending break even if Read failed. Bytes already transferred remain consumed. Loading, host I/O and cleanup have no instruction-time latency bound.
+
+An observed break returns through the CLI's guest RAM and workspace release paths. The CLI prints `ALUDE: Execution interrupted` once and returns 10. A new invocation starts with its own budget and DOS state.
+
 ## Execution bounds
 
 [Whole-segment execution](../decisions/0007-whole-segment-execution.md) is the default. `cpu_run` rejects a malformed map with `CPU_MEMORY` before checking the budget. On a valid map it checks the budget before fetching at CS:IP. An unmapped opcode costs nothing. Every encoding byte and taken target uses the current CS, stack words use SS, and ModR/M memory operands default to SS for BP-based addresses or DS otherwise (including direct disp16). Only [CS memory overrides](#cs-word-stores) and [ES comparisons](#es-comparisons) override the ModR/M default. [ES:LODSB and SS:LODSB](#directional-loads) override the string source, not a ModR/M operand. Register operands and `LEA` require no data access. All 16-bit offsets in that CS are valid targets in a COM run, including the PSP, initial stack and untouched zero-filled memory. Fetch reads current bytes, not a cached image. Falling through EOF or decoding an operand beyond it can consume zeros rather than faulting. For example, `00 00` decodes as `ADD [BX+SI],AL`.
@@ -542,9 +644,9 @@ The CLI maps linear memory from `01FF0h` up to the actual conventional limit. Fo
 
 ## Bounded MZ startup
 
-Only MZ can exceed 65,278 bytes. The complete file must fit in 89,679 bytes with a spare probe byte in the mapped program block after the PSP. For MZ, validate the exact page-derived
-length, header, relocation table, every two-byte fixup, entry inside the image,
-minimum extra paragraphs and initial stack before mutation. Require SP >= 2
+Only MZ can exceed 65,278 bytes. The complete file must fit in 89,679 bytes with a spare probe byte in the mapped program block after the PSP. For MZ, validate the page-derived
+length under the [bounded EOF rule](../decisions/0035-mz-grant.md), header, relocation table, every two-byte fixup, entry inside the image,
+minimum and maximum extra paragraphs and initial stack before mutation. Require SP >= 2
 and a stack top within or immediately above the load area. Reject overlays
 with nonzero overlay number and trailing data. See [decision 24](../decisions/0024-mz.md).
 
@@ -552,7 +654,14 @@ Add 0210h modulo 65536 to each fixup word in table order, slide the module
 over its header and clear the remaining load area. CS and SS are relative to
 0210h with header IP and SP. DS and ES point to the PSP, and the environment
 path is C:\APP.EXE. The host synthetic fixture verifies relocated words
-and status 7. SORT execution remains unverified.
+and status 7. The [bounded grant probe](../../tests/fixtures/grant.asm)
+checks that the exclusive PSP end also names the first free paragraph for
+a small capped image. DOS AH=48h can use this space immediately. Allocate
+the rounded declared payload plus the lesser of maximum extra paragraphs
+and remaining capacity. Reject a shortfall against the minimum. Exclude
+any logically zero-filled EOF tail from relocation and entry checks.
+See [Microsoft SORT](../research/msdos-2.md#redirected-sort-comparison)
+for the observed shape.
 
 
 ## Unsigned word division

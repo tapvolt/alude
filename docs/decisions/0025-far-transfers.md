@@ -32,4 +32,15 @@ Latch the complete offset and segment before writing a possibly overlapping
 return frame. Validate the destination first and both stack slots second,
 then use the same CS and fallthrough IP layout as 9A. This keeps RETF
 compatible with either call and prevents a failed second push from leaving
-a partial frame. Register sources and prefixed far calls remain unsupported.
+a partial frame. Register sources remain unsupported.
+
+## ES source for an indirect far call
+
+At `1035:008E` GREP used `26 FF 5F 1C` with BX=`05EEh` and
+ES=`25DEh`. The four bytes at ES:060Ah selected `0210:008C`.
+Allow the single ES override on memory `FF /3` using the existing checked
+pointer reader and far transfer. ES selects both input words, including
+for BP forms. SS still selects both output words. The saved return address
+is `1035:0092` for that encoding. The [probe](../../tests/fixtures/test-es-far-call.asm)
+checks the same encoding and an odd BP form with a decoy through DS and SS.
+Keep prefixed far JMP and register operands unsupported.

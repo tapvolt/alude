@@ -89,6 +89,56 @@ The harness waits up to 30 seconds for the exact final `psp.txt`, then compares 
 
 Logs and drives remain under `build/kick13.*/`. These are ROM CLI smoke tests, not the CPU suite, a Workbench installation or a physical Amiga test.
 
+## Amiga Shell break
+
+The host recording CLI injects a break in LOOP.COM and before and after a simulated stdin read. It checks status 10, the exact diagnostic, both releases and a clean following launch. The COM suite checks partial and completed REP stores, overwritten code, and an INT loop exhausting exactly one million units. The 68000 adapter probe substitutes SetSignal and checks that a second poll sees no Ctrl+C while Ctrl+D remains pending.
+
+For a manual check on a Kickstart 1.3 Shell, use an isolated test drive with ALUDE and the synthetic fixtures. Run `ALUDE LOOP.COM`, press Ctrl+C during execution and check for `ALUDE: Execution interrupted` and a failing return code. Run `ALUDE HELLO.COM` immediately afterwards and check normal output. Let LOOP.COM run again without a keypress and check for budget exhaustion.
+
+With an authorised local FIND.COM, try `ALUDE FIND.COM Amiga` at the console. Press Ctrl+C while waiting for a line. Record whether the console returns immediately or requires Return or EOF. Check the message and the next HELLO run. Compare with finite redirected input. A handler can keep the process inside Read or consume the signal itself. The scripted ROM smoke checks use finite redirection and do not exercise keyboard delivery.
+
+### Kickstart 1.3 keyboard exercise
+
+A separate local FS-UAE check used the production 68000 executable on an
+emulated A500 with 512 KiB Chip and 512 KiB slow RAM, Kickstart 1.3 revision
+34.5 and a 128 KiB guest. A temporary SDL test driver sent left Ctrl+C to
+the emulator during execution. The CLI script recorded the previous command's
+return code and allowed the script to continue after a failure.
+
+- Both `LOOP.COM` and a synthetic loop filling 64,768 bytes at ES:0200h
+  with `REP STOSB` returned 10 after Ctrl+C alone. A following
+  `ALUDE HELLO.COM` in the same CLI printed the expected greeting and returned 0.
+  The deterministic COM test checks the exact stopping point inside REP.
+- A synthetic DOS handle 0 read of one byte from the console was still
+  blocked 22 seconds after Ctrl+C alone. In a separate boot, pressing Return
+  two seconds after Ctrl+C let the pending break through. ALUDE returned 10
+  and the following HELLO returned 0. **If a console read stays blocked,
+  press Return after Ctrl+C.** Other input handlers can behave differently.
+
+These are emulated keyboard results, separate from the scripted ROM suites.
+They do not establish physical A500 latency or FIND.COM behaviour.
+
+
+### LOOP.COM elapsed time
+
+Local comparison against `e737805`, rebuilding the two CLI binaries with the same project settings. Use an empty HOME and empty S: directory, default RAM, and no input. Measure from immediately before process launch to return with Python `time.perf_counter_ns()`, capturing both streams. Check status 10 and the budget diagnostic on every run. Discard one warm-up per binary, then take the median of five fresh launches. Times include CLI startup and, for vamos, emulator startup. They measure the million-unit loop through exhaustion.
+
+| Command | Before (ms) | With 1,024-unit break checks (ms) |
+|---|---|---|
+| `build/alude build/LOOP.COM` | 18.110, 18.421, 18.217, 18.216, 18.229 (median 18.217) | 18.818, 19.373, 19.755, 19.640, 20.805 (median 19.640) |
+| `build/vamos/bin/vamos -S -C 68000 -m 2048 -V "DF1:$PWD/build/amiga" -V "S:$tmp/S" -- DF1:ALUDE DF1:LOOP.COM` | 7809.343, 8082.338, 7917.768, 7977.779, 7918.370 (median 7918.370) | 7692.010, 7569.481, 7655.017, 7930.274, 7777.959 (median 7692.010) |
+
+The host median rose 1.423 ms and the vamos median fell 226.360 ms. These short samples include scheduling variation. Only the Amiga executable polls Exec. Physical keyboard latency requires a separate interactive check.
+
+For a separate A500 emulation comparison in the configuration above, run a
+finite COM containing `MOV CX,FFFFh; LOOP $; RET` (65,535 LOOP iterations).
+Time the intervals between successive CLI return-code files on the host,
+discarding the first invocation. The three baseline intervals were 40.507,
+40.406 and 40.495 seconds. With break checks they were 40.019, 40.039 and
+40.003 seconds. All runs returned zero. These include CLI and filesystem
+overhead, with 50 ms polling resolution. The sample shows no measurable
+slowdown in that setup and makes no speed claim for a physical Amiga.
+
 ## Running individual checks
 
 For example, run only the settings parser on the host or under vamos:
@@ -212,11 +262,26 @@ Both `make test` and `make test-amiga` run the same [8086 echo probe](../tests/f
 
 In separate checks on POSIX and 68000 vamos, the writer sent `41 00 24 1A 80 FF 0D`, waited for that exact echo, sent `0A 42` and waited again before closing the pipe. Both replies arrived before EOF; the probe then exited 0 without further output. This distinguishes a short transfer from a reader that waits to fill its buffer.
 
-The [68000 adapter test](../tests/amiga_stdin.c) substitutes `Input` and `Read` only. A missing handle must fail without a read. With a handle, each call must pass the original destination and capacity to one `Read` and return its full result (3, 0, −1 or 65,536 for a four-byte request). The DOS layer, not the adapter, rejects the impossible count.
+The [68000 adapter test](../tests/amiga_stdin.c) substitutes `SetSignal`, `Input` and `Read`. A missing handle must fail without a read. With a handle, each call must pass the original destination and capacity to one `Read` and return its full result (3, 0, −1 or 65,536 for a four-byte request). The DOS layer, not the adapter, rejects the impossible count.
 
 On POSIX, closed stdin must give `standard input read failed` at `010Ah`; two bytes at `FFFFh` must give `invalid DOS read buffer` at `0107h` even with empty input. Both require status 10, value `3F`, empty stdout and the exact diagnostic on stderr. The [ownership test](../tests/ownership.c) injects a failed read after RAM fallback and checks release of the original backing and workspace in order.
 
 Both COM suites check full BX before CX, no lookup for a zero request, odd live DS:DX, the last byte at `FFFFh`, offset overrun with extra RAM and a short mapping. A recording reader checks the destination and request size, returns 3 then 1 then 0 for four-byte requests, and injects errors and impossible counts. Tests compare registers, FLAGS, guards, untouched suffix, calls and consumption. A version query followed by a zero-byte read in each round exhausts the shared budget just before `JNZ` at `0111h`. Both CLI suites also check carry and termination for empty requests with BX=0 and `0100h`. The [ROM checks](#kickstart-13-in-fs-uae) cover file redirection through EOF, not injected failures.
+
+### Relative seek on redirected input
+
+[The original seek probe](../tests/fixtures/test-seek-stdin.asm) reads 4,096
+bytes, saves a duplicate and backs up by two bytes on that alias. Compare
+the absolute return position with 4,094 and read through handle zero. Keep
+CRLF, NUL, Ctrl-Z and both high bytes in the comparison. On POSIX use both
+a regular file and a pipe. The pipe must reject the move and retain the
+unread suffix. The current vamos CLI assigns CONSOLE: to inherited stdin.
+It rejects Seek even with a regular file under the host shell. Check that
+error and the unchanged suffix under vamos. The separate 68000 adapter
+probe substitutes Input, IsInteractive and Seek to check the old-position
+return convention, bounds, null input, console and both failure stages.
+Use real AmigaDOS file redirection to test successful seeks. See the
+[FIND target captures](research/msdos-2.md#find-at-a-4-kib-boundary).
 
 ## DOS probes
 

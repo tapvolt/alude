@@ -1,6 +1,6 @@
 # Roadmap
 
-**Phase 2P complete — [redirected TEE](docs/research/tee-reference.md#alude-comparison).** Next: [Phase 2Q — GREP](#phase-2q--grep-on-redirected-input).
+**Microsoft MS-DOS 2.0 — [MORE](docs/research/msdos-2.md#redirected-more-comparison), [SORT](docs/research/msdos-2.md#redirected-sort-comparison) and [FIND](docs/research/msdos-2.md#redirected-find-comparison) verified on redirected inputs, including [FIND at the 4 KiB boundary](docs/research/msdos-2.md#find-at-a-4-kib-boundary).**
 
 ## Phase 0 — foundations
 
@@ -373,8 +373,16 @@
 - [x] Capture [independent FreeDOS output and status](docs/research/tee-reference.md#independent-freedos-reference) for LINES, LAST and EMPTY without switches or file operands.
 - [x] [Match all twelve TEE cases](docs/research/tee-reference.md#alude-comparison) at `51a0f2f` with 13, 11 and 0 bytes and zero status on each configuration. Binary input, named files, append and interactive use remain open.
 
+## Amiga Shell interruption
+
+- [x] Check [Ctrl+C](docs/decisions/0034-amiga-break.md) at bounded execution intervals and around DOS stdin reads. Cover signal consumption, repeated strings, interrupt accounting and cleanup with injected breaks.
+- [x] Verify [Ctrl+C under Kickstart 1.3 emulation](docs/testing.md#kickstart-13-keyboard-exercise) for LOOP, repeated stores, subsequent launches and a blocked console read.
+- [ ] Verify the [FIND.COM procedure](docs/testing.md#amiga-shell-break) on physical hardware.
+
 ## Phase 2Q — GREP on redirected input
 
+- [x] Call through a [checked ES far pointer](docs/architecture/runtime.md#far-indirect-calls) (`26 FF /3`) for GREP at `1035:008E`. The [probe](tests/fixtures/test-es-far-call.asm) checks both return addresses through RETF.
+- [x] [Test an ES byte](docs/architecture/runtime.md#register-immediate-test) with an immediate mask (`26 F6 /0`) at [GREP 1035:0065](docs/research/grep-reference.md#independent-freedos-reference). The [probe](tests/fixtures/test-es-test.asm) checks both branch outcomes and odd BP addressing.
 - [x] Shift a checked [ES word left by one](docs/architecture/runtime.md#es-word-shift-by-one) (`26 D1 /4`) for GREP.
 
 - [x] Read a [direct DS byte](docs/architecture/runtime.md#direct-ax-moves) into AL (`A0 iw`) for GREP at `2F3Ah`. The [probe](tests/fixtures/test-ds-load-al.asm) changes DS between reads at the same offset.
@@ -386,6 +394,10 @@
 
 - [x] Read a checked [translation table byte](docs/architecture/runtime.md#byte-table-lookup) with bare `XLAT` (`D7`) for GREP.
 
+- [x] [Restore five status flags from AH](docs/architecture/runtime.md#store-ah-into-flags) (`9E`) for the 192 KiB GREP stop at IP `28CCh`. The [probe](tests/fixtures/test-sahf.asm) preserves signed overflow across the restore.
+- [x] [Load status flags into AH](docs/architecture/runtime.md#load-flags-into-ah) (`9F`) for the 192 KiB GREP stop at IP `28C1h`. The [probe](tests/fixtures/test-lahf.asm) checks three flag images and preserves AL.
+- [x] [Add a register with carry to a checked RAM word](docs/architecture/runtime.md#add-with-carry) (`11 /r`) for GREP at `0210:08A5`. The [probe](tests/fixtures/test-adc-dest.asm) checks both carry inputs and an odd BP destination.
+- [x] [Add an ES word with carry](docs/architecture/runtime.md#add-with-carry) (`26 13 /r`) for GREP at `0EBB:0322`. The [probe](tests/fixtures/test-es-adc.asm) checks both carry inputs and low-word carry propagation.
 - [x] Add a checked [ES memory word](docs/architecture/runtime.md#es-word-addition) to a register (`26 03 /r`) for GREP.
 
 - [x] Compare an [ES word](docs/architecture/runtime.md#es-comparisons) with a sign-extended immediate byte (`26 83 /7`) for GREP.
@@ -405,7 +417,7 @@
 - [x] Jump through a checked [far pointer](docs/architecture/runtime.md#far-indirect-jumps) (`FF /5`) for GREP startup.
 
 - [x] Resize [owned auxiliary blocks](docs/decisions/0033-paragraphs.md#owned-auxiliary-resize) via AH=4Ah. The [allocation probe](tests/fixtures/allocate.asm) grows two paragraphs to 0200h, shrinks to three and checks first fit.
-- [x] Allocate [DOS paragraphs](docs/decisions/0033-paragraphs.md) with AH=48h after program shrink. Synthetic coverage includes the two-paragraph startup request. GREP comparison pending.
+- [x] Allocate [DOS paragraphs](docs/decisions/0033-paragraphs.md) with AH=48h after program shrink. Synthetic coverage includes the two-paragraph startup request. The [192 KiB trace](docs/research/grep-reference.md#lower-memory-observations) distinguishes paragraph limits from table exhaustion.
 
 - [x] Add a checked word with carry into a register ([`13 /r`](docs/architecture/runtime.md#add-with-carry)) for the GREP copy count.
 
@@ -434,7 +446,17 @@
 - [x] [Verify the package and inspect the source](docs/research/engines.md#freedos-grep--external-research-only). The catalogue lists a 386 minimum. Check the pinned executable's startup requirements before expanding CPU scope.
 - [x] [Capture independent FreeDOS results](docs/research/grep-reference.md#independent-freedos-reference) for `GREP.EXE Alpha` with redirected input. LINES, LAST, MISS and EMPTY returned 7/5/0/0 bytes and statuses 0/0/1/1.
 - [x] Validate [bounded MZ staging](docs/research/grep-reference.md#checked-staging-boundary) with original fixtures. Keep the 65,278-byte COM limit, use the existing arena and retain CPU scope.
-- [ ] Compare the same single literal argument under isolation, host first. Stop at the first difference and reproduce with an original fixture. Keep switches, named input files, interactive use and general regular-expression coverage outside this slice.
+- [x] [Compare GREP Alpha](docs/research/grep-reference.md#alude-comparison) with FreeDOS. All 28 case comparisons matched raw output and status across seven configurations. The earlier build passed at 640 KiB on Linux, vamos and expanded FS-UAE. The SAHF build passed on Linux at 256, 224 and 208 KiB and on a stock emulated A500 at 208 KiB. [Lower-memory observations](docs/research/grep-reference.md#lower-memory-observations) leave the minimum open. Switches, named files, interactive input and broader regular expressions remain outside this slice.
+
+## Microsoft MS-DOS 2.0 — short redirected filters
+
+- [x] Pin [Microsoft’s licence and provenance](docs/research/engines.md#microsoft-ms-dos-20--external-research-only) and [assess all three binaries](docs/research/msdos-2.md#static-assessment). Keep the original downloads external.
+- [x] Compare MORE.COM with independent DOS captures for empty input, one line, two lines and an unterminated line. All 16 comparisons matched, including stock A500 emulation. Preserve the saved-input regression and [measurement protocol](docs/research/msdos-2.md#measurement-protocol).
+- [x] Honour [bounded MZ grants](docs/decisions/0035-mz-grant.md), query the DOS switch character and test CS arithmetic and DS word stores with original fixtures.
+- [x] Match independent Microsoft SORT results for four redirected inputs without switches across six configurations. Keep reverse order and column selection open.
+- [x] Verify the quoted search tail and compare Microsoft FIND.EXE on a match, miss, empty stream and unterminated match. All 16 primary comparisons matched. Separate host controls also matched with DOS redirect padding.
+- [x] [Reposition redirected input](docs/decisions/0036-relative-input.md) via an existing stdin alias. Verify matches before, after and across a 4 KiB read and with CRLF split across reads. All 16 seekable comparisons passed.
+- [ ] Keep paging, named files and physical timings separate. Retain the [GREP baseline](docs/research/grep-reference.md#alude-comparison) and open low-memory questions.
 
 ## Later, not implemented
 

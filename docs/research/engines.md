@@ -125,7 +125,10 @@ through `fwrite` to stdout. A match changes the initial status from 1 to 0.
 A single plain token `Alpha` needs no regular-expression metacharacters.
 The [independent FreeDOS reference](grep-reference.md) captured two matches and
 two no-match statuses. The [MZ inspection](grep-reference.md#static-mz-feasibility-at-51a0f2f)
-identifies a file staging limit before guest execution. ALUDE comparison remains pending.
+identified the original staging limit. The [ALUDE comparison](grep-reference.md#alude-comparison)
+matched the four raw outputs and exit statuses on Linux, 68000 vamos and two
+Kickstart 1.3 profiles. The expanded and stock boots used different reviewed
+builds and guest sizes. Keep the catalogue CPU requirement in the package record.
 
 ## Redistribution gate
 
@@ -143,3 +146,25 @@ The 40,259-byte ZIP has SHA-256
 It starts with `4D 5A`, has one relocation and a 32-byte header.
 Initial CS:IP is load-relative 0000:0000 (file offset 32, `B9 31 10`),
 SS:SP is 033B:0200. The COM format gate rejects it before startup.
+
+## Microsoft MS-DOS 2.0 — external research only
+
+Microsoft’s [archive README](https://github.com/microsoft/MS-DOS/blob/2d04cacc5322951f187bb17e017c12920ac8ebe2/README.md) identifies the 1.25 and 2.0
+sources and compiled binaries as historical material shared with the Computer
+History Museum on 25 March 2014. The pinned directory is **v2.0**. Its
+[distribution notes](https://github.com/microsoft/MS-DOS/blob/2d04cacc5322951f187bb17e017c12920ac8ebe2/v2.0/bin/README.DOC) and
+[source release notes](https://github.com/microsoft/MS-DOS/blob/2d04cacc5322951f187bb17e017c12920ac8ebe2/v2.0/source/README.txt) describe contemporary OEM
+packaging. Microsoft asks that historical files remain static upstream.
+
+The README expressly covers all files, including the binaries, under the
+[root MIT licence](https://github.com/microsoft/MS-DOS/blob/2d04cacc5322951f187bb17e017c12920ac8ebe2/LICENSE). It permits use, study, modification,
+copying, distribution, sublicensing and sale. Copies or substantial portions
+must carry the copyright notice (Copyright (c) Microsoft Corporation.) and
+permission notice. Retain the full licence including the warranty disclaimer
+if redistributing. The README separately reserves trademark rights. This
+assessment covers only the pinned repository material. The DOS reference
+media, emulator and Kickstart ROM have separate terms.
+
+Keep downloads, disassembly, guest drives and captures outside this checkout.
+Use original probes in the build. No upstream program, source or include file
+is needed to build or distribute ALUDE. See the [inventory and comparison](msdos-2.md).

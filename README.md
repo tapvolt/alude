@@ -25,7 +25,7 @@ DF1:ALUDE DF1:SUM.COM
 
 | Area | Current support |
 | --- | --- |
-| Programs | 16-bit `.COM` files up to 65,278 bytes. No DOS `.EXE` loader. |
+| Programs | 16-bit `.COM` files up to 65,278 bytes. [Bounded MZ files](docs/architecture/runtime.md#bounded-mz-startup) share this file limit. |
 | CPU | A [subset of the 8086](docs/architecture/instruction-coverage.md), including arithmetic, branches, loops, calls, stack operations, string copies, [directional loads](docs/architecture/runtime.md#directional-loads), [byte stores](docs/architecture/runtime.md#directional-byte-stores) and [byte scans](docs/architecture/runtime.md#directional-byte-scans). |
 | DOS services | Command-line arguments, a [fixed DOS 3.30 version reply](docs/architecture/runtime.md#dos-version), [guest drive and directory queries](docs/architecture/runtime.md#current-drive-and-directory), [reading and setting interrupt vectors](docs/architecture/runtime.md#guest-interrupt-vectors), [redirected standard input](docs/architecture/runtime.md#counted-stdin), standard output, [20 launch-local stream slots](docs/architecture/runtime.md#redirected-stream-handles) with close and duplication, and exit codes. No guest file access. |
 | BIOS | Only [INT 1Ah/AH=00h](docs/architecture/runtime.md#fixed-bios-ticks). It always reports nominal noon, not a running clock. |
@@ -219,7 +219,7 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation. They r
 - **Verified:** [SORT](docs/research/sort-reference.md#phase-2n--redirected-sort-acceptance) matched four FreeDOS ASCII cases with redirected stdin and stdout, including duplicates and a final line without CRLF. The stock 512 KiB Chip-only A500 profile used 128 KiB guest RAM. SORT falls back when the collation table is unavailable.
 - **Verified:** [MORE](docs/research/more-reference.md#alude-comparison) matched FreeDOS on three short redirected cases across all four environments. Each input CRLF became CR CR LF. The unterminated final line stayed unterminated. Interactive paging remains untested.
 - **Verified:** [TEE](docs/research/tee-reference.md#alude-comparison) preserved all 13, 11 and 0 bytes with zero exit status across four configurations. This covers redirected streams without file operands.
-- **Next:** [GREP with one literal pattern](ROADMAP.md#phase-2q--grep-on-redirected-input). Check the documented 386 requirement and capture independent FreeDOS results first.
+- **Next:** [GREP with one literal pattern](ROADMAP.md#phase-2q--grep-on-redirected-input). The [FreeDOS reference](docs/research/grep-reference.md) is ready. The 89,679-byte executable exceeds the current staging limit.
 - **Later:** broaden DOS executable support and add controlled filesystem access and interactive text applications. Graphics and more advanced CPU support are longer-term goals.
 
 The [roadmap](ROADMAP.md) tracks individual milestones, test results and outstanding work.

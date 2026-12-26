@@ -376,7 +376,8 @@
 ## Phase 2Q — GREP on redirected input
 
 - [x] [Verify the package and inspect the source](docs/research/engines.md#freedos-grep--external-research-only). The catalogue lists a 386 minimum. Check the pinned executable's startup requirements before expanding CPU scope.
-- [ ] Confirm execution scope and capture independent FreeDOS raw stdout and exit status for `GREP.EXE Alpha <INPUT.TXT >RESULT.TXT`. Use `Alpha\r\nBeta\r\n`, `Beta\r\nAlpha`, `Beta\r\n` and zero bytes. Record exact echo and separate status controls for each.
+- [x] [Capture independent FreeDOS results](docs/research/grep-reference.md#independent-freedos-reference) for `GREP.EXE Alpha` with redirected input. LINES, LAST, MISS and EMPTY returned 7/5/0/0 bytes and statuses 0/0/1/1.
+- [ ] Validate [bounded MZ staging](docs/research/grep-reference.md#proposed-staging-boundary) with original fixtures. Keep the 65,278-byte COM limit, use the existing arena and retain CPU scope.
 - [ ] Compare the same single literal argument under isolation, host first. Stop at the first difference and reproduce with an original fixture. Keep switches, named input files, interactive use and general regular-expression coverage outside this slice.
 
 ## Later, not implemented

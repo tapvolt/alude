@@ -123,9 +123,9 @@ In `GREP.C`, the first non-option argument supplies the pattern. With no
 remaining filenames the stdin branch calls `grep(0)`. Matching lines go
 through `fwrite` to stdout. A match changes the initial status from 1 to 0.
 A single plain token `Alpha` needs no regular-expression metacharacters.
-The [proposed comparison](../../ROADMAP.md#phase-2q--grep-on-redirected-input)
-requires an independent capture of actual DOS text-mode bytes and status.
-This was a static inspection only. No GREP executable was run.
+The [independent FreeDOS reference](grep-reference.md) captured two matches and
+two no-match statuses. The [MZ inspection](grep-reference.md#static-mz-feasibility-at-51a0f2f)
+identifies a file staging limit before guest execution. ALUDE comparison remains pending.
 
 ## Redistribution gate
 

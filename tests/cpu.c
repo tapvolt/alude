@@ -765,6 +765,7 @@ static void display_geometry(void)
         {{0x26, 0xa1, 0x4b, 0}, CPU_BUDGET}, /* odd ES word */
         {{0xf6, 6, 0x3a, 0, 0xff}, CPU_BUDGET}, /* synthetic DS:003A */
         {{0x26, 0x3a, 6, 0x4a, 0}, CPU_BUDGET}, /* AL versus synthetic zero */
+        {{0x19, 6, 0x3a, 0}, CPU_MEMORY}, /* read-modify-write requires RAM */
         {{0x26, 0xa1, 0x4d, 0}, CPU_MEMORY},
         {{0x26, 0xa0, 0x49, 0}, CPU_MEMORY},
         {{0xa1, 0x3d, 0}, CPU_MEMORY},
@@ -3855,7 +3856,8 @@ static void split_faults(void)
         {{0x1b, 0x6e, 0}, 3, 0x303, 0x3202, CPU_MEMORY},
         {{0x1b, 0x06, 1, 3}, 4, 0x303, 0x1202, CPU_MEMORY},
         {{0x18}, 1, 0x303, 1, CPU_UNSUPPORTED},
-        {{0x19}, 1, 0x303, 1, CPU_UNSUPPORTED},
+        {{0x19, 0x6e, 0}, 3, 0x303, 0x3202, CPU_MEMORY},
+        {{0x19, 0x06, 1, 3}, 4, 0x303, 0x1202, CPU_MEMORY},
         {{0x1a}, 1, 0x303, 1, CPU_UNSUPPORTED},
         {{0xf6, 0x46, 0, 1}, 4, 0x303, 0x3201, CPU_MEMORY},
         {{0xf6, 0x06, 1, 3, 1}, 5, 0x303, 0x1201, CPU_MEMORY},
@@ -6800,6 +6802,50 @@ static void test_byte_immediate(void)
     assert(segment[0xffff] == 0xfe);
 }
 
+static void sbb_word_destinations(void)
+{
+    for (unsigned carry = 0; carry < 2; ++carry) {
+        Cpu cpu = copy_cpu;
+        cpu.reg[CX] = 1;
+        cpu.flags = 0x0202 | carry;
+        memcpy(segment + COM_ENTRY, "\x19\xc9", 2);
+        check_adc(cpu, CX, 2, carry ? 0xffff : 0, carry ? 0x095 : 0x044);
+    }
+    Cpu cpu = copy_cpu;
+    cpu.reg[AX] = 0x8000;
+    cpu.reg[DX] = 0x7fff;
+    cpu.flags = 0x0203;
+    memcpy(segment + COM_ENTRY, "\x19\xd0", 2); /* AX minus DX minus CF */
+    check_adc(cpu, AX, 2, 0, 0x854);
+    memcpy(segment + COM_ENTRY, "\x1b\xd0", 2); /* DX minus AX minus CF */
+    check_adc(cpu, DX, 2, 0xfffe, 0x881);
+
+    for (unsigned bp = 0; bp < 2; ++bp) {
+        GuestMemory map = split_map();
+        cpu = split_cpu;
+        cpu.reg[bp ? BP : BX] = 0x301;
+        cpu.flags = 0x0203;
+        Cpu expected = cpu;
+        /* The source register also supplies the odd destination address. */
+        memcpy(segment, bp ? "\x19\x6e\x00" : "\x19\x1f", bp ? 3 : 2);
+        memcpy(segment + 0x1200, "[\x02\x03]", 4);
+        memcpy(segment + 0x3200, "[\x01\x03]", 4);
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.ip += bp ? 3 : 2;
+        expected.flags = bp ? 0x0297 : 0x0246;
+        check_cpu(&cpu, &expected);
+        check_windows(bp ? "[\x02\x03]" : "[\x00\x00]", "[Ee]",
+                      bp ? "[\xff\xff]" : "[\x01\x03]");
+    }
+
+    /* FFFFh plus borrow wraps, but CF remains set. */
+    cpu = copy_cpu;
+    cpu.reg[DX] = 0xffff;
+    cpu.flags = 0x0203;
+    memcpy(segment + COM_ENTRY, "\x19\xd0", 2);
+    check_adc(cpu, AX, 2, 1, CPU_FLAG_CF | CPU_FLAG_AF);
+}
+
 static void sbb_word_sources(void)
 {
     static const struct {
@@ -7024,6 +7070,7 @@ int main(void)
     shift_ch_by_cl();
     es_word_add();
     test_byte_immediate();
+    sbb_word_destinations();
     sbb_word_sources();
     sbb_wrapped_borrow();
     adc_high_byte();

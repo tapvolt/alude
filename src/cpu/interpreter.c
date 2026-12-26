@@ -1178,7 +1178,8 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 flags_logic(cpu, result, 16);
             }
         } else if (op <= 0x03 ||
-                   (op >= 0x08 && op <= 0x0b) || op == 0x1b ||
+                   (op >= 0x08 && op <= 0x0b) ||
+                   op == 0x19 || op == 0x1b ||
                    (op >= 0x20 && op <= 0x23) ||
                    (op >= 0x28 && op <= 0x2b) ||
                    (op >= 0x30 && op <= 0x33) ||
@@ -1228,7 +1229,7 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             } else if ((op & 0xf8u) == 0x08u) {
                 result = destination | source;
                 flags_logic(cpu, result, bits);
-            } else if (op == 0x1b) {
+            } else if (op == 0x19 || op == 0x1b) {
                 result = sbb_word(cpu, destination, source);
             } else if ((op & 0xf8u) == 0x20u) {
                 result = destination & source;

@@ -338,6 +338,8 @@
 
 ## Phase 2P — TEE without file operands
 
+- [x] Support checked SBB r/m16,r16 (`19 /r`) after the TEE stream query.
+
 - [x] Classify [redirected streams](docs/decisions/0032-stream-info.md) for AX=4400h.
 
 - [x] Support register-first [ES byte comparison](docs/architecture/runtime.md#es-comparisons) (`26 3A /r`) for TEE.

@@ -30,7 +30,7 @@ org 0x100
 
     mov bx, 1
     mov ax, 0x8000
-    stc
+    cmp bx, 2
     sbb ax, [source]    ; equal words with incoming borrow
     jnc failed
     cmp ax, 0xffff
@@ -39,6 +39,22 @@ org 0x100
     mov si, marker
     test byte [si], 1
     jz failed
+
+    mov dx, 0
+    mov cx, 1
+    cmp cx, cx
+    sbb cx, cx
+    test dl, 0x80
+    jz redirected
+    jmp failed
+redirected:
+    cmp cx, 0
+    jne failed
+    mov cx, 1
+    cmp cx, word 2
+    sbb cx, cx
+    cmp cx, 0xffff
+    jne failed
 
     mov dx, message
     mov cx, message_end - message

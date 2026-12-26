@@ -469,6 +469,11 @@ There is no INT 0 dispatch. Byte DIV and signed IDIV remain unsupported.
 
 Register ADC (10 /r) samples both byte operands before writing the destination.
 Word SBB subtracts the source and incoming CF from the original destination.
+Unprefixed `19 /r` takes a word register source and a register or memory destination.
+Read the entire destination through checked RAM before changing flags and write
+the low word back at the original address. BP forms use SS and others use DS.
+Synthetic display reads cannot supply a writable operand. A partial word faults
+without changing either byte, flags or registers. `18` and `1A` remain unsupported.
 `1B /r` takes a register destination and a register or checked memory word
 through SS for BP forms and DS otherwise. Read the source before updating
 the register or flags. A truncated displacement gives `CPU_FETCH` and an

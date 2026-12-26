@@ -377,6 +377,8 @@
 
 - [x] Compare a word register against [ES memory](docs/architecture/runtime.md#es-comparisons) (`26 3B /r`) during GREP startup.
 
+- [x] Increment a checked [ES byte](docs/architecture/runtime.md#es-byte-increment) (`26 FE /0`) for GREP.
+
 - [x] Subtract a checked [ES word](docs/architecture/runtime.md#es-word-subtraction) from a register (`26 2B /r`) for GREP.
 
 - [x] Mask GREP stream bytes with [ES AND and OR](docs/architecture/runtime.md#es-byte-masks) (`26 80 /4` and `/1`).

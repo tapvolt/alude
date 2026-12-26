@@ -40,6 +40,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | ES memory override | `26` with direct `MOV AL,ES:moffs8` (`A0 iw`), `MOV AX,ES:moffs16` (`A1 iw`) and `MOV ES:moffs8,AL` (`A2 iw`), ADD (`01`), MOV (`88`, `89`, `8A`, `8B`, `8C /0` and `8C /3` memory-only ES and DS stores, `8E /0` memory-only ES load through old ES, `C6 /0`, `C7 /0`), OR (`0B`), [SUB r16,ES:m16](runtime.md#es-word-subtraction) (`2B`, memory only), LES (`C4`) and memory-only CALL (`FF /2`) and PUSH (`FF /6`) |
 | [Memory POP](runtime.md#popping-a-word-into-memory) | Unprefixed `POP m16` (`8F /0`, `mod` ≠ `11b`), DS or BP-based SS destination only |
 | Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 (`40`–`4F`) and r/m8 (`FE /0`, `/1`) |
+| [ES byte increment](runtime.md#es-byte-increment) | `INC ES:m8` (`26 FE /0`), 24 memory forms, CF preserved. |
 | [ES byte masks](runtime.md#es-byte-masks) | `AND m8,imm8` (`26 80 /4`) and `OR m8,imm8` (`26 80 /1`), each with 24 memory forms. |
 | [ES comparisons](runtime.md#es-comparisons) | `CMP m8,imm8` (`26 80 /7 ib`, 24 forms), `CMP m16,imm16` (`26 81 /7 iw`, 24 forms), `CMP m8,r8` (`26 38 /r`), `CMP r8,m8` (`26 3A /r`) and `CMP r16,m16` (`26 3B /r`), each with 24 addresses × 8 registers. Both operands are read-only. |
 | [Memory word increment and decrement](runtime.md#decrementing-a-memory-word) | Unprefixed `INC m16` (`FF /0`) and `DEC m16` (`FF /1`), all 24 memory forms. |
@@ -142,7 +143,7 @@ code and zero-filled space past EOF. A byte fetch at `FFFFh` advances IP to
 odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
 byte to `0000h`; this is an intentional safety difference from an 8086.
 
-Unsupported: segment overrides other than the CS store, ES comparisons, word subtraction and byte masks, `26 AC`, `36 AC`, `36 A3`, `36 89 /r`, `36 8C /2`, `36 8C /3` and `36 8E /3`, prefix chains,
+Unsupported: segment overrides other than the CS store, ES comparisons, word subtraction, byte increment and byte masks, `26 AC`, `36 AC`, `36 A3`, `36 89 /r`, `36 8C /2`, `36 8C /3` and `36 8E /3`, prefix chains,
 MOV to CS, `POP SS`, `POPF`, `IRET`, `HLT`, guest free (AH=49h), 80186+ instructions,
 guest handler dispatch, other BIOS calls, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
@@ -175,6 +176,8 @@ The [test-only load probe](../../tests/fixtures/test-lods.asm) checks SI, AH pre
 The [ES:LODSB probe](../../tests/fixtures/test-es-lodsb.asm) loads ES through the original ES from PSP:002Ch (`26 8E 06 2C 00`). With CX=0, `26 AC` at `010Fh` reads `C` from ES:0004, then `AC` at `011Bh` reads zero from DS:0005 rather than `:` from the environment. The probe checks AX and SI after each load, writes `ES LODSB OK` plus CRLF and returns via the PSP.
 
 The [SS:LODSB probe](../../tests/fixtures/test-ss-lodsb.asm) loads SS one paragraph above DS. `36 AC` at `010Eh` reads `S` at SS:01B7 rather than `D` at DS:01B7. Bare `AC` at `0112h` reads `d` at DS:01B8 rather than `s`. It restores SS and checks both bytes, AH and SI. The probe then uses `36 A3` through the shifted SS, restores SS, checks the stored word and its DS decoy, repeats the check with `36 8C 17` at `0151h` using BX and SS, verifies the original SP via `36 89 67 04` at `016Ah`, checks the direct DS store `36 8C 1E` at `0185h` through SS, restores DS from that word with `36 8E 1E` at `019Dh`, prints `SS LODSB OK` plus CRLF and returns via the PSP.
+
+The [ES increment probe](../../tests/fixtures/test-es-inc.asm) uses `26 FE 07` to increment zero with carry set, then increments FFh through BP with carry clear. It checks both flags, the DS and SS decoy and the surrounding bytes before printing `ES INC OK` plus CRLF.
 
 The [ES word comparison probe](../../tests/fixtures/test-es-word-cmp.asm) executes `26 3B 57 06` with DX and the ES word both zero. It takes JAE and verifies ZF. An odd BP-based ES word then produces signed overflow without borrow. The probe checks DX and the source before printing `ES WORD CMP OK` plus CRLF.
 

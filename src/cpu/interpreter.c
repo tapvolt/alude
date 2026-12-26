@@ -89,6 +89,13 @@ static void flags_sub(Cpu *cpu, unsigned a, unsigned b, unsigned result,
         cpu->flags = (uint16_t)((cpu->flags & ~CPU_FLAG_CF) | old_cf);
 }
 
+static uint8_t increment_byte(Cpu *cpu, unsigned value)
+{
+    unsigned result = value + 1u;
+    flags_add(cpu, value, 1, result, 8, 1);
+    return (uint8_t)result;
+}
+
 static unsigned sbb_word(Cpu *cpu, unsigned a, unsigned b)
 {
     unsigned borrow = cpu->flags & CPU_FLAG_CF;
@@ -546,12 +553,21 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
                            next != 0xc4 && next != 0x80 && next != 0x81 && next != 0x38 && next != 0x3a &&
                            next != 0x8b && next != 0x0b && next != 0x2b && next != 0x3b &&
                            next != 0xc6 && next != 0x88 &&
-                           next != 0xff))
+                           next != 0xfe && next != 0xff))
         return CPU_UNSUPPORTED;
     if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
         return CPU_FETCH;
     if (next == 0xc4)
         return load_far_pointer(cpu, memory, &modrm, cpu->es, &cpu->es);
+    if (next == 0xfe) { /* INC ES:m8 */
+        uint8_t *target;
+        if (!modrm.is_memory || modrm.reg != 0)
+            return CPU_UNSUPPORTED;
+        if (!guest_borrow_mut(memory, cpu->es, modrm.offset, 1, &target))
+            return CPU_MEMORY;
+        *target = increment_byte(cpu, *target);
+        return CPU_OK;
+    }
     if (next == 0xff) { /* Near CALL or PUSH through ES */
         uint16_t word;
         if (!modrm.is_memory || (modrm.reg != 2 && modrm.reg != 6))
@@ -1061,11 +1077,12 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             stop = read_rm(cpu, memory, GUEST_RAM_ONLY, &modrm, 8, &a);
             if (stop != CPU_OK)
                 goto fault;
-            result = modrm.reg ? (a - 1u) & 0xffu : a + 1u;
-            if (modrm.reg)
+            if (modrm.reg) {
+                result = (a - 1u) & 0xffu;
                 flags_sub(cpu, a, 1, result, 8, 1);
-            else
-                flags_add(cpu, a, 1, result, 8, 1);
+            } else {
+                result = increment_byte(cpu, a);
+            }
             stop = write_rm(cpu, memory, &modrm, 8, result);
             if (stop != CPU_OK)
                 goto fault;

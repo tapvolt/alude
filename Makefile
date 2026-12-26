@@ -94,7 +94,7 @@ PROBES = build/test-allocate.com build/test-ioctl.com build/test-dbcs.com build/
 	build/test-stc.com build/test-cli-sti.com build/test-adc.com build/test-shift-cl.com build/test-not.com \
 	build/test-neg.com build/test-unpack.com build/test-segments.com build/test-cs-store.com \
 	build/test-version.com build/test-drive.com build/test-environment.com build/test-moffs.com \
-	build/test-mov-imm-mem.com build/test-es-cmp.com build/test-es-word-cmp.com build/test-ds-stack.com \
+	build/test-mov-imm-mem.com build/test-es-cmp.com build/test-es-inc.com build/test-es-word-cmp.com build/test-ds-stack.com \
 	build/test-pop-mem.com build/test-jmp-indirect.com build/test-call-indirect.com build/test-push-cs.com \
 	build/test-retf.com build/test-push-rm.com build/test-dec-mem.com build/test-xchg-mem.com \
 	build/test-bios-ticks.com build/test-resize.com build/test-vectors.com build/test-set-vectors.com \
@@ -173,6 +173,8 @@ build/test-environment.com: tests/fixtures/test-environment.asm | build
 build/test-moffs.com: tests/fixtures/test-moffs.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-mov-imm-mem.com: tests/fixtures/test-mov-imm-mem.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-es-inc.com: tests/fixtures/test-es-inc.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-es-word-cmp.com: tests/fixtures/test-es-word-cmp.asm | build
 	$(NASM) -f bin -o $@ $<

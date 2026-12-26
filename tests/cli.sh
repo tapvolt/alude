@@ -340,6 +340,7 @@ check_probe_line build/test-ss-lodsb.com 'SS LODSB OK'
 check_probe_line build/test-mov-imm-mem.com 'MOV IMM MEM OK'
 check_probe_line build/test-es-cmp.com 'ES CMP OK'
 check_probe_line build/test-es-word-cmp.com 'ES WORD CMP OK'
+check_probe_line build/test-es-inc.com 'ES INC OK'
 check_output 'MOV SS OK\r\n' build/test-mov-ss.com
 check_output 'CLI STI OK\r\n' build/test-cli-sti.com
 check_output 'SHIFT CL OK\r\n' build/test-shift-cl.com
@@ -409,6 +410,7 @@ check_probe_line build/test-ss-lodsb.com 'SS LODSB OK'
 check_probe_line build/test-mov-imm-mem.com 'MOV IMM MEM OK'
 check_probe_line build/test-es-cmp.com 'ES CMP OK'
 check_probe_line build/test-es-word-cmp.com 'ES WORD CMP OK'
+check_probe_line build/test-es-inc.com 'ES INC OK'
 check_output 'MOV SS OK\r\n' build/test-mov-ss.com
 check_output 'CLI STI OK\r\n' build/test-cli-sti.com
 check_output 'SHIFT CL OK\r\n' build/test-shift-cl.com

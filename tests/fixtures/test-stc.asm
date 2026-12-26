@@ -17,6 +17,13 @@ carry_set:
     cmp dx, 1
     jne failed
 
+    cmc                 ; equal CMP left CF clear and ZF set
+    jnc failed
+    jnz failed
+    cmc
+    jc failed
+    jnz failed
+
     mov dx, message
     mov ah, 0x09
     int 0x21

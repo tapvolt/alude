@@ -42,7 +42,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 (`40`–`4F`) and r/m8 (`FE /0`, `/1`) |
 | [ES comparisons](runtime.md#es-comparisons) | `CMP m8,imm8` (`26 80 /7 ib`, 24 forms), `CMP m16,imm16` (`26 81 /7 iw`, 24 forms), `CMP m8,r8` (`26 38 /r`) and `CMP r8,m8` (`26 3A /r`), each with 24 addresses × 8 registers. Both operands are read-only. |
 | [Memory word increment and decrement](runtime.md#decrementing-a-memory-word) | Unprefixed `INC m16` (`FF /0`) and `DEC m16` (`FF /1`), all 24 memory forms. |
-| [Set carry](runtime.md#set-carry) | Unprefixed `STC` (`F9`), one byte and one unit. Sets CF without changing any other FLAGS bit. `CLC` and `CMC` remain unsupported. |
+| [Set carry](runtime.md#set-carry) | Unprefixed `STC` (`F9`) sets CF and `CMC` (`F5`) complements it. Both cost one unit, advance IP by one and preserve every other flag. `CLC` remains unsupported. |
 | [Guest interrupt flag](runtime.md#guest-interrupt-flag) | Unprefixed `CLI` (`FA`) clears IF and `STI` (`FB`) sets IF. Neither masks software `INT` or affects host interrupts. |
 | [Add with carry](runtime.md#add-with-carry) | `ADC r16,r16` (`11 /r`), `ADC r/m8,imm8` (`80 /2 ib`) and `ADC r/m16,sign-extended imm8` (`83 /2 ib`) |
 | [Word shifts](runtime.md#word-shifts-by-cl) | Register `SHL r16,imm8` (`C1 E0`–`C1 E7`, 80186+), unprefixed `SHL`/`SAL r16,CL` (`D3 E0`–`D3 E7`) and `SHR r16,CL` (`D3 E8`–`D3 EF`), plus `SHL r16,1` (`D1 E0`–`D1 E7`) and `SHR r16,1` (`D1 E8`–`D1 EF`) |
@@ -183,7 +183,7 @@ The [repeat store probe](../../tests/fixtures/test-rep-stosb.asm) clears four by
 
 The [REPNE SCASB probe](../../tests/fixtures/test-repne-scasb.asm) loads ES from PSP:002Ch and searches `C:\APP.COM`. `F2 AE` at `010Dh` finds the NUL going forward (DI=`000Fh`, CX=2); at `0124h` it finds `C` going backward from `M` (DI=`000Ah`, CX=7). At `0139h` the count runs out just before that `C` (DI=`000Bh`, CX=0). The probe checks ZF before comparing DI or CX, prints `REPNE SCASB OK` plus CRLF and returns via the PSP.
 
-The [STC probe](../../tests/fixtures/test-stc.asm) starts with `XOR AX,AX`. `F9` at `0102h` sets carry and leaves ZF set, so neither `JNC` nor `JNZ` branches. `F9` at `0107h` keeps carry set for a taken `JC`. After `MOV DX,0`, `ADC DX,0` (`83 D2 00` at `010Fh`) must yield 1 with carry clear. The probe prints `STC OK` plus CRLF and returns via the PSP.
+The [STC probe](../../tests/fixtures/test-stc.asm) starts with `XOR AX,AX`. `F9` at `0102h` sets carry and leaves ZF set, so neither `JNC` nor `JNZ` branches. `F9` at `0107h` keeps carry set for a taken `JC`. After `MOV DX,0`, `ADC DX,0` (`83 D2 00` at `010Fh`) must yield 1 with carry clear. Two `CMC` instructions exercise both carry branches while preserving ZF. The probe prints `STC OK` plus CRLF and returns via the PSP.
 
 The [CLI/STI probe](../../tests/fixtures/test-cli-sti.asm) executes `CLI` at `010Dh`, queries DOS with `INT 21h` at `010Eh` and executes `STI` at `0114h`. It checks carry and zero before and after `STI`, the version reply and the original stack. Only the C tests inspect IF directly. These offsets are specific to the probe.
 

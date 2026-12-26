@@ -777,6 +777,12 @@ printf '\373\364' > "$image" # STI; HLT
 reject 'unsupported opcode (IP=0101, value=F4)'
 printf '\372\315\020' > "$image" # CLI; INT 10h
 reject 'unsupported interrupt (IP=0101, value=10)'
+printf '\365\365\303' > "$image" # CMC twice; RET
+check_output '' "$image"
+printf '\370' > "$image" # CLC
+reject 'unsupported opcode (IP=0100, value=F8)'
+printf '\363\365' > "$image" # REP CMC
+reject 'unsupported opcode (IP=0100, value=F3)'
 printf '\371\303' > "$image" # STC; RET via the PSP
 check_output '' "$image"
 printf '\363\371' > "$image" # REP STC

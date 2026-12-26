@@ -375,6 +375,8 @@
 
 ## Phase 2Q — GREP on redirected input
 
+- [x] Complement carry with [CMC](docs/architecture/runtime.md#set-carry) (`F5`) for GREP startup.
+
 - [x] Support checked [immediate far CALL](docs/decisions/0025-far-transfers.md) (`9A`) for GREP startup.
 
 - [x] Store DS through checked SS memory (`36 8C /3`) during GREP startup.

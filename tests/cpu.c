@@ -6170,10 +6170,31 @@ static void direction_and_interrupt_flags(void)
     assert(!memcmp(code, "\xfd\xfa\xfa\xfb\xfb\xfa\xfc\xfb", sizeof code));
 }
 
+static void complement_carry(void)
+{
+    uint8_t code[] = {0xf5, 0xf5};
+    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    static const uint16_t flags[] = {0, 1, 0xffff, 0xfffe, 0x5a5a, 0xa5a5};
+    for (size_t i = 0; i < sizeof flags / sizeof flags[0]; ++i) {
+        Cpu cpu = split_cpu;
+        cpu.flags = flags[i];
+        Cpu expected = cpu;
+        for (unsigned n = 0; n < 2; ++n) {
+            size_t budget = 1;
+            uint8_t value;
+            assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+            expected.ip++;
+            expected.flags ^= CPU_FLAG_CF;
+            check_cpu(&cpu, &expected);
+        }
+        assert(cpu.flags == flags[i] && code[0] == 0xf5 && code[1] == 0xf5);
+    }
+}
+
 static void unsupported_flags(uint8_t follower)
 {
-    /* CMC, CLC and prefixes before STC, CLI or STI. */
-    static const uint8_t ops[] = {0xf5, 0xf8, 0x26, 0x2e, 0x36, 0x3e, 0xf0, 0xf2, 0xf3};
+    /* CLC and prefixes before CMC, STC, CLI or STI. */
+    static const uint8_t ops[] = {0xf8, 0x26, 0x2e, 0x36, 0x3e, 0xf0, 0xf2, 0xf3};
     GuestMemory map = limited(split_map(), 2);
     for (size_t i = 0; i < sizeof ops; ++i) {
         Cpu cpu = split_cpu;
@@ -7489,12 +7510,16 @@ int main(void)
     flag_effect(0xf9, CPU_FLAG_CF, 1);
     flag_effect(0xfa, CPU_FLAG_IF, 0);
     flag_effect(0xfb, CPU_FLAG_IF, 1);
+    complement_carry();
+    flag_bounds(0xf5, 0x0202, 0x0203);
+    flag_bounds(0xf5, 0x0203, 0x0202);
     flag_bounds(0xf9, 0x0202, 0x0203);
     flag_bounds(0xfa, 0x0202, 0x0002);
     flag_bounds(0xfb, 0x0002, 0x0202);
     stc_consumers();
     interrupt_flags();
     direction_and_interrupt_flags();
+    unsupported_flags(0xf5);
     unsupported_flags(0xf9);
     unsupported_flags(0xfa);
     unsupported_flags(0xfb);

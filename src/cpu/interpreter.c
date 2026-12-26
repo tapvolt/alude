@@ -673,8 +673,8 @@ CpuStop cpu_run_with_data(Cpu *cpu, GuestMemory *memory, size_t *budget,
             stop = movs(cpu, memory, op == 0xa5 ? 2 : 1, mode);
             if (stop != CPU_OK)
                 goto fault;
-        } else if (op == 0xaf) { /* SCASW */
-            stop = scasw(cpu, memory, mode);
+        } else if (op == 0xae || op == 0xaf) { /* SCASB / SCASW */
+            stop = op == 0xae ? scasb(cpu, memory, mode) : scasw(cpu, memory, mode);
             if (stop != CPU_OK)
                 goto fault;
         } else if (op == 0xaa || op == 0xab) { /* STOSB / STOSW */

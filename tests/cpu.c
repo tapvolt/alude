@@ -4227,6 +4227,7 @@ static void split_faults(void)
         {{0xaa}, 1, 0x303, 0x2201, CPU_MEMORY}, /* ES:0301 just outside despite spare backing */
         {{0xf3, 0xab}, 2, 0x303, 0x2202, CPU_MEMORY}, /* missing follower or short word */
         {{0xf3, 0xaa}, 2, 0x303, 0x2201, CPU_MEMORY},
+        {{0xae}, 1, 0x303, 0x2201, CPU_MEMORY},
         {{0xf2, 0xae}, 2, 0x303, 0x2201, CPU_MEMORY}, /* first scan byte unmapped */
         {{0x26, 0xac}, 2, 0x303, 0x2201, CPU_MEMORY}, /* DS:0301 mapped, ES:0301 just outside */
         {{0x36, 0xac}, 2, 0x303, 0x3201, CPU_MEMORY}, /* DS and ES mapped, SS:0301 just outside */
@@ -4995,6 +4996,59 @@ static void rep_stosb_alias_fetch(void)
         }
         check_cpu(&cpu, &expected);
     }
+}
+
+static void single_scasb(void)
+{
+    static const struct {
+        uint8_t al, byte;
+        uint16_t flags;
+    } cases[] = {
+        {0x33, 0x33, 0x0044}, /* zero, even parity */
+        {0x00, 0x01, 0x0095}, /* FF, borrow and auxiliary borrow */
+        {0x80, 0x01, 0x0810}, /* positive overflow, odd parity */
+        {0x7f, 0xff, 0x0881}  /* negative overflow and borrow */
+    };
+    segment[COM_ENTRY] = 0xae;
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        for (unsigned variant = 0; variant < 4; ++variant) {
+            Cpu cpu = copy_cpu;
+            cpu.ds = 0xffff;
+            cpu.reg[AX] = 0xa500 | cases[i].al;
+            cpu.reg[CX] = variant & 1 ? 0x1234 : 0;
+            cpu.reg[DI] = variant & 2 ? 0 : 0xffff;
+            cpu.flags = (variant & 1 ? 0xffff : 0x0202) & ~CPU_FLAG_DF;
+            if (variant & 2)
+                cpu.flags |= CPU_FLAG_DF;
+            segment[cpu.reg[DI]] = cases[i].byte;
+            Cpu expected = cpu;
+            expected.ip++;
+            expected.reg[DI] = variant & 2 ? 0xffff : 0;
+            expected.flags = (cpu.flags & ~0x08d5u) | cases[i].flags;
+            assert(step(&cpu, com_map) == CPU_BUDGET);
+            check_cpu(&cpu, &expected);
+            assert(segment[cpu.reg[DI] ? 0 : 0xffff] == cases[i].byte);
+            assert(segment[COM_ENTRY] == 0xae);
+        }
+    }
+
+    Cpu cpu = copy_cpu;
+    cpu.es = 0x40;
+    cpu.reg[DI] = 0x4a;
+    cpu.reg[AX] = 0x5a00;
+    cpu.reg[CX] = 0;
+    cpu.flags = 0x0202;
+    Cpu expected = cpu;
+    assert(step(&cpu, com_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    size_t budget = 1;
+    uint8_t value;
+    assert(cpu_run_with_data(&cpu, &com_map, &budget, &value, GUEST_DISPLAY_UNAVAILABLE)
+           == CPU_BUDGET && !budget);
+    ++expected.ip;
+    ++expected.reg[DI];
+    expected.flags = 0x0246;
+    check_cpu(&cpu, &expected);
 }
 
 static void repe_scasb(void)
@@ -7035,7 +7089,8 @@ static void repeat_budget(void)
 static void repeat_faults(void)
 {
     static const uint8_t forms[][3] = {
-        {0xae}, {0x26, 0xf2, 0xae}, {0x2e, 0xf2, 0xae},
+        {0x26, 0xae}, {0x2e, 0xae}, {0x36, 0xae}, {0x3e, 0xae},
+        {0x26, 0xf2, 0xae}, {0x2e, 0xf2, 0xae},
         {0x36, 0xf2, 0xae}, {0x3e, 0xf2, 0xae}, {0xf0, 0xf2, 0xae},
         {0xf2, 0xf2, 0xae}, {0xf3, 0xf2, 0xae},
         {0xf3, 0xf3}, {0xf3, 0xfc}, {0xf3, 0x40},
@@ -7712,6 +7767,7 @@ int main(void)
     rep_stosb_faults();
     rep_stosb_budget();
     rep_stosb_alias_fetch();
+    single_scasb();
     repe_scasb();
     directional_repne_scasb();
     repne_scasb_flags();

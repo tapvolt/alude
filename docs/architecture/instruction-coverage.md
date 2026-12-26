@@ -27,7 +27,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Memory exchange](runtime.md#exchanging-a-register-and-memory) | Unprefixed `XCHG m16,r16` (`87 /r`, all 24 memory forms × 8 registers). No byte memory exchange or `LOCK`. |
 | [Directional byte copies](runtime.md#directional-byte-copies) | `STD` (`FD`), `CLD` (`FC`), `MOVSB` (`A4`), `REP MOVSB` (`F3 A4`), `MOVSW` (`A5`), `REP MOVSW` (`F3 A5`) |
 | [Directional stores](runtime.md#directional-byte-stores) | `STOSB` (`AA`), `STOSW` (`AB`), both with optional `F3` repeat. AL or AX to ES:DI only |
-| [Directional byte scans](runtime.md#directional-byte-scans) | `REPE SCASB` (`F3 AE`) and `REPNE SCASB` (`F2 AE`, also `REPNZ SCASB`), AL compared with ES:DI, bare `SCASW` (`AF`) and `REPE SCASW` (`F3 AF`) compare AX with ES:DI |
+| [Directional byte scans](runtime.md#directional-byte-scans) | Bare `SCASB` (`AE`), `REPE SCASB` (`F3 AE`) and `REPNE SCASB` (`F2 AE`, also `REPNZ SCASB`), AL compared with ES:DI, bare `SCASW` (`AF`) and `REPE SCASW` (`F3 AF`) compare AX with ES:DI |
 | [Repeated byte comparison](runtime.md#execution-bounds) | `REPE CMPSB` (`F3 A6`), DS:SI compared with ES:DI |
 | [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) through DS:SI; `ES:LODSB` (`26 AC`, AL) through ES:SI and `SS:LODSB` (`36 AC`, AL) through SS:SI |
 | [Word pushes](runtime.md#pushing-a-register-or-memory-word) | Unprefixed `PUSH imm8` (`6A ib`, sign-extended word, 80186+), `PUSH r16` (`50`–`57`) and `PUSH r/m16` (`FF /6`), all eight registers and all 24 memory forms |
@@ -74,7 +74,7 @@ decrements CX. Stop at CX=0 or on a match for REPNE or mismatch for REPE, retain
 `F2` accepts only `AE`, `F3` only `A4`, `A5`, `A6`, `AA`, `AB`, `AE` or `AF`, `36` only `AC`, `A3` or memory forms of `89 /r`, `8C /2` and `8C /3`, and `26` only `AC` or the
 ES memory forms listed above. A missing
 follower gives `CPU_FETCH`; any other follower gives `CPU_UNSUPPORTED` at
-the prefix before accessing data. Unsupported forms include bare `AE`,
+the prefix before accessing data. Unsupported forms include
 `F2 AF`, bare `CMPSB`, `CMPSW`, `F2 AB`, `F2 AA`, `F2 A4`, repeated loads
 and segment overrides on string stores or scans.
 
@@ -181,7 +181,7 @@ The [test-only STOSB probe](../../tests/fixtures/test-stosb.asm) loads ES from P
 
 The [repeat store probe](../../tests/fixtures/test-rep-stosb.asm) clears four bytes forward, writes two exclamation marks backward and stores two copies of AX through ES with `REP STOSW`. It checks the resulting words through DS. It prints `REP STOSB OK` plus CRLF and returns via the PSP.
 
-The [REPNE SCASB probe](../../tests/fixtures/test-repne-scasb.asm) loads ES from PSP:002Ch and searches `C:\APP.COM`. `F2 AE` at `010Dh` finds the NUL going forward (DI=`000Fh`, CX=2); at `0124h` it finds `C` going backward from `M` (DI=`000Ah`, CX=7). At `0139h` the count runs out just before that `C` (DI=`000Bh`, CX=0). The probe checks ZF before comparing DI or CX, prints `REPNE SCASB OK` plus CRLF and returns via the PSP.
+The [REPNE SCASB probe](../../tests/fixtures/test-repne-scasb.asm) loads ES from PSP:002Ch and searches `C:\APP.COM`. `F2 AE` at `010Dh` finds the NUL going forward (DI=`000Fh`, CX=2); at `012Ah` it finds `C` going backward from `M` (DI=`000Ah`, CX=7). At `013Fh` the count runs out just before that `C` (DI=`000Bh`, CX=0). The final bare `AE` at `0186h` checks equality and a one-byte advance with CX still zero. The probe checks ZF before comparing DI or CX, prints `REPNE SCASB OK` plus CRLF and returns via the PSP.
 
 The [STC probe](../../tests/fixtures/test-stc.asm) starts with `XOR AX,AX`. `F9` at `0102h` sets carry and leaves ZF set, so neither `JNC` nor `JNZ` branches. `F9` at `0107h` keeps carry set for a taken `JC`. After `MOV DX,0`, `ADC DX,0` (`83 D2 00` at `010Fh`) must yield 1 with carry clear. The final pair of `CLC` instructions checks both incoming carry states with `JC` and `JNC` while retaining ZF. Two `CMC` instructions exercise both carry branches while preserving ZF. With BX=3 and carry initially clear, `CMC; RCR BX,1; SHR BX,1` yields `4000h` with carry set. The probe prints `STC OK` plus CRLF and returns via the PSP.
 

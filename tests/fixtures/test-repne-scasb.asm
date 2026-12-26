@@ -61,6 +61,15 @@ equal:
     cmp cx, 0
     jne failed
 
+    mov di, words
+    mov al, 1
+    scasb                   ; CX is zero, compare anyway
+    jne failed
+    cmp di, words + 1
+    jne failed
+    cmp cx, 0
+    jne failed
+
     mov dx, message
     mov ah, 0x09
     int 0x21

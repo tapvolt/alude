@@ -159,6 +159,8 @@ Fetching `AA` costs one unit. An unmapped destination gives `CPU_MEMORY` at `AA`
 
 ## Directional byte scans
 
+Bare `SCASB` (`AE`) compares AL minus one checked ES:DI byte regardless of CX or incoming ZF. Replace CF, PF, AF, ZF, SF and OF, preserving the remaining flags, AX, CX and memory. DI advances by one with DF clear or retreats by one with DF set, wrapping at 16 bits. Success advances IP by one. An inaccessible byte leaves IP, DI and flags intact. Either attempt costs one unit. Segment overrides are unsupported.
+
 Bare SCASW (AF) subtracts the checked ES:DI word from AX for flags only,
 then steps DI by two according to DF. CX is untouched.
 
@@ -456,7 +458,7 @@ Fetching either opcode costs one unit, even on failure. Faults leave IP at the o
 
 IP wraps after a byte at `FFFFh` or a word at `FFFEh`. Words starting at `FFFFh`, including immediates and displacements, never wrap: they fault before either byte is accessed. A bad instruction operand fetch reports `CPU_FETCH` at the instruction start; a bad stack or data access reports `CPU_MEMORY`.
 
-Fetching the first byte of an instruction costs one unit. That is the entire cost of `STC`, `CLI`, `STI`, `STD`, `CLD`, bare `MOVSB`, `MOVSW`, `SCASW`, `STOSB`, `STOSW`, `LODSB`, `ES:LODSB`, `SS:LODSB` and `LODSW`. For all eight repeats the prefix pays for the first attempt or an empty repeat. Charge before each additional attempt, following [decision 0006](../decisions/0006-repeat-budget.md). A completed `REP MOVSB`, `REP MOVSW`, `REP STOSB` or `REP STOSW` costs `max(1, initial CX)` units. A completed `REPE SCASW`, `REPE SCASB`, `REPNE SCASB` or `REPE CMPSB` costs `max(1, comparisons performed)`.
+Fetching the first byte of an instruction costs one unit. That is the entire cost of `STC`, `CLI`, `STI`, `STD`, `CLD`, bare `MOVSB`, `MOVSW`, `SCASB`, `SCASW`, `STOSB`, `STOSW`, `LODSB`, `ES:LODSB`, `SS:LODSB` and `LODSW`. For all eight repeats the prefix pays for the first attempt or an empty repeat. Charge before each additional attempt, following [decision 0006](../decisions/0006-repeat-budget.md). A completed `REP MOVSB`, `REP MOVSW`, `REP STOSB` or `REP STOSW` costs `max(1, initial CX)` units. A completed `REPE SCASW`, `REPE SCASB`, `REPNE SCASB` or `REPE CMPSB` costs `max(1, comparisons performed)`.
 
 If another byte is needed after *k* successful attempts, exhaustion gives `CPU_BUDGET` before that access (*k* units spent). A failed access instead gives `CPU_MEMORY` (*k* + 1 units spent). Both leave IP at the prefix, CX counting the remaining elements and DI at the next element. `MOVSB`, `MOVSW` and `CMPSB` also advance SI. Completed writes stand. The scan and comparison retain the last comparison flags or the original FLAGS if no comparison completed.
 

@@ -34,6 +34,7 @@ int dos_program_capacity(const DosBlocks *blocks, uint16_t psp, uint16_t *paragr
  * failures leave both the partition and any output unchanged. */
 typedef enum { DOS_BLOCK_OK, DOS_BLOCK_INVALID, DOS_BLOCK_NO_MEMORY } DosBlockResult;
 
+int dos_largest_free(const DosBlocks *blocks, uint16_t psp, uint16_t *largest);
 DosBlockResult dos_allocate(DosBlocks *blocks, uint16_t psp, uint32_t count, uint16_t *start);
 DosBlockResult dos_resize(DosBlocks *blocks, uint16_t psp, uint16_t start, uint32_t count);
 DosBlockResult dos_free(DosBlocks *blocks, uint16_t psp, uint16_t start);

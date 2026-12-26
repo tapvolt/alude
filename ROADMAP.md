@@ -375,6 +375,8 @@
 
 ## Phase 2Q — GREP on redirected input
 
+- [x] Allocate [DOS paragraphs](docs/decisions/0033-paragraphs.md) with AH=48h after program shrink. Synthetic coverage includes the two-paragraph startup request. GREP comparison pending.
+
 - [x] Rotate a word register right through carry by one ([`D1 /3`](docs/architecture/runtime.md#word-shifts-by-cl)) for GREP startup.
 
 - [x] Complement carry with [CMC](docs/architecture/runtime.md#set-carry) (`F5`) for GREP startup.

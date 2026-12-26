@@ -52,7 +52,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | Relative control flow | Short and near relative `JMP` (`EB`, `E9`), all short `Jcc`, `LOOP`, `LOOPE`, `LOOPNE`, `JCXZ` |
 | [Near indirect call](runtime.md#near-indirect-calls) | Unprefixed `CALL r/m16` (`FF /2`), absolute offset from a register or a DS or BP-based SS word. The ES override `26 FF /2` reads a memory word through ES. Both push only the fall-through IP. |
 | [Near indirect jump](runtime.md#near-indirect-jumps) | Unprefixed `JMP r/m16` (`FF /4`), absolute offset from a register or a DS or BP-based SS word. Only IP changes. |
-| Interrupt boundary | `INT imm8`; runtime handles `1Ah/AH=00h` ([fixed BIOS ticks](runtime.md#fixed-bios-ticks)), `20h`, `21h/AH=02h`, `09h`, `19h`/`47h` ([current drive and directory](runtime.md#current-drive-and-directory)), `25h`/`35h` ([set/get interrupt vector](runtime.md#guest-interrupt-vectors)), `30h` ([DOS version](runtime.md#dos-version)), `3Eh`/`45h`/`46h` ([close, duplicate and force duplicate](runtime.md#redirected-stream-handles)), `3Fh` ([stdin aliases](runtime.md#counted-stdin)), `40h` ([stdout aliases](runtime.md#counted-stdout)), `4Ah` ([program block resize](runtime.md#program-block-resize)) and `4Ch` |
+| Interrupt boundary | `INT imm8`; runtime handles `1Ah/AH=00h` ([fixed BIOS ticks](runtime.md#fixed-bios-ticks)), `20h`, `21h/AH=02h`, `09h`, `19h`/`47h` ([current drive and directory](runtime.md#current-drive-and-directory)), `25h`/`35h` ([set/get interrupt vector](runtime.md#guest-interrupt-vectors)), `30h` ([DOS version](runtime.md#dos-version)), `3Eh`/`45h`/`46h` ([close, duplicate and force duplicate](runtime.md#redirected-stream-handles)), `3Fh` ([stdin aliases](runtime.md#counted-stdin)), `40h` ([stdout aliases](runtime.md#counted-stdout)), `48h` ([paragraph allocation](runtime.md#paragraph-allocation)), `4Ah` ([program block resize](runtime.md#program-block-resize)) and `4Ch` |
 
 The model implements CF, PF, AF, ZF, SF and OF with reference-style eager
 updates. `MOV`, `LEA`, `LES`, `LDS`, `XCHG` and `NOT` preserve all flags; `INC` and `DEC` preserve CF.
@@ -142,7 +142,7 @@ odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
 byte to `0000h`; this is an intentional safety difference from an 8086.
 
 Unsupported: segment overrides other than the CS store, ES comparisons, `26 AC`, `36 AC`, `36 A3`, `36 89 /r`, `36 8C /2` and `36 8C /3`, prefix chains,
-MOV to CS, `POP SS`, indirect far calls and jumps, `POPF`, `IRET`, `HLT`, guest allocation/free (AH=48h/49h), 80186+ instructions,
+MOV to CS, `POP SS`, indirect far calls and jumps, `POPF`, `IRET`, `HLT`, guest free (AH=49h), 80186+ instructions,
 guest handler dispatch, other BIOS calls, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
 except repeats cost [one per byte attempted](../decisions/0006-repeat-budget.md)
@@ -208,6 +208,8 @@ The [drive probe](../../tests/fixtures/test-drive.asm) queries AH=19h at `0104h`
 The [version probe](../../tests/fixtures/test-version.asm) saves CS in DX and at `CS:0145h` before INT 21h/AH=30h at `0109h`. It checks both version bytes and the saved segment, then repeats the query with AL=`FFh`, nonzero BX and CX and carry set. Only after checking AX=`1E03h`, BX=CX=0 and preserved carry does it print `DOS 3.30` plus CRLF via AH=09h and return via the PSP.
 
 The [BIOS tick probe](../../tests/fixtures/test-bios-ticks.asm) executes `CD 1A` at `0110h` and `0137h`, first with CF and ZF set, then both clear. It checks AX=0 and CX:DX=`000C:0058` both times. Guest `MOV` instructions save DX at DS:018B and CX at DS:018F after the first query. The probe checks those odd words, their guards, BX and SP, prints `BIOS TICKS OK` plus CRLF and returns via the PSP.
+
+The [allocation probe](../../tests/fixtures/allocate.asm) checks the initial FFFFh request, shrinks to 80h paragraphs, allocates two at 0280h and reads back the final byte through ES. It verifies PSP:0002 and prints `ALLOC OK` plus CRLF.
 
 The [resize probe](../../tests/fixtures/test-resize.asm) saves the launch end and subtracts ES to get the program size. It calls INT 21h/AH=4Ah at `0112h` with that size, at `0126h` with `1000h`, at `0139h` with one paragraph too many and at `014Ah` to restore the original size. It checks carry immediately, AX/BX on failure, the unchanged launch word, SP and the zero return word before printing `RESIZE OK` plus CRLF and returning via the PSP.
 

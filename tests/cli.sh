@@ -850,9 +850,8 @@ printf '\264\073\315\041' > "$image"
 reject 'unsupported INT 21h function (IP=0102, value=3B)'
 printf '\264\075\315\041' > "$image"
 reject 'unsupported INT 21h function (IP=0102, value=3D)'
-# Program resize does not enable allocation or free.
-printf '\264\110\315\041' > "$image"
-reject 'unsupported INT 21h function (IP=0102, value=48)'
+check_output 'ALLOC OK\r\n' build/test-allocate.com
+# Free remains unsupported.
 printf '\264\111\315\041' > "$image"
 reject 'unsupported INT 21h function (IP=0102, value=49)'
 # BX=0: JC skips HLT, then AH=4Ch returns the guest error in AL.

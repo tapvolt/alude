@@ -607,31 +607,90 @@ static void resize_service(size_t program_bytes, uint16_t maximum)
         assert(bytes[i] == 0xa5);
 }
 
-static void resize_internal_errors(void)
+static void check_allocate(DosBlocks *blocks, uint16_t count, uint16_t segment,
+                           uint16_t largest)
 {
-    /* A full synthetic table cannot split the program. This is not a guest
-     * request for too many paragraphs. Then invalidate the partition. */
-    DosBlocks blocks = {&memory, 0x0200, 0x0218, 8, {
+    DosBlocks before;
+    memcpy(&before, blocks, sizeof before);
+    Cpu cpu = sentinel;
+    cpu.reg[AX] = 0x48ff;
+    cpu.reg[BX] = count;
+    cpu.flags |= CPU_FLAG_CF;
+    Cpu expected = cpu;
+    if (segment) {
+        expected.reg[AX] = segment;
+        expected.flags &= ~CPU_FLAG_CF;
+    } else {
+        expected.reg[AX] = 8;
+        expected.reg[BX] = largest;
+        cpu.flags &= ~CPU_FLAG_CF;
+    }
+    assert(!dos_allocate_memory(&cpu, blocks));
+    check_cpu(&cpu, &expected);
+    if (!segment)
+        assert(!memcmp(&before, blocks, sizeof before));
+}
+
+static void allocation_service(void)
+{
+    GuestMemory map = {bytes, sizeof bytes, 0x1ff0, 16 + 647168};
+    Cpu cpu;
+    DosBlocks blocks;
+    memset(bytes, 0xa5, sizeof bytes);
+    assert(guest_write8(&map, PSP_SEGMENT, COM_ENTRY, 0xc3));
+    assert(!com_start(&cpu, &blocks, &map, 647168, 1, NULL, 0));
+    check_allocate(&blocks, 0xffff, 0, 0);
+    check_resize(&blocks, PSP_SEGMENT, 0x23de, 0);
+    check_allocate(&blocks, 0, 0, 0x7a22);
+    check_allocate(&blocks, 0xffff, 0, 0x7a22);
+    check_allocate(&blocks, 2, 0x25de, 0);
+    assert(blocks.records[2].kind == DOS_AUXILIARY && blocks.records[2].owner == PSP_SEGMENT);
+    assert(blocks.records[2].count == 2);
+    uint16_t word;
+    assert(guest_read16(&map, PSP_SEGMENT, 2, &word) && word == 0xa000);
+    assert(guest_write16(&map, 0x25de, 29, 0xbeef));
+    assert(guest_read16(&map, 0x25de, 29, &word) && word == 0xbeef);
+    assert(guest_read16(&map, 0x25de, 31, &word) && word == 0xa5a5);
+    cpu.es = PSP_SEGMENT;
+    cpu.reg[BX] = 0x23df;
+    assert(!dos_resize_program(&cpu, &blocks));
+    assert((cpu.flags & CPU_FLAG_CF) && cpu.reg[AX] == 8 && cpu.reg[BX] == 0x23de);
+    check_allocate(&blocks, 0x7a20, 0x25e0, 0);
+    check_allocate(&blocks, 1, 0, 0);
+    check_environment(&map);
+}
+
+static void full_partition(void)
+{
+    DosBlocks blocks = {&memory, 0x0200, 0x021a, 8, {
         {0x0200, 17, DOS_PROGRAM, 0x0200}, {0x0211, 1, DOS_RESERVED, 0},
-        {0x0212, 1, DOS_FREE, 0}, {0x0213, 1, DOS_RESERVED, 0},
-        {0x0214, 1, DOS_FREE, 0}, {0x0215, 1, DOS_RESERVED, 0},
-        {0x0216, 1, DOS_FREE, 0}, {0x0217, 1, DOS_RESERVED, 0}
+        {0x0212, 3, DOS_FREE, 0}, {0x0215, 1, DOS_RESERVED, 0},
+        {0x0216, 1, DOS_FREE, 0}, {0x0217, 1, DOS_RESERVED, 0},
+        {0x0218, 1, DOS_FREE, 0}, {0x0219, 1, DOS_RESERVED, 0}
     }};
+    check_allocate(&blocks, 4, 0, 3);
+    check_allocate(&blocks, 1, 0, 3); /* First fit requires a split. */
+    check_allocate(&blocks, 3, 0x212, 0);
     Cpu cpu = sentinel;
     cpu.es = PSP_SEGMENT;
     cpu.reg[AX] = 0x4aff;
     cpu.reg[BX] = 16;
     Cpu expected = cpu;
-    for (unsigned invalid = 0; invalid <= 1; ++invalid) {
-        blocks.records[0].owner = invalid ? 0 : PSP_SEGMENT;
-        DosBlocks before;
-        memcpy(&before, &blocks, sizeof before);
-        const char *error = dos_resize_program(&cpu, &blocks);
-        assert(error && !strcmp(error, invalid ? "invalid DOS program block" : "DOS program resize failed"));
-        check_cpu(&cpu, &expected);
-        assert(!memcmp(&before, &blocks, sizeof before));
-        check_output(NULL, 0);
-    }
+    DosBlocks before;
+    memcpy(&before, &blocks, sizeof before);
+    assert(!dos_resize_program(&cpu, &blocks));
+    expected.flags |= CPU_FLAG_CF;
+    expected.reg[AX] = 8;
+    expected.reg[BX] = 17;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(&before, &blocks, sizeof before));
+
+    blocks.records[7].owner = PSP_SEGMENT;
+    memcpy(&before, &blocks, sizeof before);
+    assert(dos_resize_program(&cpu, &blocks));
+    assert(dos_allocate_memory(&cpu, &blocks));
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(&before, &blocks, sizeof before));
 }
 
 static DosVector check_vector(const DosVectors *vectors, uint8_t number,
@@ -1348,7 +1407,8 @@ int main(void)
     resize_service(66560, 0x1040);
     resize_service(253952, 0x3e00);
     resize_service(647168, 0x9e00);
-    resize_internal_errors();
+    allocation_service();
+    full_partition();
     DosVector *pairs = malloc(DOS_VECTOR_COUNT * sizeof *pairs);
     assert(pairs);
     vector_services(pairs);
@@ -1359,8 +1419,20 @@ int main(void)
     tick_runs(pairs);
     tick_vector(pairs);
     tick_faults(pairs);
+    /* Each launch starts fully owned and returns the same first allocation. */
+    static const uint8_t allocate[] = {
+        0xbb, 1, 0, 0xb4, 0x48, 0xcd, 0x21, 0x72, 1, 0xf4,
+        0xbb, 0x80, 0, 0xb4, 0x4a, 0xcd, 0x21, 0x73, 1, 0xf4,
+        0xbb, 2, 0, 0xb4, 0x48, 0xcd, 0x21, 0x73, 1, 0xf4,
+        0x3d, 0x80, 2, 0x74, 1, 0xf4, 0xcd, 0x20
+    };
+    for (unsigned run = 0; run < 2; ++run) {
+        ComResult allocation = readonly_run(pairs, allocate, sizeof allocate);
+        assert(!allocation.error && !allocation.value);
+    }
     resize_runs(pairs);
     resize_budget(pairs);
+    interrupt_budget(pairs, 0x48, 0x48, 0x21);
     stream_info(pairs);
     handle_changes();
     handle_aliases();

@@ -88,7 +88,7 @@ build/test-ownership: tests/ownership.c build/test-main.o $(CLI_CORE) $(CLI_HEAD
 	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude $< build/test-main.o $(CLI_CORE) -o $@
 
 # Binary probes for tests only, not part of the Amiga deployment.
-PROBES = build/test-ioctl.com build/test-dbcs.com build/test-date.com build/test-handles.com build/test-display.com build/test-psp.com build/test-write.com build/test-stdin.com build/test-copy.com \
+PROBES = build/test-allocate.com build/test-ioctl.com build/test-dbcs.com build/test-date.com build/test-handles.com build/test-display.com build/test-psp.com build/test-write.com build/test-stdin.com build/test-copy.com \
 	build/test-relocate.com build/test-xchg.com build/test-lods.com build/test-es-lodsb.com \
 	build/test-ss-lodsb.com build/test-stosb.com build/test-rep-stosb.com build/test-repne-scasb.com \
 	build/test-stc.com build/test-cli-sti.com build/test-adc.com build/test-shift-cl.com build/test-not.com \
@@ -108,6 +108,8 @@ PROBES = build/test-ioctl.com build/test-dbcs.com build/test-date.com build/test
 	build/test-startup-single-word.com build/test-startup-quoted-limit.com \
 	build/test-startup-quoted-second.com build/test-startup-quoted-middle.com \
 	build/test-startup-quoted-pair.com
+build/test-allocate.com: tests/fixtures/allocate.asm | build
+	$(NASM) -f bin -o $@ $<
 build/test-handles.com: tests/fixtures/handles.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-ioctl.com: tests/fixtures/ioctl.asm | build

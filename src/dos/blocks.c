@@ -66,6 +66,20 @@ int dos_program_capacity(const DosBlocks *blocks, uint16_t psp, uint16_t *paragr
     return 1;
 }
 
+int dos_largest_free(const DosBlocks *blocks, uint16_t psp, uint16_t *largest)
+{
+    if (!largest || !validated_program(blocks, psp))
+        return 0;
+    /* The program occupies at least 16 paragraphs, so every free run fits BX. */
+    *largest = 0;
+    for (unsigned i = 0; i < blocks->used; ++i) {
+        const DosBlock *block = &blocks->records[i];
+        if (block->kind == DOS_FREE && block->count > *largest)
+            *largest = (uint16_t)block->count;
+    }
+    return 1;
+}
+
 static DosBlockResult commit(DosBlocks *blocks, const DosBlocks *next, uint16_t psp)
 {
     if (!validated_program(next, psp))

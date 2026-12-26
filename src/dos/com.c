@@ -210,6 +210,35 @@ void dos_get_vector(Cpu *cpu, const DosVectors *vectors)
     cpu->reg[BX] = pair.offset;
 }
 
+static void insufficient_memory(Cpu *cpu, uint16_t maximum)
+{
+    cpu->reg[AX] = 8;
+    cpu->reg[BX] = maximum;
+    cpu->flags |= CPU_FLAG_CF;
+}
+
+const char *dos_allocate_memory(Cpu *cpu, DosBlocks *blocks)
+{
+    uint16_t start, largest;
+    uint16_t count = cpu->reg[BX];
+    if (!dos_largest_free(blocks, PSP_SEGMENT, &largest))
+        return "invalid DOS program block";
+    if (!count || count > largest) {
+        insufficient_memory(cpu, largest);
+        return NULL;
+    }
+    DosBlockResult result = dos_allocate(blocks, PSP_SEGMENT, count, &start);
+    if (result == DOS_BLOCK_INVALID)
+        return "DOS allocation failed";
+    if (result == DOS_BLOCK_NO_MEMORY) {
+        insufficient_memory(cpu, largest);
+        return NULL;
+    }
+    cpu->reg[AX] = start;
+    cpu->flags &= ~CPU_FLAG_CF;
+    return NULL;
+}
+
 const char *dos_resize_program(Cpu *cpu, DosBlocks *blocks)
 {
     uint16_t maximum;
@@ -221,15 +250,14 @@ const char *dos_resize_program(Cpu *cpu, DosBlocks *blocks)
     if (cpu->es != PSP_SEGMENT || count < PSP_PARAGRAPHS) {
         cpu->reg[AX] = 9; /* Invalid block */
         cpu->flags |= CPU_FLAG_CF;
-    } else if (count > maximum) {
-        cpu->reg[AX] = 8; /* Insufficient contiguous space */
-        cpu->reg[BX] = maximum;
-        cpu->flags |= CPU_FLAG_CF;
     } else {
-        /* The launch layout needs at most one additional free record. */
-        if (dos_resize(blocks, PSP_SEGMENT, cpu->es, count) != DOS_BLOCK_OK)
+        DosBlockResult result = dos_resize(blocks, PSP_SEGMENT, cpu->es, count);
+        if (result == DOS_BLOCK_INVALID)
             return "DOS program resize failed";
-        cpu->flags &= ~CPU_FLAG_CF;
+        if (result == DOS_BLOCK_NO_MEMORY)
+            insufficient_memory(cpu, maximum);
+        else
+            cpu->flags &= ~CPU_FLAG_CF;
     }
     return NULL;
 }
@@ -374,6 +402,8 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
             result.error = dos_input(&cpu, memory, &handles);
         else if (result.value == 0x47)
             result.error = dos_current_directory(&cpu, memory);
+        else if (result.value == 0x48)
+            result.error = dos_allocate_memory(&cpu, &blocks);
         else if (result.value == 0x4a)
             result.error = dos_resize_program(&cpu, &blocks);
         else

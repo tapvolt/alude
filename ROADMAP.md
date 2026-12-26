@@ -375,6 +375,8 @@
 
 ## Phase 2Q — GREP on redirected input
 
+- [x] Store SS through checked SS memory (`36 8C /2`) for GREP startup.
+
 - [x] Support [direct AX stores through SS](docs/architecture/runtime.md#direct-ax-moves) (`36 A3 iw`) at GREP startup.
 
 - [x] [Verify the package and inspect the source](docs/research/engines.md#freedos-grep--external-research-only). The catalogue lists a 386 minimum. Check the pinned executable's startup requirements before expanding CPU scope.

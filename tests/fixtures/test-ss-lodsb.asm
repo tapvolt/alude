@@ -31,6 +31,17 @@ org 0x100
     cmp word [store + 16], ax
     jne failed
 
+    mov ax, dx
+    inc ax
+    mov bx, saved
+    mov ss, ax
+    mov [ss:bx], ss
+    mov ss, dx
+    cmp word [saved], 0
+    jne failed
+    cmp word [saved + 16], ax
+    jne failed
+
     mov dx, message
     mov ah, 0x09
     int 0x21
@@ -45,3 +56,4 @@ source db 'Dd'
     db 'Ss'
 message db 'SS LODSB OK', 13, 10, '$'
 store: times 18 db 0
+saved: times 18 db 0

@@ -451,6 +451,22 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         return CPU_FETCH;
     if (next == 0xac)
         return lods(cpu, memory, prefix == 0x36 ? cpu->ss : cpu->es, 1, mode);
+    if (next == 0x8c) { /* MOV SS:m16,SS or MOV ES:m16,ES/DS */
+        if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
+            return CPU_FETCH;
+        if (!modrm.is_memory)
+            return CPU_UNSUPPORTED;
+        uint16_t target, source;
+        if (prefix == 0x36 && modrm.reg == 2) {
+            target = source = cpu->ss;
+        } else if (prefix == 0x26 && (modrm.reg == 0 || modrm.reg == 3)) {
+            target = cpu->es;
+            source = modrm.reg == 0 ? cpu->es : cpu->ds;
+        } else {
+            return CPU_UNSUPPORTED;
+        }
+        return guest_write16(memory, target, modrm.offset, source) ? CPU_OK : CPU_MEMORY;
+    }
     if (prefix == 0x36 && next == 0xa3)
         return direct_move(cpu, memory, mode, cpu->ss, next);
     if (prefix == 0x26 && (next == 0xa0 || next == 0xa1 || next == 0xa2)) { /* ES direct MOV */
@@ -471,7 +487,7 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
     if (prefix != 0x26 || (next != 0x01 && next != 0x89 && next != 0x8a && next != 0xc7 &&
                            next != 0xc4 && next != 0x80 && next != 0x81 && next != 0x38 && next != 0x3a &&
                            next != 0x8b && next != 0x0b && next != 0xc6 && next != 0x88 &&
-                           next != 0xff && next != 0x8c))
+                           next != 0xff))
         return CPU_UNSUPPORTED;
     if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
         return CPU_FETCH;
@@ -516,13 +532,8 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         return guest_write8(memory, cpu->es, modrm.offset, source)
             ? CPU_OK : CPU_MEMORY;
     }
-    if (next == 0x89 || next == 0x8c || next == 0xc7) { /* MOV a word through ES */
+    if (next == 0x89 || next == 0xc7) { /* MOV a word through ES */
         uint16_t source = cpu->reg[modrm.reg];
-        if (next == 0x8c) {
-            if (modrm.reg != 0 && modrm.reg != 3)
-                return CPU_UNSUPPORTED;
-            source = modrm.reg == 0 ? cpu->es : cpu->ds;
-        }
         if (next == 0xc7 && !fetch_word(memory, cpu->cs, &cpu->ip, &source))
             return CPU_FETCH;
         if (!modrm.is_memory || (next == 0xc7 && modrm.reg != 0))

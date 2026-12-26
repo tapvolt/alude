@@ -338,6 +338,8 @@
 
 ## Phase 2P — TEE without file operands
 
+- [x] Support register-first [ES byte comparison](docs/architecture/runtime.md#es-comparisons) (`26 3A /r`) for TEE.
+
 - [x] Report [unavailable DBCS lead-byte table](docs/decisions/0031-dbcs.md) for DOS AX=6300h.
 
 - [x] Provide [unavailable firmware date bytes](docs/decisions/0030-unavailable-date.md) for DOS data reads.

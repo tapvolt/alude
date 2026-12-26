@@ -22,6 +22,14 @@ org 0x100
     cmp [es:di], al
     jne failed
 
+    mov bx, di
+    cmp al, [es:bx]
+    je matched
+    jmp failed
+matched:
+    cmp ah, [es:bp-1]
+    jc failed
+    je failed
     cmp ax, 0x0100
     jne failed
     cmp word [sample], 0x8000

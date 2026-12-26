@@ -764,6 +764,7 @@ static void display_geometry(void)
         {{0xa1, 0x3b, 0}, CPU_BUDGET},       /* odd DS word */
         {{0x26, 0xa1, 0x4b, 0}, CPU_BUDGET}, /* odd ES word */
         {{0xf6, 6, 0x3a, 0, 0xff}, CPU_BUDGET}, /* synthetic DS:003A */
+        {{0x26, 0x3a, 6, 0x4a, 0}, CPU_BUDGET}, /* AL versus synthetic zero */
         {{0x26, 0xa1, 0x4d, 0}, CPU_MEMORY},
         {{0x26, 0xa0, 0x49, 0}, CPU_MEMORY},
         {{0xa1, 0x3d, 0}, CPU_MEMORY},
@@ -786,8 +787,8 @@ static void display_geometry(void)
         assert(cpu_run_with_data(&cpu, &map, &budget, &value, GUEST_DISPLAY_UNAVAILABLE)
                == cases[i].stop && !budget);
         if (cases[i].stop == CPU_BUDGET) {
-            if (cases[i].code[0] == 0xf6) {
-                expected.flags = (split_cpu.flags & ~0x08d5u) | 0x044;
+            if (cases[i].code[0] == 0xf6 || cases[i].code[1] == 0x3a) {
+                expected.flags = (split_cpu.flags & ~0x08d5u) | (cases[i].code[0] == 0xf6 ? 0x044 : 0);
                 expected.ip += 5;
             } else {
                 expected.reg[AX] = i ? 0 : 0x1200;
@@ -1284,6 +1285,49 @@ static void es_cmp_byte(void)
     check_windows("[Dd]", "[Ee]", "[Ss]");
 }
 
+static void es_cmp_register_first(void)
+{
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu;
+    cpu.reg[AX] = 0x0100;
+    cpu.reg[BX] = 0;
+    Cpu expected = cpu;
+    memcpy(segment, "\x26\x3a\x07\x74\x01\xf4\x90", 7);
+    segment[0x1f00] = 0;
+    segment[0xf00] = 1;
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 3;
+    expected.flags = 0x0246;
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 3;
+    check_cpu(&cpu, &expected);
+    assert(segment[0x1f00] == 0 && segment[0xf00] == 1);
+
+    cpu = split_cpu;
+    cpu.reg[AX] = 0x805a;
+    expected = cpu;
+    memcpy(segment, "\x26\x3a\x66\x00", 4);
+    segment[0x2201] = 1;
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 4;
+    expected.flags = 0x0202 | CPU_FLAG_OF | CPU_FLAG_AF; /* 80h - 1 = 7Fh */
+    check_cpu(&cpu, &expected);
+    check_windows("[Dd]", "[\x01" "e]", "[Ss]");
+
+    cpu = copy_cpu;
+    cpu.reg[BX] = 0xffff;
+    cpu.reg[AX] = 0x0100;
+    expected = cpu;
+    memcpy(segment + COM_ENTRY, "\x26\x3a\x07", 3);
+    segment[0xffff] = 1;
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip += 3;
+    expected.flags = 0x0202 | CPU_FLAG_CF | CPU_FLAG_PF | CPU_FLAG_AF | CPU_FLAG_SF;
+    check_cpu(&cpu, &expected);
+    assert(segment[0xffff] == 1);
+}
+
 static void es_cmp_immediate_byte(void)
 {
     for (unsigned byte = 0; byte <= 1; ++byte) {
@@ -1372,7 +1416,7 @@ static void es_cmp_modrm(uint8_t op)
             memcpy(bytes + length, "\x39\x8b", 2);
             length += 2;
         }
-        int supported = mod != 3 && (op == 0x38 || reg == 7);
+        int supported = mod != 3 && (op == 0x38 || op == 0x3a || reg == 7);
         unsigned data = supported ? E + offsets[mod][rm] : 0;
         if (supported) {
             if (op == 0x81)
@@ -5009,13 +5053,13 @@ static void lodsb_prefix_faults(uint8_t prefix)
     check_cpu(&cpu, &split_cpu);
     assert(!memcmp(segment + COM_ENTRY, code, sizeof code));
 
-    /* es_cmp_modrm checks all three comparisons with the same two-byte limit. */
+    /* es_cmp_modrm checks all four comparisons with the same two-byte limit. */
     map = limited(split_map(), 2);
     segment[0] = prefix;
     for (unsigned next = 0; next < 256; ++next) {
         if (next == 0xac || (prefix == 0x26 &&
             (next == 0x01 || next == 0x89 || next == 0x8a || next == 0xc7 ||
-             next == 0xc4 || next == 0x80 || next == 0x81 || next == 0x38 || next == 0x8b ||
+             next == 0xc4 || next == 0x80 || next == 0x81 || next == 0x38 || next == 0x3a || next == 0x8b ||
              next == 0x0b || next == 0xc6 || next == 0x88 || next == 0xff ||
              next == 0xa0 || next == 0xa1 || next == 0xa2 || next == 0x8c)))
             continue;
@@ -6842,10 +6886,12 @@ int main(void)
     es_word_reads();
     es_cmp_word();
     es_cmp_byte();
+    es_cmp_register_first();
     es_cmp_immediate_byte();
     es_cmp_modrm(0x80);
     es_cmp_modrm(0x81);
     es_cmp_modrm(0x38);
+    es_cmp_modrm(0x3a);
     es_cmp_wrap();
     es_cmp_alias();
     mov_imm_mem();

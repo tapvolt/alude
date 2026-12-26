@@ -23,6 +23,11 @@ static void launch_end(void)
     assert(dos_program_end(&blocks, 0x1002, &end) && end == 0x1023);
 
     check_capacity(&blocks, 0x1002, 0x3e);
+    assert(dos_owned_capacity(&blocks, 0x1002, 0x1000, &end) && !end);
+    assert(dos_owned_capacity(&blocks, 0x1002, 0x1003, &end) && !end);
+    assert(dos_owned_capacity(&blocks, 0x1002, 0x1023, &end) && !end);
+    assert(!dos_owned_capacity(&blocks, 0x1002, 0x1002, NULL));
+    end = 0x1023;
     assert(!dos_program_capacity(&blocks, 0x1000, &end) && end == 0x1023);
     assert(!dos_program_capacity(&blocks, 0x1002, NULL));
 
@@ -265,6 +270,7 @@ static void reject_partition(DosBlocks *blocks)
     snapshot(blocks);
     assert(!dos_program_end(blocks, 0x1000, &end) && end == 0xdead);
     assert(!dos_program_capacity(blocks, 0x1000, &end) && end == 0xdead);
+    assert(!dos_owned_capacity(blocks, 0x1000, 0x1010, &end) && end == 0xdead);
     unchanged(blocks);
     reject_allocate(blocks, 0x1000, 1, DOS_BLOCK_INVALID);
     reject_resize(blocks, 0x1000, 0x1000, 16, DOS_BLOCK_INVALID);

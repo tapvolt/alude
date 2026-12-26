@@ -53,17 +53,38 @@ int dos_program_end(const DosBlocks *blocks, uint16_t psp, uint16_t *end)
     return 1;
 }
 
-int dos_program_capacity(const DosBlocks *blocks, uint16_t psp, uint16_t *paragraphs)
+static unsigned owned_index(const DosBlocks *blocks, uint16_t psp, uint16_t start)
 {
-    const DosBlock *block = validated_program(blocks, psp);
-    if (!block || !paragraphs)
+    /* Caller has validated the full partition and nonzero owner. */
+    for (unsigned i = 0; i < blocks->used; ++i) {
+        const DosBlock *block = &blocks->records[i];
+        if (block->start == start && block->owner == psp)
+            return i;
+    }
+    return DOS_BLOCK_LIMIT;
+}
+
+int dos_owned_capacity(const DosBlocks *blocks, uint16_t psp, uint16_t start,
+                       uint16_t *paragraphs)
+{
+    if (!paragraphs || !validated_program(blocks, psp))
         return 0;
-    uint32_t count = block->count;
-    if (block + 1 < blocks->records + blocks->used && block[1].kind == DOS_FREE)
-        count += block[1].count;
-    /* The validated run starts at a nonzero PSP and ends at most at 10000h. */
+    unsigned i = owned_index(blocks, psp, start);
+    if (i == DOS_BLOCK_LIMIT) {
+        *paragraphs = 0;
+        return 1;
+    }
+    uint32_t count = blocks->records[i].count;
+    if (i + 1 < blocks->used && blocks->records[i + 1].kind == DOS_FREE)
+        count += blocks->records[i + 1].count;
+    /* An owned run begins above zero and ends at most at 10000h. */
     *paragraphs = (uint16_t)count;
     return 1;
+}
+
+int dos_program_capacity(const DosBlocks *blocks, uint16_t psp, uint16_t *paragraphs)
+{
+    return dos_owned_capacity(blocks, psp, psp, paragraphs);
 }
 
 int dos_largest_free(const DosBlocks *blocks, uint16_t psp, uint16_t *largest)
@@ -122,18 +143,6 @@ DosBlockResult dos_allocate(DosBlocks *blocks, uint16_t psp, uint32_t count, uin
     return DOS_BLOCK_NO_MEMORY;
 }
 
-static unsigned owned_index(const DosBlocks *blocks, uint16_t psp, uint16_t start)
-{
-    if (!validated_program(blocks, psp))
-        return DOS_BLOCK_LIMIT;
-    for (unsigned i = 0; i < blocks->used; ++i) {
-        const DosBlock *block = &blocks->records[i];
-        if (block->start == start && block->owner == psp)
-            return i;
-    }
-    return DOS_BLOCK_LIMIT;
-}
-
 /* Adjacent records in a validated partition have a bounded combined size. */
 static void absorb_free(DosBlocks *blocks, unsigned i)
 {
@@ -147,6 +156,8 @@ static void absorb_free(DosBlocks *blocks, unsigned i)
 
 DosBlockResult dos_resize(DosBlocks *blocks, uint16_t psp, uint16_t start, uint32_t count)
 {
+    if (!validated_program(blocks, psp))
+        return DOS_BLOCK_INVALID;
     unsigned i = owned_index(blocks, psp, start);
     if (i == DOS_BLOCK_LIMIT || !count || count > PARAGRAPH_LIMIT ||
         (blocks->records[i].kind == DOS_PROGRAM && count < PSP_PARAGRAPHS))
@@ -165,6 +176,8 @@ DosBlockResult dos_resize(DosBlocks *blocks, uint16_t psp, uint16_t start, uint3
 
 DosBlockResult dos_free(DosBlocks *blocks, uint16_t psp, uint16_t start)
 {
+    if (!validated_program(blocks, psp))
+        return DOS_BLOCK_INVALID;
     unsigned i = owned_index(blocks, psp, start);
     if (i == DOS_BLOCK_LIMIT || blocks->records[i].kind != DOS_AUXILIARY)
         return DOS_BLOCK_INVALID;

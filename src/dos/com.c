@@ -242,12 +242,11 @@ const char *dos_allocate_memory(Cpu *cpu, DosBlocks *blocks)
 const char *dos_resize_program(Cpu *cpu, DosBlocks *blocks)
 {
     uint16_t maximum;
-    if (!dos_program_capacity(blocks, PSP_SEGMENT, &maximum))
+    if (!dos_owned_capacity(blocks, PSP_SEGMENT, cpu->es, &maximum))
         return "invalid DOS program block";
 
-    /* ES identifies the block, not its owner. Exclude owned auxiliaries. */
     uint16_t count = cpu->reg[BX];
-    if (cpu->es != PSP_SEGMENT || count < PSP_PARAGRAPHS) {
+    if (!maximum || !count || (cpu->es == PSP_SEGMENT && count < PSP_PARAGRAPHS)) {
         cpu->reg[AX] = 9; /* Invalid block */
         cpu->flags |= CPU_FLAG_CF;
     } else {

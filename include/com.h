@@ -59,7 +59,7 @@ typedef struct {
 void dos_set_vector(DosVectors *vectors, const Cpu *cpu);
 void dos_get_vector(Cpu *cpu, const DosVectors *vectors);
 
-/* INT 21h/AH=48h allocates auxiliary paragraphs. AH=4Ah resizes only the launch PSP's program block. NULL resumes
+/* INT 21h/AH=48h allocates auxiliary paragraphs. AH=4Ah resizes owned blocks. NULL resumes
  * execution (including guest errors in CF); a diagnostic leaves state intact. */
 const char *dos_allocate_memory(Cpu *cpu, struct DosBlocks *blocks);
 const char *dos_resize_program(Cpu *cpu, struct DosBlocks *blocks);

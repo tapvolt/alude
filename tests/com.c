@@ -554,12 +554,12 @@ static void check_resize(DosBlocks *blocks, uint16_t es, uint16_t count, uint16_
     assert(!dos_resize_program(&cpu, blocks));
     check_cpu(&cpu, &expected);
     check_output(NULL, 0);
-    if (error || count == before.records[1].count)
+    if (error || es != PSP_SEGMENT || count == before.records[1].count)
         assert(!memcmp(&before, blocks, sizeof before));
 
     uint16_t end;
     assert(dos_program_end(blocks, PSP_SEGMENT, &end));
-    assert(end == PSP_SEGMENT + (error ? before.records[1].count : count));
+    assert(end == PSP_SEGMENT + (error || es != PSP_SEGMENT ? before.records[1].count : count));
     assert(blocks->memory == before.memory && blocks->limit == before.limit);
     assert(blocks->first == ENV_SEGMENT && blocks->records[0].kind == DOS_AUXILIARY);
     assert(blocks->used == (end == before.limit ? 2u : 3u));
@@ -591,8 +591,8 @@ static void resize_service(size_t program_bytes, uint16_t maximum)
     check_resize(&blocks, PSP_SEGMENT, 16, 0);
     check_resize(&blocks, PSP_SEGMENT, 15, 9);
     check_resize(&blocks, PSP_SEGMENT, 0, 9);
-    check_resize(&blocks, ENV_SEGMENT, 1, 9);
-    check_resize(&blocks, ENV_SEGMENT, 16, 9);
+    check_resize(&blocks, ENV_SEGMENT, 1, 0);
+    check_resize(&blocks, ENV_SEGMENT, 0, 9);
     check_resize(&blocks, PSP_SEGMENT + 1, 16, 9);
     check_resize(&blocks, 0xffff, 0xffff, 9);
     check_resize(&blocks, PSP_SEGMENT, maximum + 1, 8);
@@ -631,6 +631,33 @@ static void check_allocate(DosBlocks *blocks, uint16_t count, uint16_t segment,
         assert(!memcmp(&before, blocks, sizeof before));
 }
 
+static void check_aux_resize(DosBlocks *blocks, uint16_t es, uint16_t count,
+                             uint16_t error, uint16_t maximum)
+{
+    DosBlocks before;
+    memcpy(&before, blocks, sizeof before);
+    Cpu cpu = sentinel;
+    cpu.es = es;
+    cpu.reg[AX] = 0x4aab;
+    cpu.reg[BX] = count;
+    cpu.flags = error ? 0xfffe : 0xffff;
+    Cpu expected = cpu;
+    if (error) {
+        expected.flags |= CPU_FLAG_CF;
+        expected.reg[AX] = error;
+        if (error == 8)
+            expected.reg[BX] = maximum;
+    } else {
+        expected.flags &= ~CPU_FLAG_CF;
+    }
+    assert(!dos_resize_program(&cpu, blocks));
+    check_cpu(&cpu, &expected);
+    check_output(NULL, 0);
+    if (error)
+        assert(!memcmp(&before, blocks, sizeof before));
+    assert(!memcmp(before.records + 1, blocks->records + 1, sizeof(DosBlock)));
+}
+
 static void allocation_service(void)
 {
     GuestMemory map = {bytes, sizeof bytes, 0x1ff0, 16 + 647168};
@@ -655,9 +682,24 @@ static void allocation_service(void)
     cpu.reg[BX] = 0x23df;
     assert(!dos_resize_program(&cpu, &blocks));
     assert((cpu.flags & CPU_FLAG_CF) && cpu.reg[AX] == 8 && cpu.reg[BX] == 0x23de);
-    check_allocate(&blocks, 0x7a20, 0x25e0, 0);
+    check_aux_resize(&blocks, 0x25de, 0, 9, 0);
+    check_aux_resize(&blocks, 0x25df, 1, 9, 0);
+    check_aux_resize(&blocks, 0x25e0, 1, 9, 0);
+    check_aux_resize(&blocks, ENV_SEGMENT, 2, 8, 1);
+    check_aux_resize(&blocks, 0x25de, 0x7a23, 8, 0x7a22);
+    check_aux_resize(&blocks, 0x25de, 0x200, 0, 0);
+    assert(blocks.records[2].count == 0x200 && blocks.records[3].start == 0x27de);
+    check_aux_resize(&blocks, 0x25de, 3, 0, 0);
+    assert(blocks.records[2].count == 3 && blocks.records[3].start == 0x25e1);
+    check_allocate(&blocks, 0x7a1f, 0x25e1, 0);
+    check_aux_resize(&blocks, 0x25de, 4, 8, 3);
+    assert(guest_read16(&map, 0x25de, 29, &word) && word == 0xbeef);
+    assert(guest_read16(&map, PSP_SEGMENT, 2, &word) && word == 0xa000);
     check_allocate(&blocks, 1, 0, 0);
     check_environment(&map);
+    assert(!com_start(&cpu, &blocks, &map, 647168, 1, NULL, 0));
+    assert(blocks.used == 2);
+    check_aux_resize(&blocks, 0x25de, 3, 9, 0);
 }
 
 static void full_partition(void)
@@ -671,6 +713,9 @@ static void full_partition(void)
     check_allocate(&blocks, 4, 0, 3);
     check_allocate(&blocks, 1, 0, 3); /* First fit requires a split. */
     check_allocate(&blocks, 3, 0x212, 0);
+    check_aux_resize(&blocks, 0x212, 2, 8, 3);
+    check_aux_resize(&blocks, 0x212, 3, 0, 0);
+    check_aux_resize(&blocks, 0x211, 1, 9, 0);
     Cpu cpu = sentinel;
     cpu.es = PSP_SEGMENT;
     cpu.reg[AX] = 0x4aff;

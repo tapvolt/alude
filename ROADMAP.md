@@ -403,6 +403,7 @@
 
 - [x] Jump through a checked [far pointer](docs/architecture/runtime.md#far-indirect-jumps) (`FF /5`) for GREP startup.
 
+- [x] Resize [owned auxiliary blocks](docs/decisions/0033-paragraphs.md#owned-auxiliary-resize) via AH=4Ah. The [allocation probe](tests/fixtures/allocate.asm) grows two paragraphs to 0200h, shrinks to three and checks first fit.
 - [x] Allocate [DOS paragraphs](docs/decisions/0033-paragraphs.md) with AH=48h after program shrink. Synthetic coverage includes the two-paragraph startup request. GREP comparison pending.
 
 - [x] Add a checked word with carry into a register ([`13 /r`](docs/architecture/runtime.md#add-with-carry)) for the GREP copy count.

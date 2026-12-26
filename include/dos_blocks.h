@@ -26,6 +26,11 @@ typedef struct DosBlocks {
  * On failure return zero and leave the output unchanged. */
 int dos_program_end(const DosBlocks *blocks, uint16_t psp, uint16_t *end);
 
+/* Current size plus the immediate free successor. Zero paragraphs means
+ * no exact owned start. Invalid partitions fail without changing the output. */
+int dos_owned_capacity(const DosBlocks *blocks, uint16_t psp, uint16_t start,
+                       uint16_t *paragraphs);
+
 /* Maximum total program paragraphs including adjacent free space above it.
  * On failed validation return zero and leave the output unchanged. */
 int dos_program_capacity(const DosBlocks *blocks, uint16_t psp, uint16_t *paragraphs);

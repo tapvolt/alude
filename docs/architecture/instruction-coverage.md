@@ -7,7 +7,7 @@ The [DBCS probe](../../tests/fixtures/dbcs.asm) checks the [AX=6300h response](r
 ALUDE interprets a bounded real-mode subset. [Checked translation](guest-memory.md#access-and-commit-order) uses
 the current CS for fetch and all targets, SS for the stack and the 8086 DS/SS defaults
 for ModR/M operands except for CS and ES memory overrides. `MOVSB` and bare
-`LODSB`/`LODSW` read DS:SI; `ES:LODSB` and `SS:LODSB` read ES:SI and SS:SI respectively for one instruction. `MOVSB` writes the
+`LODSB`/`LODSW` read DS:SI; `ES:LODSB` and `ES:LODSW` read ES:SI for one instruction. `SS:LODSB` reads SS:SI. `MOVSB` writes the
 copied byte to ES:DI, while `STOSB` writes AL there without a source read.
 `REPE SCASB` and `REPNE SCASB` read ES:DI without writing memory.
 COM startup sets all four segment registers to `0200h`. Only CS stays fixed.
@@ -30,7 +30,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Directional byte scans](runtime.md#directional-byte-scans) | Bare `SCASB` (`AE`), `REPE SCASB` (`F3 AE`) and `REPNE SCASB` (`F2 AE`, also `REPNZ SCASB`), AL compared with ES:DI, bare `SCASW` (`AF`) and `REPE SCASW` (`F3 AF`) compare AX with ES:DI |
 | [Repeated byte comparison](runtime.md#execution-bounds) | `REPE CMPSB` (`F3 A6`), DS:SI compared with ES:DI |
 | [Byte table lookup](runtime.md#byte-table-lookup) | Bare `XLAT` (`D7`), checked DS:[BX+unsigned AL], AL only, FLAGS preserved. |
-| [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) through DS:SI; `ES:LODSB` (`26 AC`, AL) through ES:SI and `SS:LODSB` (`36 AC`, AL) through SS:SI |
+| [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) through DS:SI; `ES:LODSB` (`26 AC`, AL) and `ES:LODSW` (`26 AD`, AX) through ES:SI and `SS:LODSB` (`36 AC`, AL) through SS:SI |
 | [Word pushes](runtime.md#pushing-a-register-or-memory-word) | Unprefixed `PUSH imm8` (`6A ib`, sign-extended word, 80186+), `PUSH r16` (`50`–`57`) and `PUSH r/m16` (`FF /6`), all eight registers and all 24 memory forms |
 | [ES and FLAGS stack operations](runtime.md#es-and-flags-stack-operations) | Unprefixed `PUSH ES` (`06`), `POP ES` (`07`) and `PUSHF` (`9C`) |
 | Stack and calls | `PUSH SS` (`16`), `POP r16` (`58`–`5F`), unprefixed [PUSH CS (`0E`)](runtime.md#saving-cs), [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL` (`E8`), near `RET`, `RET imm16` |
@@ -147,7 +147,7 @@ code and zero-filled space past EOF. A byte fetch at `FFFFh` advances IP to
 odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
 byte to `0000h`; this is an intentional safety difference from an 8086.
 
-Unsupported: segment overrides other than the CS store, ES comparisons, word addition and subtraction, byte and word increments, word shift by one and byte masks, `26 AC`, `36 AC`, `36 A3`, `36 89 /r`, `36 8C /2`, `36 8C /3` and `36 8E /3`, prefix chains,
+Unsupported: segment overrides other than the CS store, ES comparisons, word addition and subtraction, byte and word increments, word shift by one and byte masks, `26 AC`, `26 AD`, `36 AC`, `36 A3`, `36 89 /r`, `36 8C /2`, `36 8C /3` and `36 8E /3`, prefix chains,
 MOV to CS, `POP SS`, `POPF`, `IRET`, `HLT`, guest free (AH=49h), 80186+ instructions,
 guest handler dispatch, other BIOS calls, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
@@ -178,6 +178,8 @@ The [memory exchange probe](../../tests/fixtures/test-xchg-mem.asm) swaps AX=`12
 The [test-only load probe](../../tests/fixtures/test-lods.asm) checks SI, AH preservation and odd little-endian words in both directions, then writes `LODS OK` plus CRLF. CPU tests also check flags, zero and nonzero CX, budget limits, independent SI and IP wrap, rejected prefixes and unchanged state on failed reads.
 
 The [XLAT probe](../../tests/fixtures/test-xlat.asm) follows a byte table through indices 00h, 80h and FFh, verifying AH, BX, carry and zero. BX=FFFFh plus AL=1 reads CDh at PSP:0000. The probe prints `XLAT OK` plus CRLF and returns via the PSP.
+
+The [ES:LODSW probe](../../tests/fixtures/test-es-lodsw.asm) reads `0019h` and `25E3h` at ES:0175h and ES:0177h with CX zero (`26 AD` at `010Ch` and `0110h`). Bare `AD` at `0124h` reads `1234h` through DS. With DF set, `012Eh` and `0132h` read the pair in reverse order and leave SI at `0173h`.
 
 The [ES:LODSB probe](../../tests/fixtures/test-es-lodsb.asm) loads ES through the original ES from PSP:002Ch (`26 8E 06 2C 00`). With CX=0, `26 AC` at `010Fh` reads `C` from ES:0004, then `AC` at `011Bh` reads zero from DS:0005 rather than `:` from the environment. The probe checks AX and SI after each load, writes `ES LODSB OK` plus CRLF and returns via the PSP.
 

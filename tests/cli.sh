@@ -352,6 +352,7 @@ check_output 'STARTUP OK\r\n' build/test-startup.com
 check_output 'SHR BYTE OK\r\n' build/test-shr-byte.com
 check_output 'XLAT OK\r\n' build/test-xlat.com
 check_output 'ES LODSB OK\r\n' build/test-es-lodsb.com
+check_output 'ES LODSW OK\r\n' build/test-es-lodsw.com
 check_output 'STOSB OK\r\n' build/test-stosb.com
 check_output 'REP STOSB OK\r\n' build/test-rep-stosb.com
 check_output 'REPNE SCASB OK\r\n' build/test-repne-scasb.com
@@ -427,6 +428,7 @@ check_output 'STARTUP OK\r\n' build/test-startup.com
 check_output 'SHR BYTE OK\r\n' build/test-shr-byte.com
 check_output 'XLAT OK\r\n' build/test-xlat.com
 check_output 'ES LODSB OK\r\n' build/test-es-lodsb.com
+check_output 'ES LODSW OK\r\n' build/test-es-lodsw.com
 check_output 'STOSB OK\r\n' build/test-stosb.com
 check_output 'REP STOSB OK\r\n' build/test-rep-stosb.com
 check_output 'REPNE SCASB OK\r\n' build/test-repne-scasb.com
@@ -642,7 +644,7 @@ printf '\066\255' > "$image" # SS:LODSW
 reject 'unsupported opcode (IP=0100, value=36)'
 printf '\270\377\377\216\320\066\254' > "$image" # MOV AX,FFFFh / MOV SS,AX / SS:LODSB
 reject 'invalid guest memory access (IP=0105, value=00)'
-printf '\046\255' > "$image" # ES:LODSW
+printf '\046\046\255' > "$image" # chained ES overrides
 reject 'unsupported opcode (IP=0100, value=26)'
 printf '\270\377\377\216\300\046\254' > "$image" # MOV AX,FFFFh / MOV ES,AX / ES:LODSB
 reject 'invalid guest memory access (IP=0105, value=00)'

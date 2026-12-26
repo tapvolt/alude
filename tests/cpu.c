@@ -5307,6 +5307,8 @@ static void split_faults(void)
         {{0xf2, 0xae}, 2, 0x303, 0x2201, CPU_MEMORY}, /* first scan byte unmapped */
         {{0xd7}, 1, 0x303, 0x0f38, CPU_MEMORY}, /* BX=4 plus AL=34h */
         {{0x26, 0xd7}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x26, 0xad}, 2, 0x303, 0x2202, CPU_MEMORY},
+        {{0x26, 0xad}, 2, 0x303, 0x2201, CPU_MEMORY},
         {{0x26, 0xac}, 2, 0x303, 0x2201, CPU_MEMORY}, /* DS:0301 mapped, ES:0301 just outside */
         {{0x36, 0xac}, 2, 0x303, 0x3201, CPU_MEMORY}, /* DS and ES mapped, SS:0301 just outside */
         {{0xf3, 0xa4}, 2, 0x303, 0x2201, CPU_MEMORY} /* first ES byte unmapped */
@@ -6546,6 +6548,86 @@ static void load_faults(void)
     }
 }
 
+static void es_lodsw(void)
+{
+    uint8_t value;
+    for (int reverse = 0; reverse < 2; ++reverse) {
+        GuestMemory map = split_map();
+        map.length = sizeof segment;
+        Cpu cpu = split_cpu;
+        cpu.flags = reverse ? 0xffff : 0x0202;
+        cpu.reg[CX] = reverse ? 0x2204 : 0;
+        cpu.reg[SI] = reverse ? 0x97c6 : 0x97c4;
+        memcpy(segment, "\x26\xad\x26\xad\xad", 5);
+        assert(guest_write16(&map, cpu.es, 0x97c4, 0x0019));
+        assert(guest_write16(&map, cpu.es, 0x97c6, 0x25e3));
+        assert(guest_write16(&map, cpu.ds, reverse ? 0x97c2 : 0x97c8, 0x5a42));
+        Cpu expected = cpu;
+        for (int i = 0; i < 3; ++i) {
+            size_t budget = 1;
+            assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+            expected.ip += i == 2 ? 1 : 2;
+            expected.reg[SI] += reverse ? -2 : 2;
+            expected.reg[AX] = i == 2 ? 0x5a42 : (i == reverse ? 0x0019 : 0x25e3);
+            check_cpu(&cpu, &expected);
+        }
+        assert(!memcmp(segment + 0xb6c4, "\x19\x00\xe3\x25", 4));
+    }
+
+    GuestMemory map = split_map();
+    memcpy(segment, "\x26\xad", 2);
+    Cpu cpu = split_cpu, expected = cpu;
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 2;
+    expected.reg[AX] = 0x6545;
+    expected.reg[SI] += 2;
+    check_cpu(&cpu, &expected);
+
+    memcpy(wide + COM_ENTRY, "\x26\xad\x26\xad", 4);
+    cpu = copy_cpu;
+    cpu.reg[SI] = 0xfffe;
+    wide[0xfffe] = 0x19;
+    wide[0xffff] = 0;
+    expected = cpu;
+    assert(step(&cpu, limited(wide_map, SEGMENT_SIZE)) == CPU_BUDGET);
+    expected.ip += 2;
+    expected.reg[AX] = 0x19;
+    expected.reg[SI] = 0;
+    check_cpu(&cpu, &expected);
+    cpu.reg[SI] = 0xffff;
+    expected = cpu;
+    assert(step(&cpu, wide_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+
+    cpu.ip = 0xffff;
+    cpu.reg[SI] = 0;
+    cpu.flags |= CPU_FLAG_DF;
+    wide[0xffff] = 0x26;
+    wide[0] = 0xad;
+    wide[1] = 0x42;
+    expected = cpu;
+    assert(step(&cpu, wide_map) == CPU_BUDGET);
+    expected.ip = 1;
+    expected.reg[AX] = 0x42ad;
+    expected.reg[SI] = 0xfffe;
+    check_cpu(&cpu, &expected);
+
+    memcpy(segment + COM_ENTRY, "\x26\xad", 2);
+    cpu = copy_cpu;
+    cpu.es = 0x40;
+    cpu.reg[SI] = 0x4a;
+    expected = cpu;
+    assert(step(&cpu, com_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    size_t budget = 1;
+    assert(cpu_run_with_data(&cpu, &com_map, &budget, &value, GUEST_DISPLAY_UNAVAILABLE)
+           == CPU_BUDGET && !budget);
+    expected.ip += 2;
+    expected.reg[AX] = 0;
+    expected.reg[SI] += 2;
+    check_cpu(&cpu, &expected);
+}
+
 static void lodsb_scope(uint8_t prefix, uint16_t first_ax)
 {
     /* ES:0301 is 'E', SS:0301 is 'S'. The next load reads 'd' or '[D' through DS. */
@@ -6681,7 +6763,7 @@ static void lodsb_prefix_faults(uint8_t prefix)
     segment[0] = prefix;
     for (unsigned next = 0; next < 256; ++next) {
         if (next == 0xac || (prefix == 0x36 && (next == 0xa3 || next == 0x8c || next == 0x8e || next == 0x89)) || (prefix == 0x26 &&
-            (next == 0x01 || next == 0x03 || next == 0x89 || next == 0x8a || next == 0xc7 ||
+            (next == 0xad || next == 0x01 || next == 0x03 || next == 0x89 || next == 0x8a || next == 0xc7 ||
              next == 0xc4 || next == 0x80 || next == 0x81 || next == 0x83 || next == 0x38 || next == 0x3a || next == 0x8b || next == 0x8e ||
              next == 0x0b || next == 0x2b || next == 0x39 || next == 0x3b || next == 0xc6 || next == 0x88 || next == 0xd1 || next == 0xfe || next == 0xff ||
              next == 0xa0 || next == 0xa1 || next == 0xa2 || next == 0x8c)))
@@ -8174,7 +8256,7 @@ static void repeat_faults(void)
         {0xf3, 0xf3}, {0xf3, 0xfc}, {0xf3, 0x40},
         {0xf2, 0xa4}, {0x26, 0xa4},
         {0xf3, 0xac}, {0xf3, 0xad}, {0xf2, 0xac}, {0xf2, 0xad},
-        {0x26, 0xad}, {0x2e, 0xad}, {0x2e, 0xac}, {0x36, 0xad}, {0x3e, 0xac},
+        {0x26, 0x26}, {0x2e, 0xad}, {0x2e, 0xac}, {0x36, 0xad}, {0x3e, 0xac},
         {0xf3, 0x26}, {0xf0, 0xac}, {0xf0, 0x26}
     };
     Cpu initial = copy_cpu;
@@ -9027,6 +9109,7 @@ int main(void)
     directional_loads();
     load_wrap();
     load_faults();
+    es_lodsw();
     lodsb_scope(0x26, 0x1245);
     lodsb_scope(0x36, 0x1253);
     loaded_es_lodsb();

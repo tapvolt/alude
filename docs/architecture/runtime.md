@@ -172,7 +172,7 @@ Bare `LODSB` (`AC`) and `LODSW` (`AD`) read DS:SI. `ES:LODSB` (`26 AC`) and `SS:
 
 Only after a successful read, add the width to SI if DF is clear or subtract it if set, wrapping to 16 bits. Every load executes once, even with CX=0. Apart from IP, AL/AX and SI, all registers, FLAGS and memory are unchanged.
 
-Fetch `26` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts `AC`, `8C /2` in memory forms and [the direct AX store](#direct-ax-moves) (`A3`); `26` also accepts the three [ES comparisons](#es-comparisons). Other followers, including `AD`, `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
+Fetch `26` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts `AC`, memory forms of `89 /r` and `8C /2` and [the direct AX store](#direct-ax-moves) (`A3`); `26` also accepts the three [ES comparisons](#es-comparisons). Other followers, including `AD`, `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
 
 A missing source byte, including the high byte of a word starting at `FFFFh`, gives `CPU_MEMORY`. Never fall back to DS if ES:SI or SS:SI is unmapped. All faults preserve state at the original IP (the prefix for `26 AC` or `36 AC`). Fetching the first byte pays for the entire instruction, even on a later fault. An unmapped first byte gives `CPU_FETCH` without a charge.
 
@@ -262,6 +262,8 @@ Unprefixed `PUSH ES` (`06`), `POP ES` (`07`) and `PUSHF` (`9C`) use the checked 
 Both `F7` operations are unprefixed and use only the selected register, even for SP. Fetching `F7` costs one unit. Decode ModR/M and any displacement first: missing bytes give `CPU_FETCH`. For NOT and NEG reject memory forms with `CPU_UNSUPPORTED` at `F7` before accessing data (even at `FFFFh`) or fetching an immediate. Both faults leave IP at the opcode and preserve registers, FLAGS and memory. Success advances IP by two, wrapping between bytes if needed.
 
 ## Reading segment registers
+
+`36 89 /r` stores the selected word register through SS for memory forms only. Decode the full displacement before the checked word write. Use the original registers for both the address and data. SP is stored unchanged without a stack adjustment. Success advances IP by the encoded length for one budget unit and preserves FLAGS and registers. Truncation gives `CPU_FETCH` and a short word or `FFFFh` gives `CPU_MEMORY` with both bytes intact at the prefix IP. Register forms give `CPU_UNSUPPORTED`.
 
 The SS override accepts `36 8C /2` for memory destinations only. Decode the complete address through CS, then store the live SS value little-endian at SS:offset even for BX addressing. A missing ModR/M or displacement gives `CPU_FETCH`. Reject other fields and register forms before data access. An incomplete word or offset `FFFFh` gives `CPU_MEMORY` without writing either byte. Faults restore prefix IP. Success costs one unit and changes only IP and the destination word.
 

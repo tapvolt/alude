@@ -375,6 +375,8 @@
 
 ## Phase 2Q — GREP on redirected input
 
+- [x] Store a word register through checked SS memory (`36 89 /r`) for GREP startup.
+
 - [x] Store SS through checked SS memory (`36 8C /2`) for GREP startup.
 
 - [x] Support [direct AX stores through SS](docs/architecture/runtime.md#direct-ax-moves) (`36 A3 iw`) at GREP startup.

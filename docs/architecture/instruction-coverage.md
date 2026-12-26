@@ -44,7 +44,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [ES word increment](runtime.md#es-word-increment) | `INC ES:m16` (`26 FF /0`), 24 memory forms, CF preserved. |
 | [ES byte increment](runtime.md#es-byte-increment) | `INC ES:m8` (`26 FE /0`), 24 memory forms, CF preserved. |
 | [ES byte masks](runtime.md#es-byte-masks) | `AND m8,imm8` (`26 80 /4`) and `OR m8,imm8` (`26 80 /1`), each with 24 memory forms. |
-| [ES comparisons](runtime.md#es-comparisons) | `CMP m8,imm8` (`26 80 /7 ib`, 24 forms), `CMP m16,imm16` (`26 81 /7 iw`, 24 forms), `CMP m8,r8` (`26 38 /r`), `CMP m16,r16` (`26 39 /r`), `CMP r8,m8` (`26 3A /r`) and `CMP r16,m16` (`26 3B /r`), each with 24 addresses × 8 registers. Both operands are read-only. |
+| [ES comparisons](runtime.md#es-comparisons) | `CMP m8,imm8` (`26 80 /7 ib`, 24 forms), `CMP m16,imm16` (`26 81 /7 iw`, 24 forms), `CMP m16,sign-extended imm8` (`26 83 /7 ib`, 24 forms), `CMP m8,r8` (`26 38 /r`), `CMP m16,r16` (`26 39 /r`), `CMP r8,m8` (`26 3A /r`) and `CMP r16,m16` (`26 3B /r`), each with 24 addresses × 8 registers. Both operands are read-only. |
 | [Memory word increment and decrement](runtime.md#decrementing-a-memory-word) | Unprefixed `INC m16` (`FF /0`) and `DEC m16` (`FF /1`), all 24 memory forms. |
 | [Set carry](runtime.md#set-carry) | Unprefixed `STC` (`F9`) sets CF and `CMC` (`F5`) complements it. `CLC` (`F8`) clears it. All three cost one unit, advance IP by one and preserve every other flag. |
 | [Guest interrupt flag](runtime.md#guest-interrupt-flag) | Unprefixed `CLI` (`FA`) clears IF and `STI` (`FB`) sets IF. Neither masks software `INT` or affects host interrupts. |
@@ -182,6 +182,8 @@ The [SS:LODSB probe](../../tests/fixtures/test-ss-lodsb.asm) loads SS one paragr
 The [ES shift probe](../../tests/fixtures/test-es-shl.asm) executes `26 D1 67 0E` at `010Ah` with CL=0 and CF set. It checks that the word changes from 1 to 2 and carry clears. The odd BP form `26 D1 66 02` at `011Fh` shifts 8000h to zero with CL=FFh and verifies OF, CF and ZF. The probe checks adjacent bytes and the DS and SS decoys before printing `ES SHL OK` plus CRLF.
 
 The [ES increment probe](../../tests/fixtures/test-es-inc.asm) uses `26 FE 07` to increment zero with carry set, then increments FFh through BP with carry clear. It then executes `26 FF 47 0C` at `0142h` with carry set and `26 FF 46 02` at `0155h` with carry clear. The odd ES words change from zero to one and FFFFh to zero respectively. It checks CF, ZF, the DS and SS decoys and the surrounding bytes before printing `ES INC OK` plus CRLF.
+
+The [ES immediate comparison probe](../../tests/fixtures/test-es-imm-cmp.asm) executes `26 83 7F 14 00` with an odd zero word through ES and takes JZ despite incoming carry. BP-based comparisons check FF80h against −128, FFFFh against −1 and signed overflow for 8000h minus 127. The probe verifies the source words and prints `ES IMM CMP OK` plus CRLF.
 
 The [ES word comparison probe](../../tests/fixtures/test-es-word-cmp.asm) executes `26 3B 57 06` with DX and the ES word both zero. It takes JAE and verifies ZF. An odd BP-based ES word then produces signed overflow without borrow. The probe checks DX and the source, then executes `26 39 47 0C` with a zero ES word and AX=1. It takes JL, checks the borrow and verifies both operands. Reversing the comparison with `26 3B` clears carry and leaves JL untaken. It finishes by printing `ES WORD CMP OK` plus CRLF.
 

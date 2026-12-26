@@ -1,5 +1,7 @@
 # 8086 instruction coverage
 
+The [stream information probe](../../tests/fixtures/ioctl.asm) checks [AX=4400h](runtime.md#redirected-stream-handles) through TEST DL,80h and JZ before duplicating, replacing and closing an alias.
+
 The [DBCS probe](../../tests/fixtures/dbcs.asm) checks the [AX=6300h response](runtime.md#unavailable-dbcs-lead-byte-table) with both carry inputs and unmapped DS:SI values.
 
 ALUDE interprets a bounded real-mode subset. [Checked translation](guest-memory.md#access-and-commit-order) uses

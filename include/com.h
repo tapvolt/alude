@@ -70,7 +70,7 @@ static inline uint8_t dos_stream(const DosHandles *handles, uint16_t number)
     return number < DOS_HANDLE_COUNT ? handles->slots[number] : DOS_CLOSED;
 }
 
-/* AH=3Eh,45h,46h: close, duplicate or force a stream alias. */
+/* AH=3Eh, AX=4400h, AH=45h/46h: close, query, duplicate or replace a stream. */
 void dos_change_handle(Cpu *cpu, DosHandles *handles);
 
 /* INT 21h/AH=3Fh: read stdin. NULL resumes execution; a fatal error

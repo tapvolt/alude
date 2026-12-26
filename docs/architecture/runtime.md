@@ -90,15 +90,18 @@ expires on every normal or error exit. Guest PSP writes cannot affect it.
 
 | INT 21h | Operation | Success with CF clear |
 |---|---|---|
+| AX=4400h | [Query an open stream](../decisions/0032-stream-info.md) using all of BX | DX=0000h, AX preserved |
 | AH=45h | Copy the open BX stream into the lowest free slot, including a closed standard slot | AX is the new handle |
 | AH=3Eh | Close only the open BX slot | AX preserved |
 | AH=46h | Copy the open BX stream onto CX, replacing an open or closed destination. A valid self-copy succeeds. | AX preserved |
+
+AX=4400h classifies redirected input, output and opaque slot 2, including aliases, as non-character streams. Zero is a synthetic capability word. It identifies no host drive. The query leaves the PSP and handle table intact and costs one interrupt unit. Closed or out-of-range BX sets CF and AX=6 with DX unchanged. Other AH=44h calls remain unsupported. Counted I/O on opaque streams still fails.
 
 Use the full unsigned 16-bit numbers. Validate the source before any change.
 An out-of-range or closed source, or an out-of-range force destination,
 returns CF set with AX=6. A valid duplicate with no space gives CF set
 and AX=4. Failure leaves all slots unchanged. The calls preserve every
-register except the stated AX result and every flag except CF. Each costs
+register except the stated AX or DX result and every flag except CF. Each costs
 one INT unit. No call touches guest buffers or opens, duplicates or closes
 host resources. An alias retains its stream when the original is replaced.
 AH=02h and AH=09h still write directly to the original output stream.

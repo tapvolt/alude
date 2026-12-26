@@ -1028,6 +1028,46 @@ static void read_limit(void)
     memset(&input, 0, sizeof input);
 }
 
+static void stream_info(DosVector *pairs)
+{
+    DosHandles handles = standard;
+    handles.slots[3] = DOS_OPAQUE;
+    handles.slots[19] = DOS_STDOUT;
+    DosHandles before = handles;
+    static const uint16_t numbers[] = {0, 1, 2, 3, 19, 4, 20, 0x100, 0xffff};
+    for (size_t i = 0; i < sizeof numbers / sizeof numbers[0]; ++i) {
+        Cpu cpu = sentinel;
+        cpu.reg[AX] = 0x4400;
+        cpu.reg[BX] = numbers[i];
+        cpu.reg[DX] = 0x5556;
+        Cpu expected = cpu;
+        if (i < 5) {
+            cpu.flags |= CPU_FLAG_CF;
+            expected.flags &= ~CPU_FLAG_CF;
+            expected.reg[DX] = 0;
+        } else {
+            cpu.flags &= ~CPU_FLAG_CF;
+            expected.flags |= CPU_FLAG_CF;
+            expected.reg[AX] = 6;
+        }
+        dos_change_handle(&cpu, &handles);
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(&handles, &before, sizeof handles));
+    }
+    uint8_t other[] = {0xb8, 1, 0x44, 0xcd, 0x21};
+    for (unsigned al = 1; al <= 0xff; ++al) {
+        other[1] = (uint8_t)al;
+        ComResult result = readonly_run(pairs, other, sizeof other);
+        assert(result.error && !strcmp(result.error, "unsupported INT 21h function"));
+        assert(result.ip == COM_ENTRY + 3 && result.value == 0x44);
+    }
+    /* Each pass through MOV, INT and JMP costs three units. */
+    static const uint8_t loop[] = {0xb8, 0, 0x44, 0xcd, 0x21, 0xeb, 0xf9};
+    ComResult result = readonly_run(pairs, loop, sizeof loop);
+    assert(result.error && !strcmp(result.error, "execution budget exhausted"));
+    assert(result.ip == COM_ENTRY + 3);
+}
+
 static void handle_changes(void)
 {
     DosHandles handles = standard;
@@ -1271,6 +1311,7 @@ int main(void)
     tick_faults(pairs);
     resize_runs(pairs);
     resize_budget(pairs);
+    stream_info(pairs);
     handle_changes();
     handle_aliases();
     handle_reset(pairs);

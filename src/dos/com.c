@@ -225,7 +225,9 @@ void dos_change_handle(Cpu *cpu, DosHandles *handles)
         return;
     }
 
-    if (function == 0x3e) {
+    if (cpu->reg[AX] == 0x4400) {
+        cpu->reg[DX] = 0; /* Redirected stream, no character-device capabilities. */
+    } else if (function == 0x3e) {
         handles->slots[source] = DOS_CLOSED;
     } else if (function == 0x45) {
         for (target = 0; target < DOS_HANDLE_COUNT; ++target)
@@ -342,7 +344,8 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
             cpu.flags |= CPU_FLAG_CF;
             continue;
         }
-        if (result.value == 0x3e || result.value == 0x45 || result.value == 0x46) {
+        if (result.value == 0x3e || cpu.reg[AX] == 0x4400 ||
+            result.value == 0x45 || result.value == 0x46) {
             dos_change_handle(&cpu, &handles);
             continue;
         }

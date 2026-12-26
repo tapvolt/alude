@@ -338,6 +338,8 @@
 
 ## Phase 2P — TEE without file operands
 
+- [x] Classify [redirected streams](docs/decisions/0032-stream-info.md) for AX=4400h.
+
 - [x] Support register-first [ES byte comparison](docs/architecture/runtime.md#es-comparisons) (`26 3A /r`) for TEE.
 
 - [x] Report [unavailable DBCS lead-byte table](docs/decisions/0031-dbcs.md) for DOS AX=6300h.

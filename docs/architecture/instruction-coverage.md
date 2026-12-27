@@ -48,6 +48,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [ES word adjustment](runtime.md#es-word-adjustment) | `INC ES:m16` (`26 FF /0`) and `DEC ES:m16` (`26 FF /1`), 24 memory forms each, CF preserved. |
 | [ES byte increment](runtime.md#es-byte-increment) | `INC ES:m8` (`26 FE /0`), 24 memory forms, CF preserved. |
 | [ES byte masks](runtime.md#es-byte-masks) | `AND m8,imm8` (`26 80 /4`) and `OR m8,imm8` (`26 80 /1`), each with 24 memory forms. |
+| [SS word comparison](runtime.md#ss-word-comparison) | `CMP SS:m16,sign-extended imm8` (`36 83 /7 ib`, 24 memory forms) |
 | [ES comparisons](runtime.md#es-comparisons) | `CMP m8,imm8` (`26 80 /7 ib`, 24 forms), `CMP m16,imm16` (`26 81 /7 iw`, 24 forms), `CMP m16,sign-extended imm8` (`26 83 /7 ib`, 24 forms), `CMP m8,r8` (`26 38 /r`), `CMP m16,r16` (`26 39 /r`), `CMP r8,m8` (`26 3A /r`) and `CMP r16,m16` (`26 3B /r`), each with 24 addresses × 8 registers. Both operands are read-only. |
 | [Memory word increment and decrement](runtime.md#decrementing-a-memory-word) | Unprefixed `INC m16` (`FF /0`) and `DEC m16` (`FF /1`), all 24 memory forms. |
 | [Store AH into flags](runtime.md#store-ah-into-flags) | Bare `SAHF` (`9E`) replaces SF, ZF, AF, PF and CF from AH. Preserves AX and all other flags. |
@@ -86,7 +87,7 @@ ignores incoming ZF. Each successful read sets the six arithmetic flags as
 for AL minus the byte, moves DI by ±1 according to DF with 16-bit wrap and
 decrements CX. Stop at CX=0 or on a match for REPNE or mismatch for REPE, retaining the last comparison flags.
 
-`F2` accepts only `AE`, `F3` only `A4`, `A5`, `A6`, `AA`, `AB`, `AE` or `AF`, `36` only `AC`, `A3` or memory forms of `89 /r`, `8C /2` and `8C /3`, and `26` only `AC` or the
+`F2` accepts only `AE`, `F3` only `A4`, `A5`, `A6`, `AA`, `AB`, `AE` or `AF`, `36` only `AC`, `A3` or memory forms of `83 /7`, `89 /r`, `8C /2` and `8C /3`, and `26` only `AC` or the
 ES memory forms listed above. A missing
 follower gives `CPU_FETCH`; any other follower gives `CPU_UNSUPPORTED` at
 the prefix before accessing data. Unsupported forms include
@@ -225,6 +226,11 @@ distinct DS, SS and ES bytes at offset 0165h. At 0110h, `26 02 04` adds
 BL and all three source bytes.
 
 The [ES word addition probe](../../tests/fixtures/test-es-add-source.asm) adds the odd word 00F8h to zero with incoming carry set (`26 03 44 1E`). It checks AX=00F8h and clear CF, then uses BP to add 1 to 7FFFh through ES. It verifies OF set, CF clear, DX=8000h and intact source and decoy words before printing `ES ADD OK` plus CRLF.
+
+The [SS comparison probe](../../tests/fixtures/test-ss-imm-cmp.asm) executes
+`36 83 3E 78 74 00` at 0109h with separate DS and ES decoys. A zero SS
+word makes JNE fall through. At odd SS:747Bh, FF80h compares equal to
+signed byte 80h, below FFFFh and above 007Fh in unsigned branches.
 
 The [ES immediate comparison probe](../../tests/fixtures/test-es-imm-cmp.asm) executes `26 83 7F 14 00` with an odd zero word through ES and takes JZ despite incoming carry. BP-based comparisons check FF80h against −128, FFFFh against −1 and signed overflow for 8000h minus 127. The probe verifies the source words and prints `ES IMM CMP OK` plus CRLF.
 

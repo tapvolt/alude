@@ -689,8 +689,29 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         return direct_move(cpu, memory, mode, cpu->ss, next);
     if (prefix == 0x26 && next >= 0xa0 && next <= 0xa3)
         return direct_move(cpu, memory, mode, cpu->es, next);
+    if (next == 0x83 || (prefix == 0x26 && next == 0x81)) { /* CMP memory word */
+        if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
+            return CPU_FETCH;
+        uint16_t word, immediate;
+        if (next == 0x81) {
+            if (!fetch_word(memory, cpu->cs, &cpu->ip, &immediate))
+                return CPU_FETCH;
+        } else {
+            uint8_t byte;
+            if (!fetch_byte(memory, cpu->cs, &cpu->ip, &byte))
+                return CPU_FETCH;
+            immediate = (uint16_t)(int16_t)(int8_t)byte;
+        }
+        if (!modrm.is_memory || modrm.reg != 7)
+            return CPU_UNSUPPORTED;
+        uint16_t source = prefix == 0x36 ? cpu->ss : cpu->es;
+        if (!guest_data16(memory, mode, source, modrm.offset, &word))
+            return CPU_MEMORY;
+        flags_sub(cpu, word, immediate, word - immediate, 16, 0);
+        return CPU_OK;
+    }
     if (prefix != 0x26 || (next != 0x01 && next != 0x02 && next != 0x03 && next != 0x13 && next != 0x8a && next != 0xc7 &&
-                           next != 0x80 && next != 0x81 && next != 0x83 &&
+                           next != 0x80 &&
                            next != 0x38 && next != 0x39 && next != 0x3a &&
                            next != 0x0b && next != 0x2b && next != 0x3b &&
                            next != 0xc6 &&
@@ -785,23 +806,7 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         flags_add(cpu, word, source, (uint32_t)word + source, 16, 0);
         return CPU_OK;
     }
-    if (next == 0x81 || next == 0x83) { /* CMP ES:m16, imm16 or sign-extended imm8 */
-        uint16_t word, immediate;
-        if (next == 0x81) {
-            if (!fetch_word(memory, cpu->cs, &cpu->ip, &immediate))
-                return CPU_FETCH;
-        } else {
-            uint8_t byte;
-            if (!fetch_byte(memory, cpu->cs, &cpu->ip, &byte))
-                return CPU_FETCH;
-            immediate = (uint16_t)(int16_t)(int8_t)byte;
-        }
-        if (!modrm.is_memory || modrm.reg != 7)
-            return CPU_UNSUPPORTED;
-        if (!guest_data16(memory, mode, cpu->es, modrm.offset, &word))
-            return CPU_MEMORY;
-        flags_sub(cpu, word, immediate, word - immediate, 16, 0);
-    } else { /* Byte comparisons and immediate masks through ES */
+    { /* Byte comparisons and immediate masks through ES */
         uint8_t byte, source;
         if (next == 0x80) {
             if (!fetch_byte(memory, cpu->cs, &cpu->ip, &source))

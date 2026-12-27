@@ -751,3 +751,16 @@ ES:1F0Ch with DF clear. A single equal comparison should advance both
 indices and leave CX at 1F0Ch. The following JNE should fall through.
 The [standalone comparison probe](../../tests/fixtures/test-cmpsb.asm)
 also checks CX=0 and compares unequal bytes in reverse.
+
+### From CMPSB to a stack-segment comparison
+
+At `f0be885`, both isolated 256 KiB host rows passed their startup and
+input controls. Both stopped at IP 24DEh with unsupported prefix 36h,
+status 10 and no stdout, leaving the comparison at 0 of 2.
+
+A separate COUNT run confirmed that CMPSB advanced SI to 0447h and DI
+to 1F0Dh, preserved CX=1F0Ch and set ZF. JNE fell through to 066Bh.
+At 0210:24DEh the next unsupported operation compared the word at
+SS:7478h with an immediate zero. The word was zero and SS equalled DS.
+The [SS comparison fixture](../../tests/fixtures/test-ss-imm-cmp.asm)
+separates the segments and includes negative immediate values.

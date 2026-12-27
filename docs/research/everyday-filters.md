@@ -512,6 +512,36 @@ The first result is `Warn\t99\r\n`, the second is `Warn,99\r\n`, and
 and the other three letters follow it. This tests a pattern spanning a
 file offset. The utility's internal read sizes were not traced.
 
+### Check the report after transfer
+
+Copy `0.in`, `m0.out`, `m1.out` and `m2.out` back together in binary mode.
+Keep each run in a separate directory. From that directory, run this
+read-only Python 3 check for the 456-row example. Set `select_first` to
+`False` if you converted the table before searching. Check the three
+command statuses on the Amiga as well. The files alone cannot prove them.
+
+```python
+from pathlib import Path
+
+select_first = True
+log = b"info\t00\r\n" * 455 + b"Warn\t99\r\n"
+first = b"Warn\t99\r\n" if select_first else log.replace(b"\t", b",")
+for name, expected in [
+    ("0.in", log),
+    ("m0.out", first),
+    ("m1.out", b"Warn,99\r\n"),
+    ("m2.out", b"99\r\n"),
+]:
+    if Path(name).read_bytes() != expected:
+        raise SystemExit(f"First mismatch in {name}")
+print("All four files match")
+```
+
+If the first mismatch is `0.in`, check the tabs and CRLF endings before
+repeating any command. If it is `m0.out`, verify the command order. A tab
+and a comma each occupy one byte, so the file sizes can be correct even
+when the selected row still has the wrong delimiter.
+
 ### Comparison with the original order
 
 | Order | First output | Second output | Final output | Stock emulator elapsed |

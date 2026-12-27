@@ -93,6 +93,13 @@ printf 'Amiga\r\n' | ./build/alude build/test-stdin.com
 
 `build/alude` runs on the development machine. Only `build/amiga/ALUDE` runs on the Amiga.
 
+### Extract warning values from a log
+
+The [three-command example](docs/research/everyday-filters.md#extract-warning-values-from-a-tab-separated-log)
+turns tabs into commas, selects warning rows and writes just their values
+to a file. It ran under Kickstart 1.3 on an emulated 512 KiB A500 with
+72 KiB of guest memory. Bring your own DOS utilities.
+
 ### Select rows and extract a column
 
 The [two-command report](docs/research/everyday-filters.md#a-two-command-amiga-report)

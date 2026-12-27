@@ -483,6 +483,8 @@
 - [x] Support [ADD r8,ES:m8](docs/architecture/runtime.md#es-byte-addition) for TRCH at 0180h (`26 02 04`, ADD AL,ES:[SI]) after output.
 - [x] [Verify both conversions and exit codes](docs/research/everyday-filters.md#convert-a-tab-separated-table-on-an-a500) on host, 68000 vamos and a stock emulated A500 at 72 KiB guest RAM on the Amiga targets. Keep first-run results visible.
 
+- [x] [Extract warning values from a tab-separated log](docs/research/everyday-filters.md#extract-warning-values-from-a-tab-separated-log) using three independently supplied programs. All three stages matched DOS on the host, 68000 vamos and stock A500 emulation without further code changes.
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.

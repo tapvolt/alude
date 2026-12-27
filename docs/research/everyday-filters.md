@@ -398,3 +398,75 @@ The ROM run had no separate stderr capture. The Hunk SHA-256 was
 `0e0d30bb6f2765f2a717cee12455a7176a7ca608d62560a838ae89b046cbe75e`.
 The host synthetic tests and the 68000 vamos CLI suite exercised the
 instruction separately. Physical A500 performance remains unmeasured.
+
+## Extract warning values from a tab-separated log
+
+Start with a three-row text file and finish with the numbers from its two
+warning rows. This test used ALUDE at `bb90953` with the same executable
+bytes as the [byte addition comparison](#why-the-exit-code-changed).
+There were no changes to the interpreter, loader or DOS services for this
+workflow. The programs run separately, with a regular file between stages.
+
+### Amiga CLI steps
+
+Put ALUDE, [TRCH.EXE](engines.md#trch), [XGREP.COM and FAM.COM](engines.md#everyday-text-filters)
+in the current directory on a private writable drive. Use a copy of the
+log. Set both `MinRAM` and `MaxRAM` to 72 in `S:ALUDE.cfg`. The emulated
+drive here was DH0. Use fresh names for all three output files.
+
+Make `DH0:0.in` with **one tab** between each label and value. Each row
+ends with CRLF, including the last row. The input is 27 bytes.
+
+```text
+Warn	12
+info	34
+Warn	56
+```
+
+Run each command in order. The backslashes are literal characters. Check
+the return code at each step before running the next command.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out TRCH.EXE \t ","
+ALUDE <DH0:m0.out >DH0:m1.out XGREP.COM "Warn"
+ALUDE <DH0:m1.out >DH0:m2.out FAM.COM /C, "\F1"
+```
+
+| File | What to check | Bytes | Return |
+|---|---|---:|---:|
+| `m0.out` | `Warn,12\r\ninfo,34\r\nWarn,56\r\n` | 27 | 0 |
+| `m1.out` | `Warn,12\r\nWarn,56\r\n` | 18 | 0 |
+| `m2.out` | `12\r\n56\r\n` | 8 | 0 |
+
+Read the final report in `m2.out`. XGREP searches for the substring
+`Warn` anywhere on a line. FAM numbers fields from zero. Use simple
+records without commas in the original fields. A search miss can return
+1 even if the next step succeeds on an empty input. See the
+[empty report controls](#empty-reports-and-a-missing-final-newline).
+The two intermediate files may be removed after checking the result.
+
+### Independent comparison
+
+The 27-byte input and eight-byte target were fixed in advance. Each FreeDOS
+stage booted from its own disposable disk in Bochs. The harness carried the
+actual previous result into the next disk. All three input echoes returned
+7, the tail controls returned 9, and both batch markers and each immediate
+utility status were present. Commands included the two trailing spaces that
+FreeCOM retained after redirection.
+
+Every output and return code in the table matched on each of these paths.
+
+| Target | Guest RAM | Handoff |
+|---|---:|---|
+| POSIX host | 128 KiB | Each subsequent process opened the preceding output as stdin. |
+| 68000 vamos with 2 MiB | 72 KiB | The private launcher supplied the preceding output bytes in a new AmigaDOS input file. |
+| Stock FS-UAE A500, Kickstart 1.3, 512 KiB Chip RAM only | 72 KiB | The CLI opened each preceding file directly, with only the raw log supplied on the utility boot. |
+
+The host and vamos checked argument tails and stdin first and captured
+empty stderr. Both used the padded reference tails. The production Hunk
+matched the hash in the [conversion comparison](#convert-a-tab-separated-table-on-an-a500).
+Stock emulation verified both DOS padding and the ordinary commands above.
+Each spelling used a fresh control boot checking all three tails and input
+echoes, followed by a utility boot with an immediate return-code capture
+after each command and an end marker. The ROM checks did not capture stderr
+separately. No timings or physical-machine results are inferred.

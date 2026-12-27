@@ -11042,7 +11042,7 @@ static void shift_faults(uint8_t opcode)
 {
     /* Odd disp16, unmapped data. Reject only after the last encoding byte. */
     for (unsigned byte = 0; byte < 256; ++byte) {
-        if (opcode == 0xd0 && byte >= 0xc0 && byte <= 0xc7)
+        if (opcode == 0xd0 && ((byte >= 0xc0 && byte <= 0xc7) || (byte >= 0xd8 && byte <= 0xdf)))
             continue;
         if (opcode == 0xd1 && ((byte >= 0xd8 && byte <= 0xdf) || byte >= 0xf8))
             continue;
@@ -11698,6 +11698,75 @@ static void es_register_store(void)
     ++map.length;
     assert(step(&store, map) == CPU_BUDGET);
     assert(segment[0x2201] == 0x34 && segment[0x2202] == 0x71);
+}
+
+static void rcr_byte_one(void)
+{
+    uint8_t code[] = {0xd0, 0};
+    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    for (unsigned dest = 0; dest < 8; ++dest) {
+        code[1] = 0xd8 + dest;
+        unsigned reg = dest & 3, shift = dest >= 4 ? 8 : 0;
+        for (unsigned source = 0; source < 256; ++source) {
+            for (unsigned carry = 0; carry < 2; ++carry) {
+                Cpu cpu = split_cpu;
+                cpu.flags = carry ? 0xffff : 0x0246;
+                cpu.reg[CX] = carry ? 0x5a00 : 0xa5ff;
+                cpu.reg[reg] = (cpu.reg[reg] & ~(0xffu << shift)) | (source << shift);
+                Cpu expected = cpu;
+                unsigned result = source / 2 + carry * 128;
+                expected.reg[reg] = (expected.reg[reg] & ~(0xffu << shift)) | (result << shift);
+                expected.ip += 2;
+                expected.flags &= ~(CPU_FLAG_CF | CPU_FLAG_OF);
+                if (source & 1)
+                    expected.flags |= CPU_FLAG_CF;
+                if (carry != source / 128)
+                    expected.flags |= CPU_FLAG_OF;
+                size_t budget = 1;
+                uint8_t value;
+                assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+                check_cpu(&cpu, &expected);
+                assert(code[0] == 0xd0 && code[1] == 0xd8 + dest);
+            }
+        }
+    }
+
+    /* AH is zero but ZF remains clear, and the following DEC sets ZF. */
+    Cpu cpu = copy_cpu;
+    cpu.ip = 0xffff;
+    cpu.flags = 0x0206;
+    cpu.reg[AX] = 0;
+    cpu.reg[CX] = 0;
+    cpu.reg[SI] = 1;
+    Cpu expected = cpu;
+    segment[0xffff] = 0xd0;
+    memcpy(segment, "\xdc\x4e", 2);
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    GuestMemory last = {segment + 0xffff, 1, 0x1ffff, 1};
+    assert(step(&cpu, last) == CPU_FETCH);
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip = 1;
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip = 2;
+    expected.reg[SI] = 0;
+    expected.flags = 0x0246;
+    check_cpu(&cpu, &expected);
+    assert(segment[0xffff] == 0xd0 && segment[0] == 0xdc && segment[1] == 0x4e);
+
+    /* A nonzero sibling must survive the observed high-byte form. */
+    cpu = split_cpu;
+    cpu.reg[AX] = 0x005a;
+    cpu.flags = 0x0246;
+    expected = cpu;
+    code[1] = 0xdc;
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 2;
+    check_cpu(&cpu, &expected);
 }
 
 static void rol_byte_one(void)
@@ -12615,6 +12684,7 @@ int main(void)
     es_immediate_store();
     mul_dx();
     es_register_store();
+    rcr_byte_one();
     rol_byte_one();
     shift_byte_one(0xe0);
     shift_byte_one(0xe8);

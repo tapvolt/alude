@@ -528,6 +528,7 @@
 - [x] [Load a checked word through DS](docs/architecture/runtime.md#ds-word-register-load) at BWK awk BLANK 4BC0h (`3E 8B 56 02`, DX from BP+2).
 - [x] [OR a byte register with a checked CS byte](docs/architecture/runtime.md#cs-byte-or) for BWK awk BLANK at 4BCAh (`2E 0A B7 F4 49`, DH from BX+49F4h).
 - [x] [Jump through a checked DS word](docs/architecture/runtime.md#near-indirect-jumps) for BWK awk BLANK at 4F8Eh (`3E FF 66 68`, BP+68h).
+- [x] [Rotate a byte register right through carry by one](docs/architecture/runtime.md#byte-register-rotate-right-through-carry-by-one) at BWK awk COUNT 5ABBh (`D0 DC`, AH=00h, CF clear).
 
 ## Later, not implemented
 

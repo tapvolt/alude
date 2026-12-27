@@ -59,6 +59,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Set carry](runtime.md#set-carry) | Unprefixed `STC` (`F9`) sets CF and `CMC` (`F5`) complements it. `CLC` (`F8`) clears it. All three cost one unit, advance IP by one and preserve every other flag. |
 | [Guest interrupt flag](runtime.md#guest-interrupt-flag) | Unprefixed `CLI` (`FA`) clears IF and `STI` (`FB`) sets IF. Neither masks software `INT` or affects host interrupts. |
 | [Add with carry](runtime.md#add-with-carry) | `ADC r8,r/m8` (`12 /r`, unprefixed), `ADC r/m16,r16` (`11 /r`, register or memory destination), `ADC r16,r/m16` (`13 /r`), `ADC r16,ES:m16` (`26 13 /r`, 24 memory forms), `ADC r/m8,imm8` (`80 /2 ib`) and `ADC r/m16,sign-extended imm8` (`83 /2 ib`) |
+| [Byte rotate right through carry by one](runtime.md#byte-register-rotate-right-through-carry-by-one) | Bare register `RCR r8,1` (`D0 D8`–`D0 DF`), CF and OF only. |
 | [Byte rotate left by one](runtime.md#byte-register-rotate-left-by-one) | Unprefixed register `ROL r8,1` (`D0 C0`–`D0 C7`). |
 | [Byte shift left by one](runtime.md#byte-register-shift-left-by-one) | Register `SHL r8,1` (`D0 E0`–`D0 E7`). |
 | [Byte shift right by one](runtime.md#byte-register-shift-right-by-one) | Register `SHR r8,1` (`D0 E8`–`D0 EF`). |
@@ -118,8 +119,8 @@ an invalid data word gives `CPU_MEMORY` rather than `CPU_UNSUPPORTED`.
 
 `D2` and `D3` use the full original CL, not just five bits. Zero preserves all flags;
 nonzero counts use the [shift flag policy](../decisions/0019-word-shifts-by-cl.md).
-Except for `26 D1 /4`, reject memory forms, rotates other than register `D0 /0` and `D1 /3`, `/6` and `SAR` outside register `D1 /7` after decoding the complete
-ModR/M and displacement but before data access. Byte shifts and rotates outside register `D0 /0`, `D0 /4`, `D0 /5`, `D2 /4` and `D2 /5`, implicit-one word forms other than register `D1 /3`, `D1 /4`, `D1 /5` and `D1 /7`, immediate counts outside register `C1 /4` and shift prefixes other than the ES word SHL above remain unsupported.
+Except for `26 D1 /4`, reject memory forms, rotates other than register `D0 /0`, `D0 /3` and `D1 /3`, `/6` and `SAR` outside register `D1 /7` after decoding the complete
+ModR/M and displacement but before data access. Byte shifts and rotates outside register `D0 /0`, `D0 /3`, `D0 /4`, `D0 /5`, `D2 /4` and `D2 /5`, implicit-one word forms other than register `D1 /3`, `D1 /4`, `D1 /5` and `D1 /7`, immediate counts outside register `C1 /4` and shift prefixes other than the ES word SHL above remain unsupported.
 
 `8E` decodes the complete displacement before rejecting CS and fields 4–7.
 `MOV SS` accepts `8E D0`–`8E D7` (including SP) and 24 memory forms.
@@ -307,6 +308,12 @@ The [STC probe](../../tests/fixtures/test-stc.asm) starts with `XOR AX,AX`. `F9`
 The [CLI/STI probe](../../tests/fixtures/test-cli-sti.asm) executes `CLI` at `010Dh`, queries DOS with `INT 21h` at `010Eh` and executes `STI` at `0114h`. It checks carry and zero before and after `STI`, the version reply and the original stack. Only the C tests inspect IF directly. These offsets are specific to the probe.
 
 With CF set and CX=1, `ADC CX,CX` (`13 C9`) sets CX to 3. The following `REP MOVSB` (`F3 A4`) copies the three letters of `ADC` and leaves the fourth destination byte untouched. The [test-only ADC probe](../../tests/fixtures/test-adc.asm) carries through an odd `LODSW`, `ADC AX,AX` (`11 C0`), `ADC CX,CX` (`11 C9`) and `ADC CX,+1` (`83 D1 01`). It checks CF clear, AX=1 and CX=3 and executes `ADC AH,0` (`80 D4 00`) with carry set and clear, preserving AL=5Ah, before writing `ADC OK` plus CRLF. CPU tests cover all 64 register pairs and eight immediate destinations with both carry inputs, flag edges, sign extension, fetch wrap, budgets and fault ordering.
+
+The [byte RCR probe](../../tests/fixtures/test-rcr-byte.asm) executes
+`D0 DC` at 0108h with CL zero and AX=005Ah. It checks that ZF stays
+clear and AL survives. With carry set, BL=01h becomes 80h with OF set
+and BH=81h becomes C0h with OF clear. The final CL=80h becomes 40h
+with carry initially clear. Success prints `RCR BYTE OK` plus CRLF.
 
 The [byte rotate probe](../../tests/fixtures/test-rol-byte.asm) executes `D0 C3` at `0105h` with CL zero. BL changes from 80h to 01h, CF and OF set, ZF stays set and BH remains 5Ah. At `0117h` BH rotates from C0h to 81h with CF set and OF clear. At `0126h` CL rotates from 40h to 80h with CF clear and OF set. Success prints `ROL BYTE OK` and CRLF.
 

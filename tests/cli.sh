@@ -391,6 +391,7 @@ check_output 'SHIFT CL OK\r\n' build/test-shift-cl.com
 check_output 'RESIZE OK\r\n' build/test-resize.com
 check_output 'STARTUP OK\r\n' build/test-startup.com
 check_output 'SHR BYTE OK\r\n' build/test-shr-byte.com
+check_output 'RCR BYTE OK\r\n' build/test-rcr-byte.com
 check_output 'ROL BYTE OK\r\n' build/test-rol-byte.com
 check_output 'SAR ONE OK\r\n' build/test-sar-one.com
 check_output 'SHL ONE OK\r\n' build/test-shl-one.com
@@ -523,6 +524,7 @@ check_output 'SHIFT CL OK\r\n' build/test-shift-cl.com
 check_output 'RESIZE OK\r\n' build/test-resize.com
 check_output 'STARTUP OK\r\n' build/test-startup.com
 check_output 'SHR BYTE OK\r\n' build/test-shr-byte.com
+check_output 'RCR BYTE OK\r\n' build/test-rcr-byte.com
 check_output 'ROL BYTE OK\r\n' build/test-rol-byte.com
 check_output 'SAR ONE OK\r\n' build/test-sar-one.com
 check_output 'SHL ONE OK\r\n' build/test-shl-one.com

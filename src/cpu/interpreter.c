@@ -226,15 +226,16 @@ static void rol_byte_one(Cpu *cpu, unsigned dest)
         cpu->flags |= CPU_FLAG_OF;
 }
 
-static void rcr_word_one(Cpu *cpu, unsigned dest)
+static void rcr_one(Cpu *cpu, unsigned dest, unsigned bits)
 {
-    uint16_t word = cpu->reg[dest];
-    uint16_t result = (word >> 1) | ((cpu->flags & CPU_FLAG_CF) ? 0x8000u : 0);
-    cpu->reg[dest] = result;
+    unsigned source = read_reg(cpu, dest, bits);
+    unsigned sign = 1u << (bits - 1u);
+    unsigned result = (source >> 1) | ((cpu->flags & CPU_FLAG_CF) ? sign : 0);
+    write_reg(cpu, dest, bits, result);
     cpu->flags &= ~(CPU_FLAG_CF | CPU_FLAG_OF);
-    if (word & 1u)
+    if (source & 1u)
         cpu->flags |= CPU_FLAG_CF;
-    if ((result ^ (result << 1)) & 0x8000u)
+    if ((result ^ (result << 1)) & sign)
         cpu->flags |= CPU_FLAG_OF;
 }
 
@@ -1286,8 +1287,8 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 rol_byte_one(cpu, modrm.rm);
                 continue;
             }
-            if (op == 0xd1 && modrm.reg == 3 && !modrm.is_memory) {
-                rcr_word_one(cpu, modrm.rm);
+            if ((op == 0xd0 || op == 0xd1) && modrm.reg == 3 && !modrm.is_memory) {
+                rcr_one(cpu, modrm.rm, op == 0xd0 ? 8u : 16u);
                 continue;
             }
             if (op == 0xd1 && modrm.reg == 7 && !modrm.is_memory) { /* SAR r16,1 */

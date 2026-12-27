@@ -468,6 +468,23 @@ Before changing flags, an ADC memory destination must pass the strict RAM
 read for its full width. [Unavailable display geometry](guest-memory.md#unavailable-display-geometry)
 can supply a comparison operand but cannot back a read-modify-write.
 
+## Byte register rotate right through carry by one
+
+Bare register `RCR r8,1` (`D0 /3`, `D0 D8`–`D0 DF`) shifts the original byte
+right once. Insert the incoming CF at bit 7 and put old bit 0 into CF.
+OF is the XOR of result bits 7 and 6. The [word form](#word-shifts-by-cl)
+uses the same helper with a 16-bit width. Preserve all remaining FLAGS,
+including SF, ZF, PF and AF. Preserve the sibling byte and memory. CL never
+supplies a count, even when CL or CH is selected.
+
+For `D0 DC` with AH=00h and CF clear, AH remains zero and OF and CF clear.
+FLAGS=0206h stays 0206h even though the byte is zero. FLAGS=0246h stays
+0246h as well. Fetch the entire addressing encoding through CS before
+rejecting memory forms. A missing byte yields `CPU_FETCH`, an unsupported
+form yields `CPU_UNSUPPORTED`. Both preserve the opcode IP and CPU state.
+A fetched instruction costs one unit and advances IP by two on success
+with 16-bit wrap.
+
 ## Byte register rotate left by one
 
 Unprefixed `ROL r8,1` (`D0 /0`, register only) moves the original bit 7 into both bit 0 and CF. OF is the new bit 7 XOR CF, equivalently the original bits 6 and 7 XORed together. The old carry and CL do not supply any input to the rotation. When CL is the destination its original byte rotates once. Preserve the sibling byte, other registers, memory and every other flag including SF, ZF, PF and AF.

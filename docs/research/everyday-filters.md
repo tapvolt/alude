@@ -1048,3 +1048,20 @@ covers only BLANK. At 0FEF:4F8Eh, DS:[BP+68h] held 4C49h. A near JMP
 should retain CS and load that offset without saving a return address.
 The [indirect jump probe](../../tests/fixtures/test-ds-jmp.asm) places
 failure targets in SS and ES and checks carry and SP on arrival.
+
+### Both cases read redirected input
+
+At `4dc6166`, COUNT and BLANK passed PSP and input controls at 256 KiB
+on the host. COUNT reported D0h at 5ABBh and BLANK reported 36h at 4DB1h.
+Both returned 10 with empty stdout, so neither matched FreeDOS.
+
+One diagnostic per case confirmed the near jump reached 0FEF:4C49h with
+SP=9090h and FLAGS=0246h unchanged. Each had read its entire input in
+one call by the stop, 28 bytes for COUNT and 33 for BLANK. Neither had
+written stdout. The two later stops had different register states:
+
+- COUNT needed RCR AH,1 at 0FEF:5ABBh. AH=00h and CF was clear. FLAGS at
+  the rotate were 0206h. RCR should keep ZF clear even though the result
+  is zero. The earlier jump's 0246h belongs to a different instruction.
+- BLANK needed MOV AL from SS:777Ch at 0210:4DB1h. The selected byte
+  was 20h while the corresponding DS byte was zero.

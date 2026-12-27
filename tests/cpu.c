@@ -8772,6 +8772,8 @@ static void shift_faults(uint8_t opcode)
 {
     /* Odd disp16, unmapped data. Reject only after the last encoding byte. */
     for (unsigned byte = 0; byte < 256; ++byte) {
+        if (opcode == 0xd0 && byte >= 0xc0 && byte <= 0xc7)
+            continue;
         if (opcode == 0xd1 && byte >= 0xd8 && byte <= 0xdf)
             continue;
         if (byte >= (opcode == 0xd0 ? 0xe8 : 0xe0) && byte <= (opcode == 0xc1 ? 0xe7 : 0xef))
@@ -9180,6 +9182,63 @@ static void es_register_store(void)
     ++map.length;
     assert(step(&store, map) == CPU_BUDGET);
     assert(segment[0x2201] == 0x34 && segment[0x2202] == 0x71);
+}
+
+static void rol_byte_one(void)
+{
+    static const struct {
+        uint8_t source, result;
+        uint16_t flags;
+    } cases[] = {
+        {0, 0, 0}, {1, 2, 0}, {0x40, 0x80, CPU_FLAG_OF},
+        {0x80, 1, CPU_FLAG_CF | CPU_FLAG_OF},
+        {0xc0, 0x81, CPU_FLAG_CF}, {0xff, 0xff, CPU_FLAG_CF}
+    };
+    uint8_t code[] = {0xd0, 0xc0};
+    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    for (unsigned dest = 0; dest < 8; ++dest) {
+        code[1] = 0xc0 + dest;
+        unsigned reg = dest & 3;
+        unsigned shift = dest >= 4 ? 8 : 0;
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+            for (unsigned preset = 0; preset < 2; ++preset) {
+                Cpu cpu = split_cpu;
+                cpu.flags = preset ? 0xffff : 2;
+                cpu.reg[CX] = preset ? 0xa500 : 0x5aff;
+                cpu.reg[reg] = (cpu.reg[reg] & ~(0xffu << shift)) | (cases[i].source << shift);
+                Cpu expected = cpu;
+                expected.reg[reg] = (expected.reg[reg] & ~(0xffu << shift)) | (cases[i].result << shift);
+                expected.flags = (expected.flags & ~(CPU_FLAG_CF | CPU_FLAG_OF)) | cases[i].flags;
+                expected.ip += 2;
+                size_t budget = 1;
+                uint8_t value;
+                assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+                check_cpu(&cpu, &expected);
+                assert(code[0] == 0xd0 && code[1] == 0xc0 + dest);
+            }
+        }
+    }
+
+    Cpu cpu = copy_cpu;
+    cpu.ip = 0xffff;
+    cpu.reg[BX] = 0x5a80;
+    cpu.flags = 0x0202;
+    segment[0xffff] = 0xd0;
+    segment[0] = 0xc3;
+    Cpu expected = cpu;
+    uint8_t value;
+    size_t budget = 0;
+    assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    GuestMemory last = {segment + 0xffff, 1, 0x1ffff, 1};
+    assert(step(&cpu, last) == CPU_FETCH);
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip = 1;
+    expected.reg[BX] = 0x5a01;
+    expected.flags |= CPU_FLAG_CF | CPU_FLAG_OF;
+    check_cpu(&cpu, &expected);
+    assert(segment[0xffff] == 0xd0 && segment[0] == 0xc3);
 }
 
 static void shr_byte_one(void)
@@ -9881,6 +9940,7 @@ int main(void)
     es_immediate_store();
     mul_dx();
     es_register_store();
+    rol_byte_one();
     shr_byte_one();
     shr_byte_by_cl();
     shift_ch_by_cl();

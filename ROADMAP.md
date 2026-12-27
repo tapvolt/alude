@@ -469,6 +469,7 @@
 - [x] [Word TEST with an immediate mask](docs/architecture/runtime.md#register-immediate-test) supports unprefixed `F7 /0` memory operands. The [word mask probe](tests/fixtures/test-word-mask.asm) checks direct DS and BP-based SS reads. CPU cases cover flags, truncated masks and partial words.
 - [x] [SS word loads](docs/architecture/runtime.md#reading-segment-registers) cover FAM at IP `20B1h` (`36 8B 3D`, `MOV DI,SS:[DI]`). The [probe](tests/fixtures/test-ss-load.asm) checks the original DI, a BP displacement and a distinct DS word.
 - [x] [SS byte stores](docs/architecture/runtime.md#reading-segment-registers) cover FAM’s `36 88 05` (`MOV SS:[DI],AL`) at IP `2202h` and `1E81h`. The [probe](tests/fixtures/test-ss-store-byte.asm) writes two adjacent bytes through DI and BP while checking the DS decoy.
+- [x] [Byte ROL by one](docs/architecture/runtime.md#byte-register-rotate-left-by-one) handles XGREP’s `D0 C3` (`ROL BL,1`) and all seven other byte registers. The [probe](tests/fixtures/test-rol-byte.asm) checks carry, overflow, preserved zero and sibling bytes.
 
 ## Later, not implemented
 

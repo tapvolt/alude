@@ -213,6 +213,18 @@ static void write_reg(Cpu *cpu, unsigned index, unsigned bits, unsigned value)
         cpu->reg[index] = (uint16_t)value;
 }
 
+static void rol_byte_one(Cpu *cpu, unsigned dest)
+{
+    uint8_t source = reg8(cpu, dest);
+    uint8_t result = (uint8_t)((source << 1) | (source >> 7));
+    set_reg8(cpu, dest, result);
+    cpu->flags &= ~(CPU_FLAG_CF | CPU_FLAG_OF);
+    if (source & 0x80u)
+        cpu->flags |= CPU_FLAG_CF;
+    if ((result ^ source) & 0x80u)
+        cpu->flags |= CPU_FLAG_OF;
+}
+
 static void rcr_word_one(Cpu *cpu, unsigned dest)
 {
     uint16_t word = cpu->reg[dest];
@@ -1073,6 +1085,10 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
             if (op == 0xc1 && !fetch_byte(memory, cpu->cs, &cpu->ip, &count))
                 goto fetch_fault;
             int right = modrm.reg == 5 && op != 0xc1;
+            if (op == 0xd0 && modrm.reg == 0 && !modrm.is_memory) {
+                rol_byte_one(cpu, modrm.rm);
+                continue;
+            }
             if (op == 0xd1 && modrm.reg == 3 && !modrm.is_memory) {
                 rcr_word_one(cpu, modrm.rm);
                 continue;

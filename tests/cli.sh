@@ -358,6 +358,7 @@ check_output 'SHIFT CL OK\r\n' build/test-shift-cl.com
 check_output 'RESIZE OK\r\n' build/test-resize.com
 check_output 'STARTUP OK\r\n' build/test-startup.com
 check_output 'SHR BYTE OK\r\n' build/test-shr-byte.com
+check_output 'ROL BYTE OK\r\n' build/test-rol-byte.com
 check_output 'SHR ONE OK\r\n' build/test-shr-one.com
 check_output 'XLAT OK\r\n' build/test-xlat.com
 check_output 'ES LODSB OK\r\n' build/test-es-lodsb.com
@@ -453,6 +454,7 @@ check_output 'SHIFT CL OK\r\n' build/test-shift-cl.com
 check_output 'RESIZE OK\r\n' build/test-resize.com
 check_output 'STARTUP OK\r\n' build/test-startup.com
 check_output 'SHR BYTE OK\r\n' build/test-shr-byte.com
+check_output 'ROL BYTE OK\r\n' build/test-rol-byte.com
 check_output 'SHR ONE OK\r\n' build/test-shr-one.com
 check_output 'XLAT OK\r\n' build/test-xlat.com
 check_output 'ES LODSB OK\r\n' build/test-es-lodsb.com

@@ -621,3 +621,30 @@ The primary comparison kept the two trailing spaces seen by the DOS probe
 inside the closing quotes. The ordinary commands shown above also passed
 on the host and in a separate pair of stock emulator boots. The startup
 probe checked the shorter tails before the utility boot.
+
+## Count records and drop blank rows
+
+We fixed both cases before testing BWK awk on ALUDE. See the
+[archive and licence](engines.md#bwk-awk-for-dos-20100523).
+Each input line below ends in CRLF. The DOS command tails include a
+leading space and two trailing spaces. Each independent FreeDOS boot
+verified the input echo, argument tail and completion markers.
+
+| Case | Argument | Redirected input in order | FreeDOS stdout | Exit |
+|---|---|---|---|---|
+| COUNT | `END{print(NR)}` | `boot ok`, `Warn 12`, `saved 56` | `3\r\n` | 0 |
+| BLANK | `NF` | `item,qty`, empty, `bolt,12`, space then tab, `nut,56` | `item,qty\r\nbolt,12\r\nnut,56\r\n` | 0 |
+
+**First host comparison at 9efbacd, 0 of 2.** With 256 KiB guest RAM
+both isolated launches returned 10 with empty stdout and
+`ALUDE: invalid COM size (IP=0000, value=00)` before execution.
+Both PSP and echo probes passed. The 89,679-byte staging limit applied
+even with room in the allocation. This score measures loader acceptance.
+The executable's floating-point and indirect paths remain unverified.
+
+The 155,498-byte MZ file has a 5,232-byte header and 150,266-byte
+image. Its 1,300 distinct relocations start at file offset 32 and the
+last target by address covers image bytes 150264–150265. Entry is at
+image offset 60908 and initial stack top at 154176. Including PSP and
+paragraph rounding, the header requests at least 154,448 bytes.
+Runtime allocations can raise the requirement.

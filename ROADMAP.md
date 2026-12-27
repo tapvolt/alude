@@ -491,6 +491,9 @@
 - [x] Compare a word register with [checked CS memory](docs/architecture/runtime.md#cs-word-comparison) for CSed LOG at 0A70h (`2E 3B 07`, CMP AX,CS:[BX]).
 - [x] [Replay both CSed edits](docs/research/everyday-filters.md#replaying-both-edits) with the shared CS comparison. Both now match on host, 68000 vamos and stock A500 emulation. Preserve the first-run score of 1 of 2.
 
+- [x] Freeze [BWK awk COUNT and BLANK](docs/research/everyday-filters.md#count-records-and-drop-blank-rows) against FreeDOS. Both stop before entry at the host file limit (0/2).
+- [ ] Extend bounded MZ staging and recheck both redirected cases.
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.

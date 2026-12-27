@@ -233,3 +233,18 @@ No application code, image or archive is shipped with ALUDE.
 | `CSED.EXE` | 26870 | `c8c9a87fc53199d40810ace7fed7ee6c54c21bb5cc4d86a32bca48fe2eb3ce91` |
 | `README.TXT` | 5821 | `8d6a8f6b9f9f85fab514d3b398c932f1c6800932787c870c0f1f9367a4a86ba2` |
 | `COPYING.TXT` | 18332 | `da0eca0fb517ac939d167924c9d4b3f8750a6b7191932ef2cb145acfa624ac7e` |
+
+### BWK awk for DOS, 20100523
+
+[FreeDOS archive](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/util/unix/awk/awk/awk-20100523-dos.zip)
+contains a DOS build, manual and README. The Lucent Technologies 1997
+notice permits use, copying, modification and distribution without a fee
+subject to retaining the copyright notice in copies and the copyright,
+permission and warranty disclaimer in supporting documentation. Keep
+the original notices with the external package. We distribute only
+[our observations](everyday-filters.md#count-records-and-drop-blank-rows).
+
+| Item | Bytes | SHA-256 |
+|---|---:|---|
+| awk-20100523-dos.zip | 105579 | `ec855d16ef3357960fdb4d1773ebc91a318d8935a571eab8e5d3ffb0a4926d21` |
+| awk-20100523-dos/awk.exe | 155498 | `4b92ea2248644427537111e9c5c61aebfeb5d1edd17d65cecffeb2e9d76ba57d` |

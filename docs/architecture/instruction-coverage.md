@@ -38,6 +38,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | Stack and calls | `PUSH SS` (`16`), `POP r16` (`58`–`5F`), [PUSH CS](runtime.md#saving-cs) (`0E` or `36 0E`), [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL` (`E8`), near `RET`, `RET imm16` |
 | [Interrupt return](runtime.md#interrupt-return) | Bare `IRET` (`CF`) restores checked IP, CS and defined FLAGS from SS:SP. TF has no single-step delivery. |
 | [Far transfers](runtime.md#same-cs-returns) | `RETF` (`CB`), `RETF imm16` (`CA iw`), direct far CALL (`9A`), [memory far CALL](runtime.md#far-indirect-calls) (`FF /3` or `26 FF /3`), direct far JMP (`EA`) and [memory far JMP](runtime.md#far-indirect-jumps) (`FF /5`) accept mapped CS:IP pairs. `CA` skips an unsigned byte count after the frame. |
+| [Signed word division](runtime.md#signed-word-division) | Unprefixed `IDIV r/m16` (`F7 /7`), eight register and 24 memory forms. AX receives the signed quotient and DX the remainder. |
 | [Unsigned word division](runtime.md#unsigned-word-division) | Unprefixed `DIV r/m16` (`F7 /6`) uses DX:AX and a checked register or memory divisor. The SS override `36 F7 /6` selects a checked SS word in all 24 memory forms. Divide errors stop before writing either result. |
 | [SORT arithmetic](runtime.md#sort-startup-arithmetic) | Register ADC byte (`10`), NOT byte (`F6 /2`), unsigned MUL AX by r/m16 (`F7 /4`, register or memory), SBB r/m16,imm8 (`83 /3`), SBB r16,r/m16 (`1B /r`) and SBB r/m16,r16 (`19 /r`) |
 | [DOS display data](guest-memory.md#unavailable-display-geometry) | The [display probe](../../tests/fixtures/display.asm) reads column and page-size values through ES. CPU-only tests retain strict mapping by default. |
@@ -250,6 +251,13 @@ The [SS-prefixed PUSH CS probe](../../tests/fixtures/test-ss-push-cs.asm)
 selects distinct DS and ES paragraphs, sets carry and pushes CS on an odd
 stack. POP DX checks the saved value, carry and SP. Bare PUSH CS restores
 DS via POP DS before the probe prints `SS PUSH CS OK` with CRLF.
+
+The [signed word division probe](../../tests/fixtures/test-idiv.asm)
+executes `F7 FB` at 0109h with DX:AX=0000:002Ah and BX=2. It checks
+carry preservation, AX=21 and DX=0, then exercises negative dividends,
+odd DS and BP-based divisors and the exact minimum quotient. It prints
+`IDIV OK` and CRLF. Both CLI suites also check divide-error status 10
+and opcode F7h at 0100h for zero and 0109h for −2147483648 divided by −1.
 
 The [SS division probe](../../tests/fixtures/test-ss-div-word.asm) uses
 `36 F7 37` with DX:AX=0000:0001, an odd SS word of 000Ah and DS and ES

@@ -591,6 +591,26 @@ static void div_word(void)
         uint16_t dx, ax, bx, quotient, remainder;
         CpuStop stop;
     } cases[] = {
+        {0xfb, 0, 42, 2, 21, 0, CPU_BUDGET}, /* IDIV BX */
+        {0xfb, 0, 17, 5, 3, 2, CPU_BUDGET},
+        {0xfb, 0, 17, 0xfffb, 0xfffd, 2, CPU_BUDGET},
+        {0xfb, 0xffff, 0xffef, 5, 0xfffd, 0xfffe, CPU_BUDGET},
+        {0xfb, 0xffff, 0xffef, 0xfffb, 3, 0xfffe, CPU_BUDGET},
+        {0xfb, 0xffff, 0xffff, 0x8000, 0, 0xffff, CPU_BUDGET},
+        {0xfb, 0, 0x7fff, 1, 0x7fff, 0, CPU_BUDGET},
+        {0xfb, 0xffff, 0x8000, 1, 0x8000, 0, CPU_BUDGET},
+        {0xfb, 0, 0x8000, 0xffff, 0x8000, 0, CPU_BUDGET},
+        {0xfb, 0x4000, 0, 0x8000, 0x8000, 0, CPU_BUDGET},
+        {0xfb, 0, 0x8000, 1, 0, 0, CPU_DIVIDE_ERROR},
+        {0xfb, 0xffff, 0x7fff, 1, 0, 0, CPU_DIVIDE_ERROR},
+        {0xfb, 0x8000, 0, 0xffff, 0, 0, CPU_DIVIDE_ERROR},
+        {0xfb, 0x8000, 0, 0x8000, 0, 0, CPU_DIVIDE_ERROR},
+        {0xfb, 0, 42, 0, 0, 0, CPU_DIVIDE_ERROR},
+        {0xf8, 0xffff, 0xffef, 0, 1, 0, CPU_BUDGET}, /* IDIV AX */
+        {0xf8, 0, 0, 0, 0, 0, CPU_DIVIDE_ERROR},
+        {0xfa, 0xffff, 0xffef, 0, 17, 0, CPU_BUDGET}, /* IDIV DX */
+        {0xfa, 0, 42, 0, 0, 0, CPU_DIVIDE_ERROR},
+        {0xfa, 1, 42, 0, 0, 0, CPU_DIVIDE_ERROR},
         {0xf3, 0, 2, 10, 0, 2, CPU_BUDGET}, /* DIV BX */
         {0xf3, 0xfffe, 0xffff, 0xffff, 0xffff, 0xfffe, CPU_BUDGET},
         {0xf3, 1, 5, 3, 0x5557, 0, CPU_BUDGET},
@@ -610,8 +630,11 @@ static void div_word(void)
         Cpu expected = cpu;
         segment[0] = 0xf7;
         segment[1] = cases[i].modrm;
-        size_t budget = 1;
+        size_t budget = 0;
         uint8_t value;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        check_cpu(&cpu, &expected);
+        budget = 1;
         assert(cpu_run(&cpu, &map, &budget, &value) == cases[i].stop && !budget);
         if (cases[i].stop == CPU_BUDGET) {
             expected.ip += 2;
@@ -619,16 +642,24 @@ static void div_word(void)
             expected.reg[DX] = cases[i].remainder;
         }
         check_cpu(&cpu, &expected);
+        assert(segment[0] == 0xf7 && segment[1] == cases[i].modrm);
     }
 
     /* Distinct DS and SS sources at the same odd offset. */
-    for (unsigned bp = 0; bp < 2; ++bp) {
+    for (unsigned form = 0; form < 4; ++form) {
+        unsigned bp = form & 1;
+        unsigned signed_division = form >> 1;
         GuestMemory map = split_map();
         Cpu cpu = split_cpu;
         cpu.reg[DX] = 1;
         cpu.reg[AX] = 1;
         Cpu expected = cpu;
         memcpy(segment, bp ? "\xf7\x76\x00" : "\xf7\x36\x01\x03", 4);
+        if (signed_division) {
+            segment[1] |= 8;
+            cpu.reg[DX] = expected.reg[DX] = 0xffff;
+            cpu.reg[AX] = expected.reg[AX] = 0xffef; /* -17 */
+        }
         memcpy(segment + 0x1201, "\x02\x00", 2);
         memcpy(segment + 0x3201, "\x04\x00", 2);
         size_t length = bp ? 3 : 4;
@@ -653,11 +684,56 @@ static void div_word(void)
         budget = 1;
         assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
         expected.ip += length;
-        expected.reg[AX] = bp ? 0x4000 : 0x8000;
-        expected.reg[DX] = 1;
+        if (signed_division) {
+            expected.reg[AX] = bp ? 0xfffc : 0xfff8;
+            expected.reg[DX] = 0xffff;
+        } else {
+            expected.reg[AX] = bp ? 0x4000 : 0x8000;
+            expected.reg[DX] = 1;
+        }
         check_cpu(&cpu, &expected);
         check_windows("[\x02\x00]", "[Ee]", "[\x04\x00]");
     }
+}
+
+static void idiv_word_bounds(void)
+{
+    Cpu cpu = copy_cpu;
+    cpu.reg[DX] = 0;
+    cpu.reg[AX] = 42;
+    cpu.reg[BX] = 0xfffe;
+    memcpy(wide + COM_ENTRY, "\xf7\x3f\xf7\x7f\x01", 5);
+    memcpy(wide + 0xfffd, "[\xfe\xff]", 4);
+    wide[0] = '!';
+    Cpu expected = cpu;
+    assert(step(&cpu, wide_map) == CPU_BUDGET);
+    expected.reg[AX] = 0xffeb;
+    expected.ip += 2;
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, wide_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0xfffd, "[\xfe\xff]", 4) && wide[0] == '!');
+
+    cpu = copy_cpu;
+    cpu.ip = 0xffff;
+    cpu.reg[DX] = 0x8000;
+    cpu.reg[AX] = 0;
+    cpu.reg[BX] = 0xffff;
+    expected = cpu;
+    segment[0xffff] = 0xf7;
+    segment[0] = 0xfb;
+    GuestMemory last = {segment + 0xffff, 1, 0x1ffff, 1};
+    assert(step(&cpu, last) == CPU_FETCH);
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, com_map) == CPU_DIVIDE_ERROR);
+    check_cpu(&cpu, &expected);
+    cpu.reg[DX] = 0;
+    cpu.reg[AX] = 42;
+    expected = cpu;
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip = 1;
+    expected.reg[AX] = 0xffd6;
+    check_cpu(&cpu, &expected);
 }
 
 static void mul_word_memory(void)
@@ -10607,7 +10683,7 @@ static void f7_faults(void)
         {4, {0xf7, 0x9c, 2, 0}},       /* NEG [SI+disp16] */
         {4, {0xf7, 0x1e, 0xff, 0xff}}, /* NEG [FFFFh] */
         {2, {0xf7, 0xc8}},
-        {2, {0xf6, 0x24}}, {2, {0xf7, 0x2c}}, {2, {0xf7, 0xe8}}, {2, {0xf6, 0xf0}}, {2, {0xf7, 0x3f}}, {2, {0xf7, 0xf8}},
+        {2, {0xf6, 0x24}}, {2, {0xf7, 0x2c}}, {2, {0xf7, 0xe8}}, {2, {0xf6, 0xf0}}, {2, {0xf6, 0x3f}}, {2, {0xf6, 0xf8}},
         {2, {0xf6, 0x14}}, {3, {0xf0, 0xf7, 0xd0}}, {3, {0xf3, 0xf7, 0xd0}},
         {3, {0xf2, 0xf7, 0xd0}}, {3, {0x26, 0xf7, 0xd0}},
         {2, {0xf6, 0xd8}}, {3, {0xf0, 0xf7, 0xd9}}, {3, {0xf3, 0xf7, 0xd9}},
@@ -11791,6 +11867,7 @@ int main(void)
     split_operands();
     ss_div_word();
     div_word();
+    idiv_word_bounds();
     mul_word_memory();
     cs_word_load();
     cs_byte_immediate();

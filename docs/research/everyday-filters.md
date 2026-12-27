@@ -965,3 +965,17 @@ The earlier COUNT trace placed 8422h at SS:7B8Ch. The
 [stack word decrement probe](../../tests/fixtures/test-ss-dec.asm) checks
 that decrementing that value yields 8421h and preserves carry. It also
 covers zero and the signed overflow boundary.
+
+### The two paths meet at signed division
+
+At `2ebeb7c`, COUNT advanced from C8A6h to the existing BLANK stop at
+C353h. Each 256 KiB host run passed tail and stdin controls, exited 10
+with empty stdout and reported F7h. The host comparison remained 0 of 2.
+
+One isolated diagnostic per case, BLANK then COUNT, confirmed AX changed
+from 0061h to 0098h at B44Ah with flags unchanged. In COUNT the decrement
+at C8A6h changed SS:7B8Ch from 8422h to 8421h while retaining carry.
+Both stopped at 0210:C353h before any stdin read or stdout write.
+The instruction was IDIV BX with DX:AX=0000:002Ah and BX=0002h. The
+[signed word division fixture](../../tests/fixtures/test-idiv.asm) expects
+21 with remainder zero and checks both signs of the dividend and divisor.

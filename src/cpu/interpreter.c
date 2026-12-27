@@ -594,6 +594,26 @@ static CpuStop divide_word(Cpu *cpu, unsigned source)
     return CPU_OK;
 }
 
+static CpuStop divide_signed_word(Cpu *cpu, uint16_t source)
+{
+    /* Form unsigned magnitudes so even 80000000h / FFFFh is well-defined. */
+    uint32_t dividend = ((uint32_t)cpu->reg[DX] << 16) | cpu->reg[AX];
+    int negative = (cpu->reg[DX] & 0x8000u) != 0;
+    int divisor_negative = (source & 0x8000u) != 0;
+    int quotient_negative = negative != divisor_negative;
+    uint32_t magnitude = negative ? 0u - dividend : dividend;
+    uint32_t divisor = divisor_negative ? 0x10000u - source : source;
+    if (!divisor)
+        return CPU_DIVIDE_ERROR;
+    uint32_t quotient = magnitude / divisor;
+    if (quotient > (quotient_negative ? 0x8000u : 0x7fffu))
+        return CPU_DIVIDE_ERROR;
+    uint32_t remainder = magnitude % divisor;
+    cpu->reg[AX] = (uint16_t)(quotient_negative ? 0u - quotient : quotient);
+    cpu->reg[DX] = (uint16_t)(negative ? 0u - remainder : remainder);
+    return CPU_OK;
+}
+
 static CpuStop word_source(Cpu *cpu, GuestMemory *memory, GuestDataMode mode,
                            uint16_t segment, uint8_t next, CpuModRm modrm)
 {
@@ -1282,19 +1302,20 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 if (stop != CPU_OK)
                     goto fault;
                 flags_logic(cpu, source & immediate, 16);
-            } else if ((modrm.is_memory && modrm.reg != 4 && modrm.reg != 6) ||
+            } else if ((modrm.is_memory && modrm.reg != 4 && modrm.reg != 6 && modrm.reg != 7) ||
                        (op == 0xf6 && modrm.reg != 2)) {
                 goto unsupported;
             } else if (modrm.reg == 2) { /* NOT preserves all flags. */
                 unsigned bits = op == 0xf6 ? 8u : 16u;
                 write_reg(cpu, modrm.rm, bits, ~read_reg(cpu, modrm.rm, bits));
-            } else if (modrm.reg == 4 || modrm.reg == 6) { /* MUL or DIV r/m16 */
+            } else if (modrm.reg == 4 || modrm.reg == 6 || modrm.reg == 7) { /* MUL, DIV, IDIV */
                 unsigned source;
                 stop = read_rm(cpu, memory, mode, &modrm, 16, &source);
                 if (stop != CPU_OK)
                     goto fault;
-                if (modrm.reg == 6) {
-                    stop = divide_word(cpu, source);
+                if (modrm.reg != 4) {
+                    stop = modrm.reg == 6 ? divide_word(cpu, source)
+                                          : divide_signed_word(cpu, (uint16_t)source);
                     if (stop != CPU_OK)
                         goto fault;
                     continue;

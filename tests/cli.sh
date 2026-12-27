@@ -350,6 +350,7 @@ check_probe_line build/test-ss-store-imm.com 'SS STORE IMM OK'
 check_probe_line build/test-ss-dec.com 'SS DEC OK'
 check_probe_line build/test-ss-push-word.com 'SS PUSH WORD OK'
 check_probe_line build/test-ss-push-cs.com 'SS PUSH CS OK'
+check_probe_line build/test-idiv.com 'IDIV OK'
 check_probe_line build/test-ss-div-word.com 'SS DIV OK'
 check_probe_line build/test-ss-cmp-source.com 'SS CMP SOURCE OK'
 check_probe_line build/test-es-reg-cmp.com 'ES REG CMP OK'
@@ -473,6 +474,7 @@ check_probe_line build/test-ss-store-imm.com 'SS STORE IMM OK'
 check_probe_line build/test-ss-dec.com 'SS DEC OK'
 check_probe_line build/test-ss-push-word.com 'SS PUSH WORD OK'
 check_probe_line build/test-ss-push-cs.com 'SS PUSH CS OK'
+check_probe_line build/test-idiv.com 'IDIV OK'
 check_probe_line build/test-ss-div-word.com 'SS DIV OK'
 check_probe_line build/test-ss-cmp-source.com 'SS CMP SOURCE OK'
 check_probe_line build/test-es-reg-cmp.com 'ES REG CMP OK'
@@ -893,6 +895,10 @@ printf '\270\007\145\315\041' > "$image" # AX=6507h
 reject 'unsupported INT 21h function (IP=0103, value=65)'
 printf '\270\002\000\273\012\000\367\363\264\114\315\041' > "$image" # DIV BX, quotient zero
 check_output '' "$image"
+printf '\367\373' > "$image" # IDIV BX with zero divisor
+reject 'divide error (IP=0100, value=F7)'
+printf '\272\000\200\270\000\000\273\377\377\367\373' > "$image" # -2147483648 / -1
+reject 'divide error (IP=0109, value=F7)'
 printf '\367\363' > "$image" # BX=0
 reject 'divide error (IP=0100, value=F7)'
 printf '\272\001\000\273\001\000\367\363' > "$image" # DX=BX=1

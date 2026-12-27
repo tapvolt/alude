@@ -970,7 +970,7 @@ before arithmetic. DX greater than or equal to the divisor gives
 `CPU_DIVIDE_ERROR` before any host division. These faults consume the
 opcode unit, restore IP to the instruction start and leave registers, flags and memory intact.
 The DOS runner reports `divide error` with value `F7` and status 10.
-There is no INT 0 dispatch. Byte DIV and signed IDIV remain unsupported.
+There is no INT 0 dispatch. Byte DIV and byte IDIV remain unsupported.
 
 `36 F7 /6` accepts all 24 memory forms. Decode the full address and read
 the complete divisor through SS using the active word data policy, including
@@ -982,6 +982,31 @@ DX=000Ah would overflow even with AX zero. Fetch, memory and divide faults
 restore IP to `36`. One unit covers the prefix and opcode together. Neither
 operand memory nor FLAGS changes. Register forms, other SS group fields and
 prefix chains remain unsupported.
+
+## Signed word division
+
+Unprefixed `IDIV r/m16` (`F7 /7`) reads a signed 16-bit divisor from the
+original register or a checked little-endian word. Decode the complete
+displacement through CS. BP forms select SS, all others DS, including
+direct offsets. Use the active word read policy. A truncated instruction
+gives `CPU_FETCH` and an inaccessible word gives `CPU_MEMORY` before
+arithmetic. Odd words and FFFEh work, while FFFFh cannot start a word.
+
+Treat DX:AX as a single signed 32-bit dividend. Use unsigned 32-bit
+magnitudes so the minimum dividend and divisor are representable.
+Reject zero before division. The quotient truncates toward zero and
+must fit −32768 through 32767. Zero divisors and overflow, including
+8000:0000h divided by FFFFh, give `CPU_DIVIDE_ERROR` with the same
+[stop and CLI policy](#unsigned-word-division) as DIV. No host signed
+negation or signed right shift is required.
+
+Commit AX (quotient) and DX (remainder) only after both checks. Nonzero
+remainders have the dividend's sign and a magnitude below the divisor's
+magnitude. Preserve all FLAGS by the existing DIV policy, the remaining
+registers and memory. Sources AX and DX use their original values.
+One unit advances IP by 2–4 bytes on success. Faults after opcode fetch
+consume the same unit and restore the opcode IP with the full dividend
+intact. Segment overrides and byte IDIV stay unsupported.
 
 ## SORT startup arithmetic
 

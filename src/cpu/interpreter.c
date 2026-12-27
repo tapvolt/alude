@@ -641,12 +641,17 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         }
         return guest_write16(memory, target, modrm.offset, source) ? CPU_OK : CPU_MEMORY;
     }
+    if (next == 0xc4) { /* LES r16,SS:m16:16 or ES:m16:16 */
+        if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
+            return CPU_FETCH;
+        return load_far_pointer(cpu, memory, &modrm, prefix == 0x36 ? cpu->ss : cpu->es, &cpu->es);
+    }
     if (prefix == 0x36 && next == 0xa3)
         return direct_move(cpu, memory, mode, cpu->ss, next);
     if (prefix == 0x26 && next >= 0xa0 && next <= 0xa2)
         return direct_move(cpu, memory, mode, cpu->es, next);
     if (prefix != 0x26 || (next != 0x01 && next != 0x03 && next != 0x13 && next != 0x8a && next != 0xc7 &&
-                           next != 0xc4 && next != 0x80 && next != 0x81 && next != 0x83 &&
+                           next != 0x80 && next != 0x81 && next != 0x83 &&
                            next != 0x38 && next != 0x39 && next != 0x3a &&
                            next != 0x0b && next != 0x2b && next != 0x3b &&
                            next != 0xc6 &&
@@ -654,8 +659,6 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         return CPU_UNSUPPORTED;
     if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
         return CPU_FETCH;
-    if (next == 0xc4)
-        return load_far_pointer(cpu, memory, &modrm, cpu->es, &cpu->es);
     if (next == 0xd1) { /* SHL ES:m16,1 */
         uint8_t *word;
         if (!modrm.is_memory || modrm.reg != 4)

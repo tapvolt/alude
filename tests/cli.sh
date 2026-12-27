@@ -382,6 +382,7 @@ check_output 'DEC MEM OK\r\n' build/test-dec-mem.com
 check_output 'XCHG MEM OK\r\n' build/test-xchg-mem.com
 check_output 'VECTORS OK\r\n' build/test-vectors.com
 check_output 'SET VECTORS OK\r\n' build/test-set-vectors.com
+check_output 'SS LES OK\r\n' build/test-ss-les.com
 check_output 'LES OK\r\n' build/test-les.com
 check_output 'LDS OK\r\n' build/test-lds.com
 check_output 'BIOS TICKS OK\r\n' build/test-bios-ticks.com
@@ -480,6 +481,7 @@ check_output 'DEC MEM OK\r\n' build/test-dec-mem.com
 check_output 'XCHG MEM OK\r\n' build/test-xchg-mem.com
 check_output 'VECTORS OK\r\n' build/test-vectors.com
 check_output 'SET VECTORS OK\r\n' build/test-set-vectors.com
+check_output 'SS LES OK\r\n' build/test-ss-les.com
 check_output 'LES OK\r\n' build/test-les.com
 check_output 'LDS OK\r\n' build/test-lds.com
 check_output 'BIOS TICKS OK\r\n' build/test-bios-ticks.com

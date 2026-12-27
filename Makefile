@@ -98,7 +98,7 @@ PROBES = build/test-grant.exe build/test-allocate.com build/test-ioctl.com build
 	build/test-pop-mem.com build/test-jmp-indirect.com build/test-call-indirect.com build/test-es-far-call.com build/test-push-cs.com \
 	build/test-retf.com build/test-push-rm.com build/test-dec-mem.com build/test-xchg-mem.com \
 	build/test-bios-ticks.com build/test-resize.com build/test-vectors.com build/test-set-vectors.com \
-	build/test-les.com build/test-lds.com build/test-mov-ss.com build/test-startup.com \
+	build/test-les.com build/test-ss-les.com build/test-lds.com build/test-mov-ss.com build/test-startup.com \
 	build/test-startup-time.com build/test-startup-args.com build/test-startup-exit.com \
 	build/test-startup-env.com build/test-startup-tail.com build/test-startup-quotes.com \
 	build/test-startup-argv.com build/test-startup-env-copy.com build/test-startup-alloc.com \
@@ -295,6 +295,8 @@ build/test-startup-quoted-pair.com: tests/fixtures/test-startup-quoted-pair.asm 
 build/test-vectors.com: tests/fixtures/test-vectors.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-set-vectors.com: tests/fixtures/test-set-vectors.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-ss-les.com: tests/fixtures/test-ss-les.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-les.com: tests/fixtures/test-les.asm | build
 	$(NASM) -f bin -o $@ $<

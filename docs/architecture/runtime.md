@@ -610,8 +610,11 @@ coprocessor can produce incorrect results without an explicit fault.
 
 `3E 81 /4 iw` ANDs a memory word with a full little-endian immediate.
 `3E 09 /r` ORs a memory word with the original general register value.
-Both use DS even for BP-based addresses. Decode the entire displacement
-and immediate through CS before checking the form. Register destinations
+`3E 21 /r` ANDs a memory word with the original general register value.
+All three select DS even for BP-based addresses. A register used in both
+the address and the mask supplies its original value to both.
+Decode the entire displacement
+and any immediate through CS before checking the form. Register destinations
 and other `3E 81` fields report `CPU_UNSUPPORTED` at the prefix.
 
 Read the original word from mapped RAM and commit both bytes before
@@ -620,7 +623,7 @@ operand. An odd offset works. FFFEh is the last valid word start.
 An incomplete encoding gives `CPU_FETCH` and an incomplete data word gives
 `CPU_MEMORY`. Either fault restores the prefix IP and preserves memory,
 registers and FLAGS. Each attempt consumes one unit. Success advances IP
-by 5–7 bytes for AND or 3–5 for OR, sets SF, ZF and low-byte parity from
+by 5–7 bytes for immediate AND or 3–5 for either register source, sets SF, ZF and low-byte parity from
 the result, clears CF and OF, and follows the existing AF-clear policy.
 Other flags and registers stay intact.
 

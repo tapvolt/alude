@@ -514,7 +514,8 @@
 - [x] Accept [PUSH CS with a redundant SS prefix](docs/architecture/runtime.md#saving-cs) at BWK awk 2550h (`36 0E`).
 - [x] Support [PUSH word from SS memory](docs/architecture/runtime.md#pushing-a-register-or-memory-word) at BWK awk 2DFFh (`36 FF 36 D2 83`).
 - [x] Store an [immediate word through SS](docs/architecture/runtime.md#immediate-word-stores) at BWK awk 2556h (`36 C7 06 76 74 01 00`).
-- [x] Add [DS word logic](docs/architecture/runtime.md#ds-word-logic) for BWK awk 504Eh (`3E 81 /4` AND). The following `3E 09 /r` OR comes from static lookahead and synthetic tests.
+- [x] Add [DS word logic](docs/architecture/runtime.md#ds-word-logic) for BWK awk 504Eh (`3E 81 /4` AND). The following `3E 09 /r` OR restored 3800h in the COUNT trace on 229b782.
+- [x] Support [AND of a DS word with a register](docs/architecture/runtime.md#ds-word-logic) at BWK awk 505Dh (`3E 21 5E 04`, BP+4 with BX).
 
 ## Later, not implemented
 

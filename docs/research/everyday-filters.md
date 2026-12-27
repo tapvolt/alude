@@ -866,3 +866,15 @@ at DS:[BP+2] with C7FFh. The word was zero. The following bytes decoded as
 OR through the same address with BX=3800h. That OR was lookahead only.
 Since DS and SS coincided, the [logic fixture](../../tests/fixtures/test-ds-logic.asm)
 uses distinct segments and a nonzero input to distinguish the two steps.
+
+### A register supplies the second mask
+
+At `229b782`, the original two 256 KiB host cases passed their command
+tail and stdin controls. Both stopped on prefix 3Eh at IP 505Dh with
+empty stdout and status 10. The result stayed 0 of 2.
+
+One separate COUNT trace verified the word at DS:7DF8h remained zero
+after AND and became 3800h after OR. FLAGS went from 0202h to 0246h to
+0206h. At 0FEF:505Dh, DS:[BP+4] held FFFFh and BX held 3FFFh. The expected
+AND result is 3FFFh. The [register-mask probe](../../tests/fixtures/test-ds-and.asm)
+also tests a second mask that clears every remaining bit.

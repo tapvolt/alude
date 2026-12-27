@@ -641,14 +641,16 @@ static CpuStop ds_word_logic(Cpu *cpu, GuestMemory *memory, const CpuModRm *modr
             return CPU_FETCH;
         if (modrm->reg != 4)
             return CPU_UNSUPPORTED;
-    } else {
+    } else if (opcode == 0x09 || opcode == 0x21) {
         source = cpu->reg[modrm->reg];
+    } else {
+        return CPU_UNSUPPORTED;
     }
     if (!modrm->is_memory)
         return CPU_UNSUPPORTED;
     if (!guest_read16(memory, cpu->ds, modrm->offset, &word))
         return CPU_MEMORY;
-    uint16_t result = opcode == 0x81 ? word & source : word | source;
+    uint16_t result = opcode == 0x09 ? word | source : word & source;
     if (!guest_write16(memory, cpu->ds, modrm->offset, result))
         return CPU_MEMORY;
     flags_logic(cpu, result, 16);
@@ -1019,7 +1021,7 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                     goto fault;
                 continue;
             }
-            if (next != 0xc7 && next != 0x89 && next != 0x81 && next != 0x09)
+            if (next != 0xc7 && next != 0x89 && next != 0x81 && next != 0x09 && next != 0x21)
                 goto unsupported;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
                 goto fetch_fault;

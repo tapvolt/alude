@@ -876,6 +876,21 @@ Check one byte at the destination as for `EA`. An unmapped destination gives `CP
 
 ## Near indirect jumps
 
+`3E FF /4` takes an absolute offset from a memory word through live DS
+for all 24 memory forms, including BP. For example, `3E FF 66 68` with
+BP=7DF6h reads DS:7E5Eh. A word of 4C49h selects IP=4C49h in the current CS.
+The effective address wraps to 16 bits before the read. Odd offsets and
+FFFEh work. A word starting at FFFFh, an incomplete mapping or synthetic
+display or date data gives `CPU_MEMORY`. Read the complete pointer in RAM
+before validating a single instruction byte at CS:target. The target may
+alias the instruction or the pointer. An unmapped target gives `CPU_FETCH`.
+
+Fetch the full ModR/M and displacement before rejecting register sources or
+other DS group fields with `CPU_UNSUPPORTED`. A truncated encoding gives
+`CPU_FETCH`. Each attempt costs one unit including the prefix. All failures
+restore the prefix IP. Success replaces only IP. No stack operation occurs
+and FLAGS, registers other than IP and memory remain unchanged.
+
 Unlike relative `JMP` (`EB` or `E9`), unprefixed `JMP r/m16` (`FF /4`) takes an **absolute offset** in the current CS. `FF E0`–`FF E7` select AX through DI, including SP as ordinary data. Memory forms read one little-endian word through DS (including direct disp16) or SS for BP-based addresses. The effective offset wraps to 16 bits; the word itself cannot wrap. Its value, not its address, is the target.
 
 After [decoding `FF` and reading the operand](#ff-group-decoding), check **one byte** at CS:target. An unmapped byte gives `CPU_FETCH` at `FF`.

@@ -1034,3 +1034,17 @@ selected CS:49F5h, where the byte was 40h. DS, SS and ES each held zero
 at that offset. OR into DH should produce DX=7800h. The
 [byte OR fixture](../../tests/fixtures/test-cs-or-byte.asm) also uses BH
 as a destination while BX supplies the address.
+
+### An indirect jump after the first input read
+
+At `c182de4`, both 256 KiB host cases passed the PSP and input checks.
+Each stopped at 4F8Eh on prefix 3Eh and exited 10 with empty stdout.
+Neither case matched the DOS reference.
+
+A single separate BLANK trace showed DX changing from 3800h to 7800h at
+4BCAh, with FLAGS unchanged at 0206h. By the stop AWK had read all 33
+bytes in one stdin call and written zero stdout bytes. This observation
+covers only BLANK. At 0FEF:4F8Eh, DS:[BP+68h] held 4C49h. A near JMP
+should retain CS and load that offset without saving a return address.
+The [indirect jump probe](../../tests/fixtures/test-ds-jmp.asm) places
+failure targets in SS and ES and checks carry and SP on arrival.

@@ -2235,6 +2235,106 @@ static void absent_coprocessor(void)
     assert(segment[0xfffe] == 0xab && segment[0xffff] == 0xcd);
 }
 
+static void ds_indirect_jump(void)
+{
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu;
+    cpu.ip = 0x4f8e;
+    cpu.reg[BP] = 0x7df6;
+    cpu.reg[SP] = 0x90fc;
+    cpu.flags = 0x0246;
+    Cpu expected = cpu;
+    memcpy(segment + 0x4e8e, "\x3e\xff\x66\x68", 4);
+    memcpy(segment + 0x7d5d, "[\x11\x11]", 4);
+    memcpy(segment + 0x8d5d, "[\x49\x4c]", 4);
+    memcpy(segment + 0x9d5d, "[\x22\x22]", 4);
+    memcpy(segment + 0xad5d, "[\x33\x33]", 4);
+    map.length = 0xbffe;
+    memcpy(segment + 0xbffa, "[SP]", 4);
+    segment[0x4b49] = 0x40; /* INC AX, left for the next unit. */
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip = 0x4c49;
+    check_cpu(&cpu, &expected);
+    assert(segment[0x4b49] == 0x40);
+    assert(!memcmp(segment + 0x7d5d, "[\x11\x11]", 4));
+    assert(!memcmp(segment + 0x8d5d, "[\x49\x4c]", 4));
+    assert(!memcmp(segment + 0x9d5d, "[\x22\x22]", 4));
+    assert(!memcmp(segment + 0xad5d, "[\x33\x33]", 4));
+    assert(!memcmp(segment + 0xbffa, "[SP]", 4));
+
+    /* BP+disp8 selects odd offset 0301h. Bare FF uses SS. */
+    static const struct {
+        uint8_t bytes[5], length;
+        uint16_t ip;
+    } forms[] = {
+        {{0x3e, 0xff, 0x66, 0x68}, 4, 0x6444},
+        {{0x3e, 0xff, 0x26, 1, 3}, 5, 0x6444},
+        {{0x2e, 0xff, 0x66, 0x68}, 4, 0x6343},
+        {{0xff, 0x66, 0x68}, 3, 0x7353}
+    };
+    for (size_t i = 0; i < sizeof forms / sizeof forms[0]; ++i) {
+        map = split_map();
+        map.length = 0x7300;
+        cpu = split_cpu;
+        cpu.reg[BP] = 0x299;
+        expected = cpu;
+        memcpy(segment, forms[i].bytes, forms[i].length);
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.ip = forms[i].ip;
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", "[Ee]", "[Ss]");
+    }
+
+    /* The pointer aliases the displacement and jumps into its own low byte. */
+    cpu = copy_cpu;
+    memcpy(segment + COM_ENTRY, "\x3e\xff\x26\x03\x01", 5);
+    expected = cpu;
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip = COM_ENTRY + 3;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + COM_ENTRY, "\x3e\xff\x26\x03\x01", 5));
+
+    cpu = copy_cpu;
+    cpu.reg[BX] = 0xfffe;
+    memcpy(wide + COM_ENTRY, "\x3e\xff\x27", 3);
+    memcpy(wide + 0xfffd, "[\xff\xff]", 4);
+    wide[0] = '!';
+    expected = cpu;
+    assert(step(&cpu, wide_map) == CPU_BUDGET);
+    expected.ip = 0xffff;
+    check_cpu(&cpu, &expected);
+    cpu.ip = COM_ENTRY;
+    cpu.reg[BX]++;
+    expected = cpu;
+    assert(step(&cpu, wide_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0xfffd, "[\xff\xff]", 4) && wide[0] == '!');
+    cpu.reg[BX] = 0xfffd;
+    memcpy(wide + COM_ENTRY, "\x3e\xff\x67\x04", 4);
+    memcpy(wide + 1, "\x00\x01", 2);
+    expected = cpu;
+    assert(step(&cpu, wide_map) == CPU_BUDGET);
+    check_cpu(&cpu, &expected);
+
+    for (unsigned i = 0; i < 2; ++i) {
+        cpu = copy_cpu;
+        cpu.ds = i ? 0xffff : 0x40;
+        cpu.reg[BX] = i ? 5 : 0x4a;
+        expected = cpu;
+        memcpy(segment + COM_ENTRY, "\x3e\xff\x27", 3);
+        budget = 1;
+        GuestDataMode mode = i ? GUEST_DOS_DATA : GUEST_DISPLAY_UNAVAILABLE;
+        assert(cpu_run_with_data(&cpu, &com_map, &budget, &value, mode) == CPU_MEMORY && !budget);
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment + COM_ENTRY, "\x3e\xff\x27", 3));
+    }
+}
+
 static void ds_relative_call(void)
 {
     GuestMemory map = split_map();
@@ -6065,7 +6165,7 @@ static void unsupported_word_prefixes(uint8_t op, uint8_t modrm)
         cpu.reg[SP] = 0x301;
         Cpu expected = cpu;
         const uint8_t code[] = {prefixes[i], op, modrm, 1, 3};
-        if ((prefixes[i] == 0x3e && op == 0xc7) || (prefixes[i] == 0x36 && (op == 0x0e || op == 0xc7)))
+        if ((prefixes[i] == 0x3e && (op == 0xc7 || (op == 0xff && modrm == 0x26))) || (prefixes[i] == 0x36 && (op == 0x0e || op == 0xc7)))
             continue;
         if (prefixes[i] == 0x36 && op == 0xff && (modrm == 0x36 || modrm == 0x0e || modrm == 0x06))
             continue; /* PUSH, DEC and INC through SS */
@@ -7424,6 +7524,21 @@ static void split_faults(void)
         {{0x26, 0xd9}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x3e, 0x9b}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0xf3, 0x9b}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x3e, 0xff, 0x66, 0x68}, 4, 0x303, 0x126a, CPU_MEMORY},
+        {{0x3e, 0xff, 0x66, 0x68}, 4, 0x303, 0x126b, CPU_FETCH},
+        {{0x3e, 0xff, 0x26, 1, 3}, 5, 0x303, 0x1202, CPU_MEMORY},
+        {{0x3e, 0xff, 0x26, 1, 3}, 5, 0x303, 0x3203, CPU_FETCH},
+        {{0x3e, 0xff, 0xa6, 0, 0}, 5, 0x303, 0x1201, CPU_MEMORY},
+        {{0x3e, 0xff, 0xe0}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x3e, 0xff, 0xe7}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x3e, 0xff, 0x07}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x3e, 0xff, 0x0f}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x3e, 0xff, 0x17}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x3e, 0xff, 0x1f}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x3e, 0xff, 0x2f}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x3e, 0xff, 0x37}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x3e, 0xff, 0x3f}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x3e, 0xfe}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x3e, 0xe8, 0, 0}, 4, 0x303, 4, CPU_FETCH},
         {{0x3e, 0xe8, 0, 0}, 4, 0x303, 0x3202, CPU_MEMORY},
         {{0x3e, 0xe8, 0, 0}, 4, 1, 0x3203, CPU_MEMORY},
@@ -12306,6 +12421,7 @@ int main(void)
     es_word_compare();
     es_word_adc_source();
     absent_coprocessor();
+    ds_indirect_jump();
     ds_relative_call();
     ds_and_register();
     ds_word_logic();

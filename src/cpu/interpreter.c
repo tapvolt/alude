@@ -1043,11 +1043,23 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                     goto fault;
                 continue;
             }
-            if (next != 0xc7 && next != 0x89 && next != 0x8b &&
+            if (next != 0xff && next != 0xc7 && next != 0x89 && next != 0x8b &&
                 next != 0x81 && next != 0x09 && next != 0x21)
                 goto unsupported;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
                 goto fetch_fault;
+            if (next == 0xff) { /* JMP near through DS memory */
+                uint16_t target;
+                if (!modrm.is_memory || modrm.reg != 4)
+                    goto unsupported;
+                if (!guest_read16(memory, cpu->ds, modrm.offset, &target)) {
+                    stop = CPU_MEMORY;
+                    goto fault;
+                }
+                if (!set_target(memory, cpu, target))
+                    goto fetch_fault;
+                continue;
+            }
             if (next == 0x89) { /* MOV DS:m16,r16 */
                 if (!modrm.is_memory)
                     goto unsupported;

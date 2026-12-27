@@ -764,3 +764,15 @@ At 0210:24DEh the next unsupported operation compared the word at
 SS:7478h with an immediate zero. The word was zero and SS equalled DS.
 The [SS comparison fixture](../../tests/fixtures/test-ss-imm-cmp.asm)
 separates the segments and includes negative immediate values.
+
+### Direct stack-segment load
+
+At `58eb710`, the 256 KiB host PSP and echo checks passed on COUNT and
+BLANK. Both exited 10 with empty stdout and unsupported prefix 36h at
+IP 2545h. The reference score remained 0 of 2.
+
+One separate COUNT diagnostic saw the zero comparison set ZF and JNE
+fall through from 24E4h to 24E6h. At 0210:2545h the guest requested a
+direct word load into AX from SS:7778h. This form has no ModR/M byte.
+The trace did not sample the word. The [direct load fixture](../../tests/fixtures/test-ss-direct-ax.asm)
+supplies its own words at distinct segment addresses.

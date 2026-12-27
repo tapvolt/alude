@@ -507,6 +507,7 @@
 - [x] [Store AX directly through ES](docs/architecture/runtime.md#direct-ax-moves) for BWK awk at 3C91h (`26 A3 E2 85`).
 - [x] [Compare one pair of bytes](docs/architecture/runtime.md#execution-bounds) for BWK awk at 0668h (`A6` followed by `JNE`).
 - [x] [Compare a checked SS word with a signed byte](docs/architecture/runtime.md#ss-word-comparison) for BWK awk at 24DEh (`36 83 /7 ib`).
+- [x] [Load AX directly through SS](docs/architecture/runtime.md#direct-ax-moves) for BWK awk at 2545h (`36 A1 78 77`).
 
 ## Later, not implemented
 

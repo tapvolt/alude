@@ -762,6 +762,8 @@ static void display_geometry(void)
     } cases[] = {
         {{0x26, 0xa0, 0x4a, 0}, CPU_BUDGET}, /* ES:004A */
         {{0xa1, 0x3b, 0}, CPU_BUDGET},       /* odd DS word */
+        {{0x36, 0xa1, 0x4b, 0}, CPU_BUDGET},
+        {{0x36, 0xa1, 0x4d, 0}, CPU_MEMORY},
         {{0x26, 0xa1, 0x4b, 0}, CPU_BUDGET}, /* odd ES word */
         {{0xf6, 6, 0x3a, 0, 0xff}, CPU_BUDGET}, /* synthetic DS:003A */
         {{0x26, 0x3a, 6, 0x4a, 0}, CPU_BUDGET}, /* AL versus synthetic zero */
@@ -823,7 +825,7 @@ static void display_geometry(void)
                 expected.ip += 5;
             } else {
                 expected.reg[AX] = i ? 0 : 0x1200;
-                expected.ip += cases[i].code[0] == 0x26 ? 4 : 3;
+                expected.ip += cases[i].code[0] == 0x26 || cases[i].code[0] == 0x36 ? 4 : 3;
             }
         }
         check_cpu(&cpu, &expected);
@@ -1053,6 +1055,52 @@ static void es_store_al(void)
         check_cpu(&cpu, &expected);
         assert(!memcmp(wide + offset - 1, "[\x03]", 3) && wide[0] == 0x5a);
     }
+}
+
+static void ss_direct_word(void)
+{
+    GuestMemory map = split_map();
+    map.length = 0xb000;
+    Cpu cpu = split_cpu;
+    Cpu expected = cpu;
+    memcpy(segment, "\x36\xa1\x78\x77\x36\xa1\x79\x77\x26\xa1\x78\x77\x36\xa3\x78\x77", 16);
+    memcpy(segment + 0x8677, "[Dd.]", 5);
+    memcpy(segment + 0x9677, "[Ee.]", 5);
+    memcpy(segment + 0xa677, "[\xb1\x4b\xfe]", 5);
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    static const uint16_t results[] = {0x4bb1, 0xfe4b, 0x6545, 0x6545};
+    for (unsigned i = 0; i < 4; ++i) {
+        budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip += 4;
+        expected.reg[AX] = results[i];
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment + 0x8677, "[Dd.]", 5));
+        assert(!memcmp(segment + 0x9677, "[Ee.]", 5));
+        assert(!memcmp(segment + 0xa677, i == 3 ? "[Ee\xfe]" : "[\xb1\x4b\xfe]", 5));
+    }
+
+    cpu = copy_cpu;
+    expected = cpu;
+    memcpy(wide + COM_ENTRY, "\x36\xa1\xfe\xff\x36\xa1\xff\xff", 8);
+    memcpy(wide + 0xfffe, "\x93\x81!", 3);
+    assert(step(&cpu, wide_map) == CPU_BUDGET);
+    expected.ip += 4;
+    expected.reg[AX] = 0x8193;
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, wide_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0xfffe, "\x93\x81!", 3));
+
+    cpu = copy_cpu;
+    cpu.ip = 0xfffd;
+    expected = cpu;
+    memcpy(wide + 0xfffd, "\x36\xa1\x78\x77", 4);
+    assert(step(&cpu, wide_map) == CPU_FETCH);
+    check_cpu(&cpu, &expected);
 }
 
 static void es_direct_word(void)
@@ -6443,6 +6491,9 @@ static void split_faults(void)
         {{0x36, 0x83, 0x06, 1, 3, 1}, 6, 0x303, 6, CPU_UNSUPPORTED},
         {{0x36, 0x81}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x36, 0x80}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x36, 0xa1, 1, 3}, 4, 0x303, 0x3202, CPU_MEMORY},
+        {{0x36, 0xa1, 0xff, 0xff}, 4, 0x303, 0x3203, CPU_MEMORY},
+        {{0x36, 0xa2}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x36, 0xa3, 1, 3}, 4, 0x303, 0x3202, CPU_MEMORY}, /* SS low byte only */
         {{0x36, 0xa3, 0xff, 0xff}, 4, 0x303, 0x3203, CPU_MEMORY},
         {{0x26, 0xa6}, 2, 0x303, 2, CPU_UNSUPPORTED},
@@ -8074,7 +8125,7 @@ static void lodsb_prefix_faults(uint8_t prefix)
     map = limited(split_map(), 2);
     segment[0] = prefix;
     for (unsigned next = 0; next < 256; ++next) {
-        if (next == 0xac || next == 0xc4 || (prefix == 0x36 && (next == 0x83 || next == 0xc5 || next == 0xa3 || next == 0x88 || next == 0x8b || next == 0x8c || next == 0x8e || next == 0x89)) || (prefix == 0x26 &&
+        if (next == 0xac || next == 0xc4 || (prefix == 0x36 && (next == 0x83 || next == 0xc5 || next == 0xa1 || next == 0xa3 || next == 0x88 || next == 0x8b || next == 0x8c || next == 0x8e || next == 0x89)) || (prefix == 0x26 &&
             (next == 0xad || next == 0x01 || next == 0x02 || next == 0x03 || next == 0x13 || next == 0x89 || next == 0x8a || next == 0xc7 ||
              next == 0x80 || next == 0x81 || next == 0x83 || next == 0x38 || next == 0x3a || next == 0x8b || next == 0x8e ||
              next == 0x0b || next == 0x2b || next == 0x39 || next == 0x3b || next == 0xc6 || next == 0x88 || next == 0xd1 || next == 0xf6 || next == 0xfe || next == 0xff ||
@@ -10759,6 +10810,7 @@ int main(void)
     ds_store_al();
     es_store_ax();
     es_store_al();
+    ss_direct_word();
     es_direct_word();
     cs_push_word();
     cs_indirect_call();

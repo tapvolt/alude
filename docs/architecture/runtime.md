@@ -257,7 +257,7 @@ For `CS:LODSB` (`2E AC`), fetch both instruction bytes through the strict CS:IP 
 
 Only after a successful read, add the width to SI if DF is clear or subtract it if set, wrapping to 16 bits. Every load executes once, even with CX=0. Apart from IP, AL/AX and SI, all registers, FLAGS and memory are unchanged.
 
-Fetch `26`, `2E` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts `AC`, [a signed byte comparison](#ss-word-comparison) (`83 /7`, memory only), memory forms of `89 /r`, `8C /2` and `8C /3` and [the direct AX store](#direct-ax-moves) (`A3`); `26` also accepts `AD`, [ES comparisons](#es-comparisons), [word addition](#es-word-addition), [word addition with carry](#add-with-carry), [word subtraction](#es-word-subtraction), [byte increment](#es-byte-increment), [word adjustment](#es-word-adjustment), [word shift by one](#es-word-shift-by-one), [immediate byte TEST](#register-immediate-test) and [byte masks](#es-byte-masks). Other followers, including `2E AD`, `36 AD`, any of these overrides on `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
+Fetch `26`, `2E` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts `AC`, [a signed byte comparison](#ss-word-comparison) (`83 /7`, memory only), memory forms of `89 /r`, `8C /2` and `8C /3` and [direct AX transfers](#direct-ax-moves) (`A1`, `A3`); `26` also accepts `AD`, [ES comparisons](#es-comparisons), [word addition](#es-word-addition), [word addition with carry](#add-with-carry), [word subtraction](#es-word-subtraction), [byte increment](#es-byte-increment), [word adjustment](#es-word-adjustment), [word shift by one](#es-word-shift-by-one), [immediate byte TEST](#register-immediate-test) and [byte masks](#es-byte-masks). Other followers, including `2E AD`, `36 AD`, any of these overrides on `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
 
 A missing source byte, including the high byte of a word starting at `FFFFh`, gives `CPU_MEMORY`. Never fall back to DS if CS:SI, ES:SI or SS:SI is unmapped. All faults preserve state at the original IP (the prefix for `26 AC`, `26 AD`, `2E AC` or `36 AC`). Fetching the first byte pays for the entire instruction, even on a later fault. An unmapped first byte gives `CPU_FETCH` without a charge.
 
@@ -534,6 +534,15 @@ Write the saved word without reading the destination. Use SS for BP-based addres
 Fetching `C7` costs one unit, including on failure. Faults restore IP to `C7` without changing registers, FLAGS or memory. A retry decodes afresh. Success changes only the destination and IP (4–6 bytes, with 16-bit wrap); exact exhaustion stops there before another fetch.
 
 ## Direct AX moves
+
+`36 A1 iw` loads AX through live SS. Fetch the complete offset through CS
+before reading the little-endian word with `guest_data16` under the active
+data policy. The offset is absolute. BP and SP do not contribute. Odd
+addresses and FFFEh require two mapped bytes. FFFFh cannot wrap to zero.
+A truncated offset gives `CPU_FETCH` and a missing data byte gives
+`CPU_MEMORY`. Both restore IP to the prefix and leave AX intact. A successful
+load advances IP by four for one unit, preserving all other registers,
+FLAGS and memory. SS byte forms `36 A0` and `36 A2` remain unsupported.
 
 `36 A3 iw` stores AX little-endian through live SS at the offset fetched through CS. It costs one unit, advances IP by four and preserves FLAGS, SP and all other registers. Odd offsets and `FFFEh` are valid when fully mapped. A truncated offset gives `CPU_FETCH` and a partial destination or `FFFFh` gives `CPU_MEMORY` before either byte changes. Both report the prefix IP.
 

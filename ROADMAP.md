@@ -479,6 +479,9 @@
 - [x] [Trace the startup boundary](docs/research/everyday-filters.md#where-the-startup-tests-stopped) after three general CPU additions. Both inputs still fail. A private environment experiment reached INT 37h. Keep direct device access blocked.
 - [ ] Verify extraction of the last lines from redirected input against the two captured DOS results.
 
+- [x] [Compare TRCH](docs/research/everyday-filters.md#tab-and-letter-conversion) on a tab-separated table and a two-level log. Both first outputs matched exactly but both statuses were wrong. Keep this separate from the original four.
+- [ ] Verify that the converted text and the return code agree on both inputs.
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.

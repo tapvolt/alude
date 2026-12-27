@@ -319,3 +319,29 @@ guest handlers. Neither interrupt success nor arithmetic was simulated.
 the two-line example. Port access, coprocessor execution and guest vector
 dispatch remain outside this comparison. Neither diagnostic counts as a
 new utility or a passing case. No Amiga result is claimed for TAIL.
+
+## Tab and letter conversion
+
+The [TRCH executable](engines.md#trch) measures a second program outside
+the original four. It replaces a single byte in redirected text. The
+8,396-byte MZ has a 512-byte header, a 7,884-byte load image and one
+relocation. Its reference plan fixed both cases before any ALUDE trial.
+The FreeDOS controls captured each command tail, including the two final
+spaces from redirection. ALUDE’s PSP and stdin controls replayed those
+tails and the exact stdin on host revision `2710685` with 128 KiB.
+
+| Switches | Input | Expected stdout | FreeDOS status | First host status |
+|---|---|---|---:|---:|
+| `\t ,` | `name\tcount\r\nAlpha\t12\r\nBeta\t34\r\n` | `name,count\r\nAlpha,12\r\nBeta,34\r\n` | 0 | 10 |
+| `w W` | `warn 10\r\ninfo 20\r\nwarn 30\r\n` | `Warn 10\r\ninfo 20\r\nWarn 30\r\n` | 0 | 10 |
+
+**0 of 2 matched on first use.** Both files were byte-exact, but the
+CLI diagnosed an unsupported opcode at IP 0180h, value 26h, on stderr.
+A script that checked only the resulting file would miss both failures.
+The 31-byte tab conversion and 27-byte log edit are independent of the
+ten earlier cases. Each used a fresh FreeDOS boot with an input echo, tail
+probe, completion marker and immediate exit status. Two host preflights
+stopped before executing either a probe or a utility because the runner
+expected its manifest under a different filename. A fresh private
+directory with separate archive and runner pins resolved that mismatch
+without changing the cases, program, host executable or containment rules.

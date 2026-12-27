@@ -203,3 +203,18 @@ The documentation describes stdin when no filename is supplied.
 | `SOURCE/TAIL/TAIL.PAS` | 5542 | `64b12445e8be2a56c7c7540ec2306a9d9e2e0bf12d9c0eba2dbb8d9f8cfb9bab` |
 | `SOURCE/TAIL/TAIL.DOC` | 4956 | `b2d12d621b1af35187d92f1eaca13bd6010b077313aa3a80af219812c0a9cd74` |
 | `APPINFO/TAIL.LSM` | 780 | `99a07e73e16407e473b80220129164e5e7023b68223fcf6e64a6a4887d93ecd7` |
+
+## TRCH
+
+The [FreeDOS TRCH 2.0 archive](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/util/user/trch/trch20.zip)
+includes Jim Hall’s 1998 C source, executable and COPYING. The notice in
+`TRCH/TRCH.C` specifies GPL version 2 or later. Retain the licence and
+corresponding source obligations if redistributing. All testing used
+external files. This project distributes only the [trial description](everyday-filters.md#tab-and-letter-conversion).
+
+| External item | Bytes | SHA-256 |
+|---|---:|---|
+| `trch20.zip` | 14662 | `f592ea17a687f1ec1fdf2bcee8307144705286cfba40916284a2b372b1842efa` |
+| `TRCH/TRCH.EXE` | 8396 | `f16e19c09a804fae6d9f5ad4a1dca96d9e299405528574e5e71d3c56aa7a1290` |
+| `TRCH/TRCH.C` | 3547 | `933cba81d25e5732e954462153a599221beda294f21db99789cb358774b81538` |
+| `TRCH/COPYING` | 18321 | `61b65d8be67f0acb3a370ce0826c073b7c54a5c08b502ed6f7ffec94a300477f` |

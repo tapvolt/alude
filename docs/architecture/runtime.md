@@ -440,11 +440,23 @@ Unprefixed `ROL r8,1` (`D0 /0`, register only) moves the original bit 7 into bot
 
 Decode the complete ModR/M and displacement through CS before rejecting a memory destination with `CPU_UNSUPPORTED`. A missing byte gives `CPU_FETCH`. Both faults restore the opcode IP and leave registers, flags and memory intact. One unit covers the instruction, including a fault after the opcode fetch. Success advances IP by two with 16-bit wrap.
 
+## Byte register shift left by one
+
+Bare `D0 /4` (`D0 E0`–`D0 E7`) shifts any byte register left once and
+fills bit 0 with zero. CL never supplies a count, even for `SHL CL,1`.
+Save the old bit 7 in CF. OF is CF XOR the new bit 7. Update SF, ZF
+and even parity from the byte result and clear AF by interpreter policy.
+Preserve the sibling byte, other registers, remaining flags and memory.
+For BX=7E40h and FLAGS=0202h, `D0 E3` gives BX=7E80h and FLAGS=0A82h.
+
+The [right shift](#byte-register-shift-right-by-one) shares the same
+fetch, memory rejection, IP wrap and one-unit budget rules.
+
 ## Byte register shift right by one
 
 Bare `D0 /5` shifts a byte register right by one with zero fill. The count is always one, even when CL is zero or CL itself is the destination. Copy bit 0 to CF and bit 7 to OF, clear AF, set ZF and PF from the result and clear SF. Preserve all other flags and the sibling byte. Two `D0 E9` instructions take CL from `C0h` through `60h` to `30h` without changing CH.
 
-Decode the entire displacement before rejecting memory forms. The SHR encodings are `D0 E8`–`D0 EF`. [Register ROL](#byte-register-rotate-left-by-one) also uses D0h. A truncated encoding gives `CPU_FETCH`. Other forms give `CPU_UNSUPPORTED` at D0h. Both faults preserve registers, IP, flags and memory. Fetching the opcode costs one unit. Success advances IP by two modulo 65536.
+Decode the entire displacement before rejecting memory forms. The SHR encodings are `D0 E8`–`D0 EF`. [Register ROL](#byte-register-rotate-left-by-one) and [SHL](#byte-register-shift-left-by-one) also use D0h. A truncated encoding gives `CPU_FETCH`. Other forms give `CPU_UNSUPPORTED` at D0h. Both faults preserve registers, IP, flags and memory. Fetching the opcode costs one unit. Success advances IP by two modulo 65536.
 
 ## Byte shifts by CL
 

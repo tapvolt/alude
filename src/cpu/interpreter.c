@@ -1247,7 +1247,7 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 rcr_word_one(cpu, modrm.rm);
                 continue;
             }
-            int left = modrm.reg == 4 && op != 0xd0;
+            int left = modrm.reg == 4;
             if (modrm.is_memory || (!left && !right))
                 goto unsupported;
             unsigned bits = (op == 0xd0 || op == 0xd2) ? 8 : 16;

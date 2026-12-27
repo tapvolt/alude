@@ -6788,7 +6788,7 @@ static void split_faults(void)
         {{0xa3, 1, 3}, 3, 0x303, 0x1202, CPU_MEMORY},
         {{0xd0}, 1, 1, 1, CPU_FETCH},
         {{0xd0, 0x6e, 1}, 3, 1, 3, CPU_UNSUPPORTED},
-        {{0xd0, 0xe1}, 2, 1, 2, CPU_UNSUPPORTED},
+        {{0xd0, 0xf1}, 2, 1, 2, CPU_UNSUPPORTED},
         {{0xd1}, 1, 1, 1, CPU_FETCH},
         {{0xd1, 0x1e, 0xff, 0xff}, 4, 1, 4, CPU_UNSUPPORTED},
         {{0x26, 0xd1}, 2, 0x303, 2, CPU_FETCH},
@@ -10293,7 +10293,7 @@ static void shift_faults(uint8_t opcode)
             continue;
         if (opcode == 0xd1 && byte >= 0xd8 && byte <= 0xdf)
             continue;
-        if (byte >= (opcode == 0xd0 ? 0xe8 : 0xe0) && byte <= (opcode == 0xc1 ? 0xe7 : 0xef))
+        if (byte >= 0xe0 && byte <= (opcode == 0xc1 ? 0xe7 : 0xef))
             continue;
         unsigned mod = byte >> 6;
         size_t length = opcode == 0xc1 ? 3 : 2;
@@ -10838,12 +10838,12 @@ static void rol_byte_one(void)
     assert(segment[0xffff] == 0xd0 && segment[0] == 0xc3);
 }
 
-static void shr_byte_one(void)
+static void shift_byte_one(unsigned base)
 {
-    static const struct {
+    static const struct ShiftCase {
         uint8_t source, result;
         uint16_t flags;
-    } cases[] = {
+    } right[] = {
         {0, 0, CPU_FLAG_ZF | CPU_FLAG_PF},
         {1, 0, CPU_FLAG_CF | CPU_FLAG_ZF | CPU_FLAG_PF},
         {2, 1, 0}, {6, 3, CPU_FLAG_PF},
@@ -10851,13 +10851,23 @@ static void shr_byte_one(void)
         {0xc0, 0x60, CPU_FLAG_OF | CPU_FLAG_PF},
         {0xff, 0x7f, CPU_FLAG_OF | CPU_FLAG_CF}
     };
-    uint8_t code[] = {0xd0, 0xe8};
+    static const struct ShiftCase left[] = {
+        {0, 0, CPU_FLAG_ZF | CPU_FLAG_PF},
+        {1, 2, 0}, {3, 6, CPU_FLAG_PF},
+        {0x40, 0x80, CPU_FLAG_OF | CPU_FLAG_SF},
+        {0x80, 0, CPU_FLAG_OF | CPU_FLAG_CF | CPU_FLAG_ZF | CPU_FLAG_PF},
+        {0xc0, 0x80, CPU_FLAG_CF | CPU_FLAG_SF},
+        {0xff, 0xfe, CPU_FLAG_CF | CPU_FLAG_SF}
+    };
+    const struct ShiftCase *cases = base == 0xe0 ? left : right;
+    size_t count = base == 0xe0 ? sizeof left / sizeof left[0] : sizeof right / sizeof right[0];
+    uint8_t code[] = {0xd0, 0};
     GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
     for (unsigned dest = 0; dest < 8; ++dest) {
-        code[1] = 0xe8 + dest;
+        code[1] = base + dest;
         unsigned reg = dest & 3;
         unsigned shift = dest >= 4 ? 8 : 0;
-        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        for (size_t i = 0; i < count; ++i) {
             for (unsigned carry = 0; carry < 2; ++carry) {
                 Cpu cpu = split_cpu;
                 cpu.flags = carry ? 0xffff : 0x0202;
@@ -10871,11 +10881,44 @@ static void shr_byte_one(void)
                 uint8_t value;
                 assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
                 check_cpu(&cpu, &expected);
-                assert(code[0] == 0xd0 && code[1] == 0xe8 + dest);
+                assert(code[0] == 0xd0 && code[1] == base + dest);
             }
         }
     }
 
+}
+
+static void shl_byte_one(void)
+{
+    Cpu cpu = copy_cpu;
+    cpu.ip = 0xffff;
+    cpu.reg[BX] = 0x7e40;
+    cpu.reg[CX] = 0x5580;
+    cpu.flags = 0x0202;
+    segment[0xffff] = 0xd0;
+    memcpy(segment, "\xe3\xd0\xe1", 3);
+    Cpu expected = cpu;
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    GuestMemory opcode_only = {segment + 0xffff, 1, 0x1ffff, 1};
+    assert(step(&cpu, opcode_only) == CPU_FETCH);
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip = 1;
+    expected.reg[BX] = 0x7e80;
+    expected.flags = 0x0a82;
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip = 3;
+    expected.reg[CX] = 0x5500;
+    expected.flags = 0x0a47;
+    check_cpu(&cpu, &expected);
+}
+
+static void shr_byte_one(void)
+{
     Cpu cpu = copy_cpu;
     cpu.ip = 0xffff;
     cpu.reg[AX] = 0x0030;
@@ -11563,6 +11606,9 @@ int main(void)
     mul_dx();
     es_register_store();
     rol_byte_one();
+    shift_byte_one(0xe0);
+    shift_byte_one(0xe8);
+    shl_byte_one();
     shr_byte_one();
     shr_byte_by_cl();
     shift_ch_by_cl();

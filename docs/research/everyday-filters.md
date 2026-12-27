@@ -878,3 +878,18 @@ after AND and became 3800h after OR. FLAGS went from 0202h to 0246h to
 0206h. At 0FEF:505Dh, DS:[BP+4] held FFFFh and BX held 3FFFh. The expected
 AND result is 3FFFh. The [register-mask probe](../../tests/fixtures/test-ds-and.asm)
 also tests a second mask that clears every remaining bit.
+
+### Shifting one byte in a guest handler
+
+At `613147a`, both 256 KiB host comparisons passed the launch and input
+checks but exited 10 with empty stdout and unsupported D0h at IP 4AD9h.
+The score stayed 0 of 2. Initial diagnostic logging triggered the PSP
+stderr check before AWK launched. A fresh diagnostic buffered that state
+and reported it only at the failure, launching COUNT once.
+
+The word at DS:7DFAh changed from FFFFh to 3FFFh and FLAGS stayed 0206h.
+Guest INT 3Bh transferred to 0FEF:4A5Ah. At 0FEF:4AD9h the handler needed
+a one-bit left shift of BL with BX=7E40h. The
+[byte shift fixture](../../tests/fixtures/test-shl-one.asm) checks that
+BX becomes 7E80h with sign and overflow set and carry clear. It also shifts
+CL when CL holds 80h and checks AH independently of AL.

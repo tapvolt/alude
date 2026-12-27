@@ -516,6 +516,7 @@
 - [x] Store an [immediate word through SS](docs/architecture/runtime.md#immediate-word-stores) at BWK awk 2556h (`36 C7 06 76 74 01 00`).
 - [x] Add [DS word logic](docs/architecture/runtime.md#ds-word-logic) for BWK awk 504Eh (`3E 81 /4` AND). The following `3E 09 /r` OR restored 3800h in the COUNT trace on 229b782.
 - [x] Support [AND of a DS word with a register](docs/architecture/runtime.md#ds-word-logic) at BWK awk 505Dh (`3E 21 5E 04`, BP+4 with BX).
+- [x] [Shift a byte register left by one](docs/architecture/runtime.md#byte-register-shift-left-by-one) for BWK awk at 4AD9h (`D0 E3`, BL=40h in the COUNT interrupt handler).
 
 ## Later, not implemented
 

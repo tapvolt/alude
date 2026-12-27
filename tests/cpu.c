@@ -1529,6 +1529,73 @@ static void ds_immediate_word(void)
     assert(!memcmp(segment + 0x11ff, "\xcd\xab\0\0]", 5));
 }
 
+static void cs_word_compare(void)
+{
+    static const struct {
+        uint16_t left, right, flags;
+    } cases[] = {
+        {0x73, 0x73, 0x044}, {0, 1, 0x095}, {0x8000, 1, 0x814},
+        {0x7fff, 0xffff, 0x885}, {0xffff, 0, 0x084}
+    };
+    for (unsigned reg = 0; reg < 8; ++reg) {
+        for (unsigned carry = 0; carry <= 1; ++carry) {
+            for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+                GuestMemory map = split_map();
+                Cpu cpu = split_cpu;
+                cpu.reg[reg] = cases[i].left;
+                cpu.flags = 0x0ad6 | carry;
+                Cpu expected = cpu;
+                memcpy(segment, "\x2e\x3b\x06\x01\x03", 5);
+                segment[2] |= reg << 3;
+                assert(guest_write16(&map, cpu.cs, 0x301, cases[i].right));
+                assert(step(&cpu, map) == CPU_BUDGET);
+                expected.ip += 5;
+                expected.flags = 0x202 | cases[i].flags;
+                check_cpu(&cpu, &expected);
+                uint16_t word;
+                assert(guest_read16(&map, cpu.cs, 0x301, &word) && word == cases[i].right);
+                assert(!memcmp(segment + 0x1200, "[Dd]", 4));
+                assert(!memcmp(segment + 0x3200, "[Ss]", 4));
+            }
+        }
+    }
+
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu;
+    cpu.reg[AX] = 0x73;
+    cpu.reg[BX] = 0x301;
+    memcpy(segment, "\x2e\x3b\x07\x74\x01\x90\x2e\x3b\x46\0\x74\x01", 12);
+    assert(guest_write16(&map, cpu.cs, 0x301, 0x73));
+    Cpu expected = cpu;
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 3;
+    expected.flags = 0x246;
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, map) == CPU_BUDGET && cpu.ip == 0x106);
+    assert(guest_write16(&map, cpu.cs, 0x301, 0x74));
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip = 0x10a;
+    expected.flags = 0x297;
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, map) == CPU_BUDGET && cpu.ip == 0x10c);
+    assert(!memcmp(segment + 0x1200, "[Dd]", 4));
+    assert(!memcmp(segment + 0x3200, "[Ss]", 4));
+
+    cpu = split_cpu;
+    cpu.reg[BX] = 0xfffe;
+    memcpy(segment + 0x100, "\x2e\x3b\x07\x2e\x3b\x07", 6);
+    assert(guest_write16(&com_map, cpu.cs, 0xfffe, cpu.reg[AX]));
+    expected = cpu;
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip += 3;
+    expected.flags = 0x246;
+    check_cpu(&cpu, &expected);
+    cpu.reg[BX] = 0xffff;
+    expected = cpu;
+    assert(step(&cpu, com_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+}
+
 static void cs_memory_arithmetic(void)
 {
     static const struct {
@@ -5745,6 +5812,12 @@ static void split_faults(void)
         {{0x3e, 0xc7, 0x0f, 1, 2}, 5, 0x303, 5, CPU_UNSUPPORTED},
         {{0x2e, 0x88}, 2, 0x303, 2, CPU_FETCH},
         {{0x2e, 0x88, 0x16, 1, 3}, 5, 0x303, 0x201, CPU_MEMORY},
+        {{0x2e, 0x3b}, 2, 0x303, 2, CPU_FETCH},
+        {{0x2e, 0x3b, 0x46}, 3, 0x303, 3, CPU_FETCH},
+        {{0x2e, 0x3b, 6, 1}, 4, 0x303, 4, CPU_FETCH},
+        {{0x2e, 0x3b, 6, 1, 3}, 5, 0x303, 0x202, CPU_MEMORY},
+        {{0x2e, 0x3b, 0xc0}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x2e, 0x39}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x2e, 0x3a, 0xc0}, 3, 0x303, 3, CPU_UNSUPPORTED},
         {{0x2e, 0x83, 6, 1, 3}, 5, 0x303, 5, CPU_FETCH},
         {{0x2e, 0x83, 6, 1, 3, 2}, 6, 0x303, 0x202, CPU_MEMORY},
@@ -10080,6 +10153,7 @@ int main(void)
     es_word_compare();
     es_word_adc_source();
     ds_immediate_word();
+    cs_word_compare();
     cs_memory_arithmetic();
     es_byte_add_source();
     es_word_add_source();

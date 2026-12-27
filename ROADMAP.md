@@ -488,6 +488,7 @@
 - [x] [Compare both orders](docs/research/everyday-filters.md#comparison-with-the-original-order) on a 4,104-byte log. A warning spanning the 4 KiB offset yielded the same four-byte report on all three targets. Keep the original emulator deadline in the evidence.
 
 - [x] [Measure a fresh editor](docs/research/everyday-filters.md#edit-a-log-and-remove-a-stale-row) without changing ALUDE. CSed removed a stale row and stopped on log substitution, scoring 1 of 2 at first run.
+- [x] Compare a word register with [checked CS memory](docs/architecture/runtime.md#cs-word-comparison) for CSed LOG at 0A70h (`2E 3B 07`, CMP AX,CS:[BX]).
 - [ ] Match both CSed captures with checked operands and preserved first-run evidence.
 
 ## Later, not implemented

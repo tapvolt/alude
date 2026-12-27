@@ -571,6 +571,17 @@ Fetching `8F` costs one unit in total. Decode ModR/M and any displacement throug
 
 Both words may be odd. A word at `FFFEh` fits (SP wraps to zero if popped there); `FFFFh` or either missing byte gives `CPU_MEMORY`. Faults leave IP at the instruction start, with no SP advance or partial write. Spending the last unit on success stops past the pop before the next fetch. A later fetch or instruction fault does not undo the store or SP change.
 
+## CS word comparison
+
+`2E 3B /r` compares a word register against a memory word read through CS.
+The shared word source path uses `guest_data16` with the active data policy.
+Even BP addresses use CS. The subtraction uses register minus memory and
+ignores incoming carry. Only CF, PF, AF, ZF, SF and OF change. Neither
+operand is written. A complete word at FFFEh is valid when mapped. FFFFh
+faults without wrapping the high byte. A truncated displacement or failed
+read restores IP to the prefix and preserves registers and flags. The
+instruction costs one unit. Register sources and chained prefixes are rejected.
+
 ## CS word stores
 
 The [segment arithmetic probe](../../tests/fixtures/test-cs-arithmetic.asm)

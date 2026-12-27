@@ -475,6 +475,7 @@
 - [x] Measure a [fifth utility](docs/research/everyday-filters.md#first-run-of-a-fifth-utility) after the four CPU changes. TAIL stopped on both redirected log inputs before output. Keep these results separate from the original four.
 - [x] [CS:LODSB](docs/architecture/runtime.md#directional-loads) handles the first TAIL stop at `0958:004C` (`2E AC`). The checked source was CS:01EEh with DF clear. The [synthetic probe](tests/fixtures/test-cs-lodsb.asm) distinguishes CS, DS and ES across consecutive loads.
 - [x] [LES through SS](docs/architecture/runtime.md#loading-an-offset-and-a-data-segment) covers TAIL at `0958:04FA` (`36 C4 7F 08`, `LES DI,SS:[BX+8]`). The [synthetic probe](tests/fixtures/test-ss-les.asm) checks an odd pointer, DS and ES decoys and an aliased BP destination.
+- [x] [LDS through SS](docs/architecture/runtime.md#loading-an-offset-and-a-data-segment) covers TAIL at `0958:04FE` (`36 C5 77 04`, `LDS SI,SS:[BX+4]`). The checked pointer at SS:3FF0h held 0958:0218. The [probe](tests/fixtures/test-ss-les.asm) reads through the newly loaded DS and checks BP aliasing.
 - [ ] Verify extraction of the last lines from redirected input against the two captured DOS results.
 
 ## Later, not implemented

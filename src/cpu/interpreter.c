@@ -641,10 +641,11 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         }
         return guest_write16(memory, target, modrm.offset, source) ? CPU_OK : CPU_MEMORY;
     }
-    if (next == 0xc4) { /* LES r16,SS:m16:16 or ES:m16:16 */
+    if (next == 0xc4 || (prefix == 0x36 && next == 0xc5)) { /* LES via SS or ES, LDS via SS */
         if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
             return CPU_FETCH;
-        return load_far_pointer(cpu, memory, &modrm, prefix == 0x36 ? cpu->ss : cpu->es, &cpu->es);
+        uint16_t source = prefix == 0x36 ? cpu->ss : cpu->es;
+        return load_far_pointer(cpu, memory, &modrm, source, next == 0xc4 ? &cpu->es : &cpu->ds);
     }
     if (prefix == 0x36 && next == 0xa3)
         return direct_move(cpu, memory, mode, cpu->ss, next);

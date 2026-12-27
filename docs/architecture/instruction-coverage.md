@@ -39,7 +39,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Unsigned word division](runtime.md#unsigned-word-division) | Unprefixed `DIV r/m16` (`F7 /6`) uses DX:AX and a checked register or memory divisor. Divide errors stop before writing either result. |
 | [SORT arithmetic](runtime.md#sort-startup-arithmetic) | Register ADC byte (`10`), NOT byte (`F6 /2`), unsigned MUL AX by r/m16 (`F7 /4`, register or memory), SBB r/m16,imm8 (`83 /3`), SBB r16,r/m16 (`1B /r`) and SBB r/m16,r16 (`19 /r`) |
 | [DOS display data](guest-memory.md#unavailable-display-geometry) | The [display probe](../../tests/fixtures/display.asm) reads column and page-size values through ES. CPU-only tests retain strict mapping by default. |
-| ES memory override | `26` with direct `MOV AL,ES:moffs8` (`A0 iw`), `MOV AX,ES:moffs16` (`A1 iw`) and `MOV ES:moffs8,AL` (`A2 iw`), ADD (`01`), [ADD r16,ES:m16](runtime.md#es-word-addition) (`03`, memory only), MOV (`88`, `89`, `8A`, `8B`, `8C /0` and `8C /3` memory-only ES and DS stores, `8E /0` memory-only ES load through old ES, `C6 /0`, `C7 /0`), OR (`0B`), [SUB r16,ES:m16](runtime.md#es-word-subtraction) (`2B`, memory only), LES (`C4`) and memory-only near CALL (`FF /2`), far CALL (`FF /3`) and PUSH (`FF /6`) |
+| ES memory override | `26` with direct `MOV AL,ES:moffs8` (`A0 iw`), `MOV AX,ES:moffs16` (`A1 iw`) and `MOV ES:moffs8,AL` (`A2 iw`), ADD (`01`), [ADD r8,ES:m8](runtime.md#es-byte-addition) (`02`, memory only), [ADD r16,ES:m16](runtime.md#es-word-addition) (`03`, memory only), MOV (`88`, `89`, `8A`, `8B`, `8C /0` and `8C /3` memory-only ES and DS stores, `8E /0` memory-only ES load through old ES, `C6 /0`, `C7 /0`), OR (`0B`), [SUB r16,ES:m16](runtime.md#es-word-subtraction) (`2B`, memory only), LES (`C4`) and memory-only near CALL (`FF /2`), far CALL (`FF /3`) and PUSH (`FF /6`) |
 | [Memory POP](runtime.md#popping-a-word-into-memory) | Unprefixed `POP m16` (`8F /0`, `mod` ≠ `11b`), DS or BP-based SS destination only |
 | Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 (`40`–`4F`) and r/m8 (`FE /0`, `/1`) |
 | [ES word shift by one](runtime.md#es-word-shift-by-one) | `SHL ES:m16,1` (`26 D1 /4`), all 24 memory forms, independent of CL. |
@@ -154,7 +154,7 @@ code and zero-filled space past EOF. A byte fetch at `FFFFh` advances IP to
 odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
 byte to `0000h`; this is an intentional safety difference from an 8086.
 
-Unsupported: segment overrides other than the CS memory forms and DS immediate word store listed above, ES word ADC, ES indirect far CALL, ES comparisons, word addition and subtraction, byte and word increments, word decrement, word shift by one, immediate byte TEST and byte masks, `26 AC`, `26 AD`, `2E AC`, `36 AC`, `36 A3`, `36 C4 /r`, `36 C5 /r`, `36 88 /r`, `36 89 /r`, `36 8B /r`, `36 8C /2`, `36 8C /3` and `36 8E /3`, prefix chains,
+Unsupported: segment overrides other than the CS memory forms and DS immediate word store listed above, ES word ADC, ES indirect far CALL, ES comparisons, byte and word addition, word subtraction, byte and word increments, word decrement, word shift by one, immediate byte TEST and byte masks, `26 AC`, `26 AD`, `2E AC`, `36 AC`, `36 A3`, `36 C4 /r`, `36 C5 /r`, `36 88 /r`, `36 89 /r`, `36 8B /r`, `36 8C /2`, `36 8C /3` and `36 8E /3`, prefix chains,
 MOV to CS, `POP SS`, `POPF`, `IRET`, `HLT`, guest free (AH=49h), 80186+ instructions,
 guest handler dispatch, other BIOS calls, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
@@ -215,6 +215,12 @@ The [byte ADC source probe](../../tests/fixtures/test-adc-byte-source.asm) uses 
 The [word ADC destination probe](../../tests/fixtures/test-adc-dest.asm) executes `11 16 A8 13` at `0104h` with DX zero and CF clear, then at `0117h` after ADD wraps AX to zero. The carry changes DS:13A8h from 7FFFh to 8000h with OF set and CF clear. At `013Bh`, `11 6E 01` uses BP=13A8h as both source and address base. The odd SS word at 13A9h becomes 1429h and adjacent bytes stay zero.
 
 The [ES ADC probe](../../tests/fixtures/test-es-adc.asm) executes `26 13 57 0E` at `0109h` with CF clear. The word at ES:016Dh gives DX=`25DEh`. A low-word ADD wraps AX from FFFFh to zero and sets CF. At `0121h`, `26 13 56 02` adds the zero word at ES:016Fh and that carry to `7FFFh`. The probe checks DX=`8000h`, OF, SF and PF set, CF clear and intact source and decoy words.
+
+The [ES byte addition probe](../../tests/fixtures/test-es-add-byte.asm) uses
+distinct DS, SS and ES bytes at offset 0165h. At 0110h, `26 02 04` adds
+01h to AL with carry set and checks AX=5A80h and signed overflow. At 0125h,
+`26 02 7E FC` adds the same byte to BH through BP−4, checking zero, carry,
+BL and all three source bytes.
 
 The [ES word addition probe](../../tests/fixtures/test-es-add-source.asm) adds the odd word 00F8h to zero with incoming carry set (`26 03 44 1E`). It checks AX=00F8h and clear CF, then uses BP to add 1 to 7FFFh through ES. It verifies OF set, CF clear, DX=8000h and intact source and decoy words before printing `ES ADD OK` plus CRLF.
 

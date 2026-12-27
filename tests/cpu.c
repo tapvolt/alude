@@ -1563,6 +1563,92 @@ static void cs_memory_arithmetic(void)
     }
 }
 
+static void es_byte_add_source(void)
+{
+    static const struct {
+        uint8_t left, right, result;
+        uint16_t flags;
+    } cases[] = {
+        {0, 0, 0, 0x044}, {0, 1, 1, 0},
+        {0x0f, 1, 0x10, 0x010}, {0x7f, 1, 0x80, 0x890},
+        {0x80, 0x80, 0, 0x845}, {0xff, 1, 0, 0x055},
+        {0x7f, 0xff, 0x7e, 0x015}, {0x80, 2, 0x82, 0x084}
+    };
+    for (unsigned dest = 0; dest < 8; ++dest) {
+        unsigned reg = dest & 3u;
+        unsigned shift = dest >= 4 ? 8 : 0;
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+            GuestMemory map = split_map();
+            Cpu cpu = split_cpu;
+            cpu.flags = i & 1 ? 0x0202 : 0xffff;
+            cpu.reg[reg] = (cpu.reg[reg] & ~(0xffu << shift)) | (cases[i].left << shift);
+            Cpu expected = cpu;
+            segment[0] = 0x26;
+            segment[1] = 0x02;
+            segment[2] = (dest << 3) | 4; /* [SI], including 26 02 04 */
+            segment[0x2201] = cases[i].right;
+            size_t budget = 0;
+            uint8_t value;
+            assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+            check_cpu(&cpu, &expected);
+            budget = 1;
+            assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+            expected.ip += 3;
+            expected.reg[reg] = (expected.reg[reg] & ~(0xffu << shift)) | (cases[i].result << shift);
+            expected.flags = (expected.flags & ~0x08d5u) | cases[i].flags;
+            check_cpu(&cpu, &expected);
+            assert(segment[0x2201] == cases[i].right);
+            segment[0x2201] = 'E';
+            check_windows("[Dd]", "[Ee]", "[Ss]");
+        }
+    }
+
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu, expected = cpu;
+    memcpy(segment, "\x26\x02\x7e\x00", 4); /* BH,[BP] ignores SS and incoming CF */
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.reg[BX] = 0x4504;
+    expected.flags = expected.flags & ~0x08d5u;
+    expected.ip += 4;
+    check_cpu(&cpu, &expected);
+    check_windows("[Dd]", "[Ee]", "[Ss]");
+
+    cpu = split_cpu;
+    cpu.es = cpu.cs;
+    cpu.reg[SI] = 0xffff;
+    cpu.reg[AX] = 0x5a01;
+    expected = cpu;
+    memcpy(segment + COM_ENTRY, "\x26\x02\x04\x26\x02\x44\x01", 7);
+    segment[0xffff] = 0xff;
+    segment[0] = 3;
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip += 3;
+    expected.reg[AX] = 0x5a00;
+    expected.flags = (expected.flags & ~0x08d5u) | 0x055;
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip += 4;
+    expected.reg[AX] = 0x5a03;
+    expected.flags = (expected.flags & ~0x08d5u) | CPU_FLAG_PF;
+    check_cpu(&cpu, &expected);
+    assert(segment[0xffff] == 0xff && segment[0] == 3);
+
+    cpu = split_cpu;
+    cpu.es = 0x40;
+    cpu.reg[SI] = 0x4a;
+    cpu.reg[AX] = 0xc300;
+    expected = cpu;
+    assert(step(&cpu, com_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    size_t budget = 1;
+    uint8_t value;
+    assert(cpu_run_with_data(&cpu, &com_map, &budget, &value, GUEST_DISPLAY_UNAVAILABLE)
+           == CPU_BUDGET && !budget);
+    expected.ip += 3;
+    expected.flags = (expected.flags & ~0x08d5u) | CPU_FLAG_ZF | CPU_FLAG_PF;
+    check_cpu(&cpu, &expected);
+}
+
 static void es_word_add_source(void)
 {
     static const struct {
@@ -5770,7 +5856,16 @@ static void split_faults(void)
         {{0x26, 0x03, 0x86, 1, 3}, 5, 0x303, 5, CPU_MEMORY},
         {{0x26, 0x03, 0xc0}, 3, 0x303, 3, CPU_UNSUPPORTED},
         {{0x26, 0x03, 0xff}, 3, 0x303, 3, CPU_UNSUPPORTED},
-        {{0x26, 0x02}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x26, 0x02, 0x04}, 3, 0x303, 0x2201, CPU_MEMORY},
+        {{0x26, 0x02, 0x66, 0}, 4, 0x303, 0x2201, CPU_MEMORY},
+        {{0x26, 0x02, 0xbe, 0, 0}, 5, 0x303, 5, CPU_MEMORY},
+        {{0x26, 0x02, 6, 1, 3}, 5, 0x303, 0x2201, CPU_MEMORY},
+        {{0x26, 0x02, 0xc0}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x26, 0x02, 0xff}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x36, 0x02}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x2e, 0x02}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x26, 0x00}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x26, 0x36}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x26, 0x04}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x36, 0x03}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x26, 0x2b, 6, 1}, 4, 0x303, 4, CPU_FETCH},
@@ -7356,7 +7451,7 @@ static void lodsb_prefix_faults(uint8_t prefix)
     segment[0] = prefix;
     for (unsigned next = 0; next < 256; ++next) {
         if (next == 0xac || next == 0xc4 || (prefix == 0x36 && (next == 0xc5 || next == 0xa3 || next == 0x88 || next == 0x8b || next == 0x8c || next == 0x8e || next == 0x89)) || (prefix == 0x26 &&
-            (next == 0xad || next == 0x01 || next == 0x03 || next == 0x13 || next == 0x89 || next == 0x8a || next == 0xc7 ||
+            (next == 0xad || next == 0x01 || next == 0x02 || next == 0x03 || next == 0x13 || next == 0x89 || next == 0x8a || next == 0xc7 ||
              next == 0x80 || next == 0x81 || next == 0x83 || next == 0x38 || next == 0x3a || next == 0x8b || next == 0x8e ||
              next == 0x0b || next == 0x2b || next == 0x39 || next == 0x3b || next == 0xc6 || next == 0x88 || next == 0xd1 || next == 0xf6 || next == 0xfe || next == 0xff ||
              next == 0xa0 || next == 0xa1 || next == 0xa2 || next == 0x8c)))
@@ -9986,6 +10081,7 @@ int main(void)
     es_word_adc_source();
     ds_immediate_word();
     cs_memory_arithmetic();
+    es_byte_add_source();
     es_word_add_source();
     es_word_subtract();
     es_word_reads();

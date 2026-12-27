@@ -248,6 +248,17 @@ Fetch `26`, `2E` or `36` and its follower as separate bytes through CS, so `CS:F
 
 A missing source byte, including the high byte of a word starting at `FFFFh`, gives `CPU_MEMORY`. Never fall back to DS if CS:SI, ES:SI or SS:SI is unmapped. All faults preserve state at the original IP (the prefix for `26 AC`, `26 AD`, `2E AC` or `36 AC`). Fetching the first byte pays for the entire instruction, even on a later fault. An unmapped first byte gives `CPU_FETCH` without a charge.
 
+## ES byte addition
+
+`26 02 /r` adds one byte from ES memory to the selected low or high byte
+register. Resolve the effective offset with 16-bit wrap, including BP forms,
+and read through `guest_data8` under the active data policy. Offset FFFFh
+needs only one byte. The source stays read-only. Ignore incoming carry and
+set CF, PF, AF, ZF, SF and OF from the byte sum. Preserve the sibling byte
+and all other flags. A failed fetch or read leaves IP at the prefix with
+registers and flags intact. Success costs one unit. Register sources and
+chained prefixes remain unsupported.
+
 ## ES word addition
 
 `26 03 /r` adds a checked ES memory word to the word register selected by ModR/M. For `26 03 44 1E`, add the word at ES:[SI+1Eh] to AX. Calculate the address before writing the result, even when BX, BP, SI or DI supplies both the address and the destination. Use ES for BP forms and the same data policy as `26 8B`. The source stays read-only. The reverse form `26 01` still requires writable RAM.

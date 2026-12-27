@@ -480,6 +480,7 @@
 - [ ] Verify extraction of the last lines from redirected input against the two captured DOS results.
 
 - [x] [Compare TRCH](docs/research/everyday-filters.md#tab-and-letter-conversion) on a tab-separated table and a two-level log. Both first outputs matched exactly but both statuses were wrong. Keep this separate from the original four.
+- [x] Support [ADD r8,ES:m8](docs/architecture/runtime.md#es-byte-addition) for TRCH at 0180h (`26 02 04`, ADD AL,ES:[SI]) after output.
 - [ ] Verify that the converted text and the return code agree on both inputs.
 
 ## Later, not implemented

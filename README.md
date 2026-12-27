@@ -93,6 +93,12 @@ printf 'Amiga\r\n' | ./build/alude build/test-stdin.com
 
 `build/alude` runs on the development machine. Only `build/amiga/ALUDE` runs on the Amiga.
 
+### Edit a log or remove a row
+
+Use [CSed with redirected input](docs/research/everyday-filters.md#replaying-both-edits)
+to rename warning labels or remove a numbered row from a table. Both
+examples ran under Kickstart 1.3 on an emulated 512 KiB A500.
+
 ### Extract warning values from a log
 
 The [three-command example](docs/research/everyday-filters.md#extract-warning-values-from-a-tab-separated-log)

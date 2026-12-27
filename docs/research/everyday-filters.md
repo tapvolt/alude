@@ -583,3 +583,41 @@ The static scan left indirect paths unresolved. The table edit returned
 CS prefix. A separate isolated trace of that case found `2E 3B 07` at
 0210:0A70h, a word comparison of AX against memory at CS:BX.
 The trace is excluded from the first-run count.
+
+### Replaying both edits
+
+After [the checked CS word comparison](../architecture/runtime.md#cs-word-comparison)
+at `d7d7419`, both tests matched the captured FreeDOS bytes and exit codes
+on all three targets. The original first-run score stays at **1 of 2**.
+
+| Target | Guest RAM | Log bytes / status | Table bytes / status |
+|---|---:|---:|---:|
+| Host | 128 KiB | 29 / 0 | 27 / 0 |
+| 68000 vamos with 2 MiB | 72 KiB | 29 / 0 | 27 / 0 |
+| FS-UAE 68000, Kickstart 1.3, 512 KiB Chip only | 72 KiB | 29 / 0 | 27 / 0 |
+
+Place ALUDE and the separately acquired CSed executable in the current
+directory on a private writable drive. Use the log and table inputs above
+as `0.in` and `1.in`, including CRLF on each line. Set `MinRAM=72` and
+`MaxRAM=72` in `S:ALUDE.cfg`. Start with fresh output names.
+```text
+ALUDE <DH0:0.in >DH0:m0.out CSED.EXE "s/Warn/ALERT/g"
+ALUDE <DH0:1.in >DH0:m1.out CSED.EXE "2d"
+
+The first command replaces the two warning labels, preserving the middle
+line. The second removes the stale row while keeping the heading. These
+tests exercised redirected streams with one expression and no filename.
+
+The host and vamos captured empty stderr. The private vamos launcher
+provided an AmigaDOS input handle to the production Hunk. A fresh stock
+control boot verified both command tails and input echoes. A second
+boot captured both raw outputs with immediate binary CLI return bytes
+and a final PSP marker. Both emulators used the same Hunk, SHA-256
+`7078e9b655d5c45c96c595a5637727d1b83de8b65c1abed073c9053d22361c24`.
+The ROM run had no separate stderr capture. Physical hardware remains
+untested.
+
+The primary comparison kept the two trailing spaces seen by the DOS probe
+inside the closing quotes. The ordinary commands shown above also passed
+on the host and in a separate pair of stock emulator boots. The startup
+probe checked the shorter tails before the utility boot.

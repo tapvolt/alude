@@ -489,7 +489,7 @@
 
 - [x] [Measure a fresh editor](docs/research/everyday-filters.md#edit-a-log-and-remove-a-stale-row) without changing ALUDE. CSed removed a stale row and stopped on log substitution, scoring 1 of 2 at first run.
 - [x] Compare a word register with [checked CS memory](docs/architecture/runtime.md#cs-word-comparison) for CSed LOG at 0A70h (`2E 3B 07`, CMP AX,CS:[BX]).
-- [ ] Match both CSed captures with checked operands and preserved first-run evidence.
+- [x] [Replay both CSed edits](docs/research/everyday-filters.md#replaying-both-edits) with the shared CS comparison. Both now match on host, 68000 vamos and stock A500 emulation. Preserve the first-run score of 1 of 2.
 
 ## Later, not implemented
 

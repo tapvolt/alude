@@ -505,6 +505,7 @@
 - [x] Read [near CALL targets through CS](docs/architecture/runtime.md#near-indirect-calls) for BWK awk's installed handler at 4B04h (`2E FF /2`).
 - [x] [Push a checked CS word](docs/architecture/runtime.md#pushing-a-register-or-memory-word) in BWK awk's handler at 4B1Ch (`2E FF /6`).
 - [x] [Store AX directly through ES](docs/architecture/runtime.md#direct-ax-moves) for BWK awk at 3C91h (`26 A3 E2 85`).
+- [x] [Compare one pair of bytes](docs/architecture/runtime.md#execution-bounds) for BWK awk at 0668h (`A6` followed by `JNE`).
 
 ## Later, not implemented
 

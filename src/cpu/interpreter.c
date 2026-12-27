@@ -1102,6 +1102,10 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                     goto fault;
                 }
             }
+        } else if (op == 0xa6) { /* CMPSB: one comparison regardless of CX */
+            stop = cmpsb(cpu, memory, mode);
+            if (stop != CPU_OK)
+                goto fault;
         } else if (op == 0xf2 || op == 0xf3) { /* Repeated string operations */
             uint8_t next;
             if (!fetch_byte(memory, cpu->cs, &cpu->ip, &next))

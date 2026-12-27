@@ -739,3 +739,15 @@ the push. The first INT 37h handler executed IRET at 0FEF:4BB0h and
 resumed at 0FEF:73ADh. Later the CPU stopped before storing AX through
 ES at offset 85E2h. The destination was mapped. This observation establishes
 a return to guest code. It leaves the numerical result unverified.
+
+### Comparing the first byte
+
+At `fb84bd8`, COUNT and BLANK both passed the host argument and stdin
+probes and stopped at IP 0668h on bare CMPSB. Each returned 10 with
+empty stdout. The comparison remained 0 of 2 at 256 KiB.
+
+A separate COUNT trace at 0FEF:0668h found 43h at both DS:0446h and
+ES:1F0Ch with DF clear. A single equal comparison should advance both
+indices and leave CX at 1F0Ch. The following JNE should fall through.
+The [standalone comparison probe](../../tests/fixtures/test-cmpsb.asm)
+also checks CX=0 and compares unequal bytes in reverse.

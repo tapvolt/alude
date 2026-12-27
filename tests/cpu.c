@@ -6376,6 +6376,9 @@ static void split_faults(void)
         {{0x36, 0x8c, 0xd0}, 3, 0x303, 3, CPU_UNSUPPORTED},
         {{0x36, 0xa3, 1, 3}, 4, 0x303, 0x3202, CPU_MEMORY}, /* SS low byte only */
         {{0x36, 0xa3, 0xff, 0xff}, 4, 0x303, 0x3203, CPU_MEMORY},
+        {{0x26, 0xa6}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0xf2, 0xa6}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0xa7}, 1, 0x303, 1, CPU_UNSUPPORTED},
         {{0x26, 0xa3, 1, 3}, 4, 0x303, 0x2202, CPU_MEMORY},
         {{0x26, 0xa3, 0xff, 0xff}, 4, 0x303, 0x3203, CPU_MEMORY},
         {{0x26, 0x3b, 0x57, 6}, 4, 0x303, 0x1f0b, CPU_MEMORY},
@@ -9371,6 +9374,73 @@ static void immediate_byte_store_and_word_inc(void)
     assert(!memcmp(segment + 0x3200, "[\0\0", 3));
 }
 
+static void bare_cmpsb(void)
+{
+    static const struct {
+        uint8_t source, destination;
+        uint16_t flags;
+    } cases[] = {
+        {0x43, 0x43, 0x044}, {0x80, 1, 0x810}, {0x7f, 0xff, 0x881},
+        {0, 1, 0x095}, {1, 0, 0}, {0x10, 1, 0x014}
+    };
+    for (unsigned backwards = 0; backwards <= 1; ++backwards) {
+        for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+            GuestMemory map = split_map();
+            Cpu cpu = split_cpu;
+            cpu.reg[SI] = cpu.reg[DI] = 0x301;
+            cpu.reg[CX] = i ? 0x1f0c : 0;
+            cpu.flags = (i & 1 ? 0x0202 : 0x0bd7) | (backwards ? CPU_FLAG_DF : 0);
+            Cpu expected = cpu;
+            memcpy(segment, "\xa6\x75\x11", 3);
+            segment[0x1201] = cases[i].source;
+            segment[0x2201] = cases[i].destination;
+            size_t budget = 0;
+            uint8_t value;
+            assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+            check_cpu(&cpu, &expected);
+            budget = 1;
+            assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+            expected.ip++;
+            expected.flags = (expected.flags & ~0x08d5u) | cases[i].flags;
+            expected.reg[SI] = expected.reg[DI] = backwards ? 0x300 : 0x302;
+            check_cpu(&cpu, &expected);
+            assert(segment[0x1201] == cases[i].source && segment[0x2201] == cases[i].destination);
+            assert(step(&cpu, map) == CPU_BUDGET);
+            expected.ip += i ? 0x13 : 2;
+            check_cpu(&cpu, &expected);
+        }
+    }
+
+    for (unsigned backwards = 0; backwards <= 1; ++backwards) {
+        Cpu cpu = copy_cpu;
+        cpu.reg[SI] = cpu.reg[DI] = backwards ? 0 : 0xffff;
+        cpu.flags = backwards ? CPU_FLAG_DF : 0;
+        Cpu expected = cpu;
+        segment[COM_ENTRY] = 0xa6;
+        assert(step(&cpu, com_map) == CPU_BUDGET);
+        expected.ip++;
+        expected.reg[SI] = expected.reg[DI] = backwards ? 0xffff : 0;
+        expected.flags |= CPU_FLAG_ZF | CPU_FLAG_PF;
+        check_cpu(&cpu, &expected);
+    }
+
+    for (unsigned bad_source = 0; bad_source <= 1; ++bad_source) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        segment[0] = 0xa6;
+        if (bad_source)
+            cpu.ds = 0xffff;
+        else
+            cpu.es = 0xffff;
+        Cpu expected = cpu;
+        size_t budget = 2;
+        uint8_t value;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_MEMORY && budget == 1);
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", "[Ee]", "[Ss]");
+    }
+}
+
 static void repe_cmpsb(void)
 {
     static const uint8_t code[] = {0xf3, 0xa6};
@@ -10854,6 +10924,7 @@ int main(void)
     shift_faults(0xc1);
     argument_path_instructions();
     es_and_flags_stack();
+    bare_cmpsb();
     repe_cmpsb();
     adc_memory();
     immediate_byte_store_and_word_inc();

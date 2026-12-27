@@ -765,9 +765,17 @@ An observed break returns through the CLI's guest RAM and workspace release path
 
 IP wraps after a byte at `FFFFh` or a word at `FFFEh`. Words starting at `FFFFh`, including immediates and displacements, never wrap: they fault before either byte is accessed. A bad instruction operand fetch reports `CPU_FETCH` at the instruction start; a bad stack or data access reports `CPU_MEMORY`.
 
-Fetching the first byte of an instruction costs one unit. That is the entire cost of `STC`, `CLI`, `STI`, `STD`, `CLD`, bare `MOVSB`, `MOVSW`, `SCASB`, `SCASW`, `STOSB`, `STOSW`, `LODSB`, `ES:LODSB`, `SS:LODSB`, `LODSW` and `ES:LODSW`. For all eight repeats the prefix pays for the first attempt or an empty repeat. Charge before each additional attempt, following [decision 0006](../decisions/0006-repeat-budget.md). A completed `REP MOVSB`, `REP MOVSW`, `REP STOSB` or `REP STOSW` costs `max(1, initial CX)` units. A completed `REPE SCASW`, `REPE SCASB`, `REPNE SCASB` or `REPE CMPSB` costs `max(1, comparisons performed)`.
+Fetching the first byte of an instruction costs one unit. That is the entire cost of `STC`, `CLI`, `STI`, `STD`, `CLD`, bare `MOVSB`, `MOVSW`, `CMPSB`, `SCASB`, `SCASW`, `STOSB`, `STOSW`, `LODSB`, `ES:LODSB`, `SS:LODSB`, `LODSW` and `ES:LODSW`. For all eight repeats the prefix pays for the first attempt or an empty repeat. Charge before each additional attempt, following [decision 0006](../decisions/0006-repeat-budget.md). A completed `REP MOVSB`, `REP MOVSW`, `REP STOSB` or `REP STOSW` costs `max(1, initial CX)` units. A completed `REPE SCASW`, `REPE SCASB`, `REPNE SCASB` or `REPE CMPSB` costs `max(1, comparisons performed)`.
 
 If another byte is needed after *k* successful attempts, exhaustion gives `CPU_BUDGET` before that access (*k* units spent). A failed access instead gives `CPU_MEMORY` (*k* + 1 units spent). Both leave IP at the prefix, CX counting the remaining elements and DI at the next element. `MOVSB`, `MOVSW` and `CMPSB` also advance SI. Completed writes stand. The scan and comparison retain the last comparison flags or the original FLAGS if no comparison completed.
+
+Bare `CMPSB` (`A6`) compares exactly once even when CX is zero. Read DS:SI
+then ES:DI under the active data policy. A failed read leaves IP at A6,
+preserving both indices and FLAGS. On success compute CF, PF, AF, ZF, SF
+and OF for the source minus the destination, ignoring incoming carry.
+Increment SI and DI with DF clear or decrement both with DF set, wrapping
+each at 16 bits. Leave CX, memory and other flags intact. The next opcode
+needs its own unit. Only the repeated form uses CX to limit comparisons.
 
 Check for completion before charging again. A match completes the scan, and a mismatch completes `REPE CMPSB` even with CX remaining. `REPE CMPSB` subtracts the byte at ES:DI from the byte at DS:SI for flags and steps both indices according to DF. It checks both bytes before committing a comparison. Incoming ZF does not gate the first iteration. With budget left, execution continues normally; spending the last unit on completion gives `CPU_BUDGET` past the follower without another fetch. The COM runtime reports exhaustion as `execution budget exhausted` (status 10).
 

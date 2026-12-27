@@ -30,7 +30,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Directional byte copies](runtime.md#directional-byte-copies) | `STD` (`FD`), `CLD` (`FC`), `MOVSB` (`A4`), `REP MOVSB` (`F3 A4`), `MOVSW` (`A5`), `REP MOVSW` (`F3 A5`) |
 | [Directional stores](runtime.md#directional-byte-stores) | `STOSB` (`AA`), `STOSW` (`AB`), both with optional `F3` repeat. AL or AX to ES:DI only |
 | [Directional byte scans](runtime.md#directional-byte-scans) | Bare `SCASB` (`AE`), `REPE SCASB` (`F3 AE`) and `REPNE SCASB` (`F2 AE`, also `REPNZ SCASB`), AL compared with ES:DI, bare `SCASW` (`AF`) and `REPE SCASW` (`F3 AF`) compare AX with ES:DI |
-| [Repeated byte comparison](runtime.md#execution-bounds) | `REPE CMPSB` (`F3 A6`), DS:SI compared with ES:DI |
+| [Byte comparison](runtime.md#execution-bounds) | Bare `CMPSB` (`A6`, independent of CX) and `REPE CMPSB` (`F3 A6`), DS:SI compared with ES:DI |
 | [Byte table lookup](runtime.md#byte-table-lookup) | Bare `XLAT` (`D7`), checked DS:[BX+unsigned AL], AL only, FLAGS preserved. |
 | [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) through DS:SI; `ES:LODSB` (`26 AC`, AL) and `ES:LODSW` (`26 AD`, AX) through ES:SI, `CS:LODSB` (`2E AC`, AL) through CS:SI and `SS:LODSB` (`36 AC`, AL) through SS:SI |
 | [Word pushes](runtime.md#pushing-a-register-or-memory-word) | Unprefixed `PUSH imm8` (`6A ib`, sign-extended word, 80186+), `PUSH r16` (`50`–`57`) and `PUSH r/m16` (`FF /6`), all eight registers and all 24 memory forms |
@@ -90,7 +90,7 @@ decrements CX. Stop at CX=0 or on a match for REPNE or mismatch for REPE, retain
 ES memory forms listed above. A missing
 follower gives `CPU_FETCH`; any other follower gives `CPU_UNSUPPORTED` at
 the prefix before accessing data. Unsupported forms include
-`F2 AF`, bare `CMPSB`, `CMPSW`, `F2 AB`, `F2 AA`, `F2 A4`, repeated loads
+`F2 AF`, `F2 A6`, `CMPSW`, `F2 AB`, `F2 AA`, `F2 A4`, repeated loads
 and segment overrides on string stores or scans.
 
 Register `XCHG` reads both registers before writing either, including when they share a
@@ -269,6 +269,11 @@ The [segment probe](../../tests/fixtures/test-segments.asm) starts with `MOV DX,
 The [absent coprocessor probe](../../tests/fixtures/test-escape.asm) brackets
 register and BP-relative memory escapes with WAIT. It checks carry, the
 unchanged zero stack word, the absence branch and restored SP.
+
+The [bare comparison probe](../../tests/fixtures/test-cmpsb.asm) compares
+two 43h bytes through different segments with CX zero and carry set.
+JNE falls through. The reverse comparison checks 01h minus 02h, both
+indices and CX=12 before printing `CMPSB OK` with CRLF.
 
 The [ES direct store probe](../../tests/fixtures/test-es-store-ax.asm) writes
 AX=9148h using `26 A3 E2 85`. It checks carry, AX, both adjacent guards

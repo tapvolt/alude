@@ -2704,6 +2704,54 @@ static void ss_store_register(void)
     assert(!memcmp(wide + 0xfffd, "[FU]", 4));
 }
 
+static void ss_word_load(void)
+{
+    static const struct {
+        uint8_t code[5], length, destination;
+        uint16_t word;
+    } cases[] = {
+        {{0x36, 0x8b, 0x3d}, 3, DI, 0x7353}, /* DI uses its old value */
+        {{0x36, 0x8b, 0x6e, 0}, 4, BP, 0x7353},
+        {{0x36, 0x8b, 0x26, 1, 3}, 5, SP, 0x7353},
+        {{0x26, 0x8b, 0x3d}, 3, DI, 0x6545},
+        {{0x8b, 0x3d}, 2, DI, 0x6444}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu, expected = cpu;
+        memcpy(segment, cases[i].code, cases[i].length);
+        size_t budget = 0;
+        uint8_t value;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        check_cpu(&cpu, &expected);
+        budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.reg[cases[i].destination] = cases[i].word;
+        expected.ip += cases[i].length;
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", "[Ee]", "[Ss]");
+    }
+
+    GuestMemory map = com_map;
+    Cpu cpu = split_cpu;
+    cpu.ss = cpu.cs;
+    cpu.reg[DI] = 0xfffe;
+    memcpy(segment + 0x100, "\x36\x8b\x3d", 3);
+    segment[0xfffe] = 0x12;
+    segment[0xffff] = 0x34;
+    Cpu expected = cpu;
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 3;
+    expected.reg[DI] = 0x3412;
+    check_cpu(&cpu, &expected);
+    cpu.reg[DI] = 0xffff;
+    cpu.ip = 0x100;
+    expected = cpu;
+    assert(step(&cpu, map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(segment[0xffff] == 0x34);
+}
+
 static void ss_load_ds(void)
 {
     GuestMemory map = {segment, sizeof segment, 0x2000, sizeof segment};
@@ -5577,6 +5625,13 @@ static void split_faults(void)
         {{0x36, 0x89, 0xa6, 0, 0}, 5, 0x303, 0x3202, CPU_MEMORY},
         {{0x36, 0x89, 0x26, 0xff, 0xff}, 5, 0x303, 0x3203, CPU_MEMORY},
         {{0x36, 0x89, 0xe7}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x36, 0x8b, 0x3d}, 3, 0x303, 0x3202, CPU_MEMORY},
+        {{0x36, 0x8b, 0x46, 0}, 4, 0x303, 0x3201, CPU_MEMORY},
+        {{0x36, 0x8b, 6, 1, 3}, 5, 0x303, 0x3202, CPU_MEMORY},
+        {{0x36, 0x8b, 0x86, 1, 0}, 5, 0x303, 5, CPU_MEMORY},
+        {{0x36, 0x8b, 0xff}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x26, 0x8b, 0xff}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x36, 0x26}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x36, 0x8e}, 2, 0x303, 2, CPU_FETCH},
         {{0x36, 0x8e, 0x1e, 1}, 4, 0x303, 4, CPU_FETCH},
         {{0x36, 0x8e, 0x1e, 1, 3}, 5, 0x303, 0x3202, CPU_MEMORY},
@@ -7134,7 +7189,7 @@ static void lodsb_prefix_faults(uint8_t prefix)
     map = limited(split_map(), 2);
     segment[0] = prefix;
     for (unsigned next = 0; next < 256; ++next) {
-        if (next == 0xac || (prefix == 0x36 && (next == 0xa3 || next == 0x8c || next == 0x8e || next == 0x89)) || (prefix == 0x26 &&
+        if (next == 0xac || (prefix == 0x36 && (next == 0xa3 || next == 0x8b || next == 0x8c || next == 0x8e || next == 0x89)) || (prefix == 0x26 &&
             (next == 0xad || next == 0x01 || next == 0x03 || next == 0x13 || next == 0x89 || next == 0x8a || next == 0xc7 ||
              next == 0xc4 || next == 0x80 || next == 0x81 || next == 0x83 || next == 0x38 || next == 0x3a || next == 0x8b || next == 0x8e ||
              next == 0x0b || next == 0x2b || next == 0x39 || next == 0x3b || next == 0xc6 || next == 0x88 || next == 0xd1 || next == 0xf6 || next == 0xfe || next == 0xff ||
@@ -9602,6 +9657,7 @@ int main(void)
     mov_imm_mem_wrap();
     mov_imm_mem_alias();
     ss_store_register();
+    ss_word_load();
     ss_load_ds();
     ss_store_ds();
     ss_store_segment();

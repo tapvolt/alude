@@ -467,6 +467,7 @@
 - [ ] Produce a short report from a listing or log using Amiga CLI redirection on an emulated 512 KiB A500 with Kickstart 1.3. Record commands, guest RAM, input, output, return codes and any manual steps. Track first-run results separately from later passes.
 
 - [x] [Word TEST with an immediate mask](docs/architecture/runtime.md#register-immediate-test) supports unprefixed `F7 /0` memory operands. The [word mask probe](tests/fixtures/test-word-mask.asm) checks direct DS and BP-based SS reads. CPU cases cover flags, truncated masks and partial words.
+- [x] [SS word loads](docs/architecture/runtime.md#reading-segment-registers) cover FAM at IP `20B1h` (`36 8B 3D`, `MOV DI,SS:[DI]`). The [probe](tests/fixtures/test-ss-load.asm) checks the original DI, a BP displacement and a distinct DS word.
 
 ## Later, not implemented
 

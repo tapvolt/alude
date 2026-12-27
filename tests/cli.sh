@@ -336,6 +336,7 @@ segments="$psp_segment$psp_segment$psp_segment$psp_segment"
 environment='\0377\0001' # FF 01: environment pointer at PSP:002C
 check_output "$segments$launch_end$environment" build/test-segments.com
 check_probe_line build/test-drive.com 'DRIVE OK'
+check_probe_line build/test-ss-load.com 'SS LOAD OK'
 check_probe_line build/test-ss-lodsb.com 'SS LODSB OK'
 check_probe_line build/test-mov-imm-mem.com 'MOV IMM MEM OK'
 check_probe_line build/test-es-cmp.com 'ES CMP OK'
@@ -426,6 +427,7 @@ check_output "\000\r1$launch_end" build/test-psp.com
 printf 'MaxRAM=72' > "$config" # Omitted MinRAM defaults to 72.
 check_output "$segments\0000\0022$environment" build/test-segments.com
 check_probe_line build/test-drive.com 'DRIVE OK'
+check_probe_line build/test-ss-load.com 'SS LOAD OK'
 check_probe_line build/test-ss-lodsb.com 'SS LODSB OK'
 check_probe_line build/test-mov-imm-mem.com 'MOV IMM MEM OK'
 check_probe_line build/test-es-cmp.com 'ES CMP OK'

@@ -257,7 +257,7 @@ For `CS:LODSB` (`2E AC`), fetch both instruction bytes through the strict CS:IP 
 
 Only after a successful read, add the width to SI if DF is clear or subtract it if set, wrapping to 16 bits. Every load executes once, even with CX=0. Apart from IP, AL/AX and SI, all registers, FLAGS and memory are unchanged.
 
-Fetch `26`, `2E` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts [word INC](#ss-word-increment) (`FF /0`, memory only), [word DEC](#ss-word-decrement) (`FF /1`, memory only), [byte TEST](#register-immediate-test) (`F6 /0`, memory only), [immediate word stores](#immediate-word-stores) (`C7 /0`, memory only), [PUSH CS](#saving-cs) (`0E`), [word PUSH](#pushing-a-register-or-memory-word) (`FF /6`, memory only), `AC`, [unsigned word division](#unsigned-word-division) (`F7 /6`, memory only), [word comparisons](#ss-word-comparison) (`3B /r`, `81 /7` and `83 /7`, memory only), memory forms of `89 /r`, `8C /2` and `8C /3` and [direct AX transfers](#direct-ax-moves) (`A1`, `A3`); `26` also accepts `AD`, [ES comparisons](#es-comparisons), [word addition](#es-word-addition), [word addition with carry](#add-with-carry), [word subtraction](#es-word-subtraction), [byte increment](#es-byte-increment), [word adjustment](#es-word-adjustment), [word shift by one](#es-word-shift-by-one), [immediate byte TEST](#register-immediate-test) and [byte masks](#es-byte-masks). Other followers, including `2E AD`, `36 AD`, any of these overrides on `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
+Fetch `26`, `2E` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts [word INC](#ss-word-increment) (`FF /0`, memory only), [word DEC](#ss-word-decrement) (`FF /1`, memory only), [byte TEST](#register-immediate-test) (`F6 /0`, memory only), [immediate word stores](#immediate-word-stores) (`C7 /0`, memory only), [PUSH CS](#saving-cs) (`0E`), [word PUSH](#pushing-a-register-or-memory-word) (`FF /6`, memory only), `AC`, [unsigned word division](#unsigned-word-division) (`F7 /6`, memory only), [word comparisons](#ss-word-comparison) (`3B /r`, `81 /7` and `83 /7`, memory only), memory forms of `89 /r`, `8C /2` and `8C /3` and [direct AL and AX transfers](#direct-ax-moves) (`A0`, `A1`, `A3`); `26` also accepts `AD`, [ES comparisons](#es-comparisons), [word addition](#es-word-addition), [word addition with carry](#add-with-carry), [word subtraction](#es-word-subtraction), [byte increment](#es-byte-increment), [word adjustment](#es-word-adjustment), [word shift by one](#es-word-shift-by-one), [immediate byte TEST](#register-immediate-test) and [byte masks](#es-byte-masks). Other followers, including `2E AD`, `36 AD`, any of these overrides on `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
 
 A missing source byte, including the high byte of a word starting at `FFFFh`, gives `CPU_MEMORY`. Never fall back to DS if CS:SI, ES:SI or SS:SI is unmapped. All faults preserve state at the original IP (the prefix for `26 AC`, `26 AD`, `2E AC` or `36 AC`). Fetching the first byte pays for the entire instruction, even on a later fault. An unmapped first byte gives `CPU_FETCH` without a charge.
 
@@ -668,6 +668,16 @@ all general and segment registers. Faults restore the prefix IP.
 
 ## Direct AX moves
 
+`36 A0 iw` loads AL through live SS using the same checked byte reader as
+`26 A0 iw`. Fetch the entire little-endian offset through CS before the
+read. IP may wrap between fields, but the offset cannot start at FFFFh.
+The data byte may be odd or at FFFFh. The active display and DOS data
+policies apply to the operand. A truncated offset gives `CPU_FETCH` and
+an unavailable source gives `CPU_MEMORY`. Both restore the prefix IP
+with AX intact. One unit advances IP by four on success. Preserve AH,
+FLAGS, every other register and memory. For example, `36 A0 7C 77`
+reads the space at SS:777Ch without using SP or BP.
+
 `36 A1 iw` loads AX through live SS. Fetch the complete offset through CS
 before reading the little-endian word with `guest_data16` under the active
 data policy. The offset is absolute. BP and SP do not contribute. Odd
@@ -675,7 +685,7 @@ addresses and FFFEh require two mapped bytes. FFFFh cannot wrap to zero.
 A truncated offset gives `CPU_FETCH` and a missing data byte gives
 `CPU_MEMORY`. Both restore IP to the prefix and leave AX intact. A successful
 load advances IP by four for one unit, preserving all other registers,
-FLAGS and memory. SS byte forms `36 A0` and `36 A2` remain unsupported.
+FLAGS and memory. The SS byte store `36 A2` remains unsupported.
 
 `36 A3 iw` stores AX little-endian through live SS at the offset fetched through CS. It costs one unit, advances IP by four and preserves FLAGS, SP and all other registers. Odd offsets and `FFFEh` are valid when fully mapped. A truncated offset gives `CPU_FETCH` and a partial destination or `FFFFh` gives `CPU_MEMORY` before either byte changes. Both report the prefix IP.
 

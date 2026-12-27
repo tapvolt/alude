@@ -1065,3 +1065,15 @@ written stdout. The two later stops had different register states:
   is zero. The earlier jump's 0246h belongs to a different instruction.
 - BLANK needed MOV AL from SS:777Ch at 0210:4DB1h. The selected byte
   was 20h while the corresponding DS byte was zero.
+
+### A space in the BLANK input buffer
+
+At `cbc2422`, both 256 KiB host cases passed their input and command-tail
+controls. COUNT advanced from 5ABBh to 5B1Fh and reported D1h. BLANK
+retained the SS override stop at 4DB1h. Neither emitted stdout and both
+returned 10. Neither matched FreeDOS.
+
+The earlier BLANK diagnostic at `4dc6166` observed a space (20h) through
+SS at 777Ch. The [direct byte probe](../../tests/fixtures/test-ss-direct-al.asm)
+loads that byte with an independent AH sentinel of 5Ah. It also verifies
+that a bare load reads zero from DS and an ES override reads 45h.

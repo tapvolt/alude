@@ -114,3 +114,13 @@ FAM reached IP 1E81h on the blank field and 2202h on both comma-separated
 inputs. Both locations decode to a byte store through SS at DI. XGREP
 stopped at the original rotate. All five failures returned 10 with empty
 stdout. The PSP and input controls passed throughout.
+
+## After the SS byte store
+
+Host revision `e2a2ba2` matched **3 of 4** original programs and **8 of 10**
+distinct cases at 128 KiB. FAM returned three empty lines for the missing
+field and extracted the second column on both comma-separated inputs.
+All three FAM results matched FreeDOS exactly with status 0. TR and PRINTF
+kept all five matches. XGREP still returned 10 with empty stdout on both
+inputs, including the miss where the reference returned 1. All command-tail
+and redirected-input controls passed. Stock Amiga validation remains open.

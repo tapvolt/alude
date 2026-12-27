@@ -407,7 +407,7 @@ static void large_mz_startup(void)
     size_t program = 128ul * 1024 - ENV_BYTES;
     map.length = ENV_BYTES + program;
     uint8_t *file;
-    assert(com_stage(&map, program, &file) == 89680ul);
+    assert(com_stage(&map, program, &file) == program - COM_ENTRY);
     assert(file == bytes + ENV_BYTES + COM_ENTRY);
     assert(com_stage(&map, SEGMENT_SIZE, &file) == 65280ul);
     GuestMemory small = map;
@@ -419,7 +419,7 @@ static void large_mz_startup(void)
     assert(!com_stage(&map, 0, &file));
     memset(bytes, 0xa5, sizeof bytes);
     memcpy(file, header, sizeof header);
-    reject_start(map, program, 89680ul, NULL, 0, "invalid COM size");
+
     file[0] = 'Z';
     file[1] = 'M';
     reject_start(map, program, 89679ul, NULL, 0, "MZ executable not supported");
@@ -442,6 +442,45 @@ static void large_mz_startup(void)
     assert(!memcmp(file + 65545ul, "\x11\x02\x0f\x02", 4));
     assert(file[89630] == 0xa5 && !file[89631] && !bytes[map.length - 1]);
     assert(bytes[map.length] == 0xa5);
+}
+
+static void mz_file_boundary(void)
+{
+    /* A 48-byte header, two fixups and a stack ending at the rounded image end. */
+    static const uint8_t header[] = {
+        'M','Z', 106,1, 48,1, 2,0, 3,0, 0,0, 0,0,
+        0,0x24, 0x40,0x1f, 0,0, 0,0, 0,0, 28,0, 0,0,
+        1,0,0,0, 0x38,0x5f,0,0x20
+    };
+    GuestMemory map = memory;
+    size_t program = 161ul * 1024 - 0x2000ul;
+    map.length = ENV_BYTES + program;
+    uint8_t *file;
+    assert(com_stage(&map, program, &file) == 155499ul);
+    memset(bytes, 0xa5, sizeof bytes);
+    memcpy(file, header, sizeof header);
+    reject_start(map, program, 155499ul, NULL, 0, "invalid COM size");
+    GuestMemory limited = map;
+    limited.length = ENV_BYTES + COM_ENTRY + 155498ul;
+    assert(com_stage(&limited, program, &file) == 155498ul);
+    reject_start(limited, program, 155498ul, NULL, 0, "invalid DOS program block");
+    reject_start(map, program - 1024, 155498ul, NULL, 0, "invalid MZ image");
+    file[32]++; /* Last fixup has only its low byte. */
+    reject_start(map, program, 155498ul, NULL, 0, "invalid MZ image");
+    file[32]--;
+    file[16]++; /* One byte past the maximum grant. */
+    reject_start(map, program, 155498ul, NULL, 0, "invalid MZ image");
+    file[16]--;
+    file[10] = 1;
+    reject_start(map, program, 155498ul, NULL, 0, "invalid MZ image");
+    file[10] = 0;
+    Cpu cpu;
+    DosBlocks blocks;
+    assert(!com_start(&cpu, &blocks, &map, program, 155498ul, NULL, 0));
+    assert(cpu.ss == 0x2610 && cpu.reg[SP] == 0x1f40);
+    assert(!memcmp(file + 1, "\xb5\xa7", 2));
+    assert(!memcmp(file + 155448ul, "\xb5\xa7", 2));
+    assert(!file[155450ul] && !bytes[map.length - 1] && bytes[map.length] == 0xa5);
 }
 
 static void invalid_startup(void)
@@ -1646,6 +1685,7 @@ int main(void)
     mz_startup();
     bounded_mz_grant();
     large_mz_startup();
+    mz_file_boundary();
     invalid_startup();
     missing_cpu();
     check_output(NULL, 0);

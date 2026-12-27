@@ -8,7 +8,7 @@
 #define SEGMENT_SIZE 65536ul
 #define COM_ENTRY 0x100u
 #define COM_MAX (SEGMENT_SIZE - COM_ENTRY - 2) /* initial stack word */
-#define MZ_FILE_MAX 89679ul /* whole file, including the header */
+#define MZ_FILE_MAX 155498ul /* whole file, including the header */
 #define COM_TAIL_MAX 126u /* PSP 81h..FEh, reserving FFh for CR */
 #define COM_EXECUTION_BUDGET 1000000ul
 #define COM_BREAK_INTERVAL 1024u

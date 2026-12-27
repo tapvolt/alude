@@ -228,7 +228,7 @@ Use trusted programs only. The [one-million-unit execution budget](architecture/
 
 ## Large MZ staging checks
 
-`make test` and `make test-amiga` generate a temporary 89,679-byte MZ
+`make test` and `make test-amiga` generate a temporary 155,498-byte MZ
 with an entry beyond the first 64 KiB and verify that one additional byte
 is rejected. The CLI case needs a program block with room for the PSP,
 file, probe and initial stack. Use the default RAM configuration. The

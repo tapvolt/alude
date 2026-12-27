@@ -87,7 +87,7 @@ long host_read(const char *path, uint8_t *buffer, size_t capacity)
     expect('R');
     assert(!strcmp(path, "test.com"));
     size_t room = acquired - ENV_BYTES - COM_ENTRY;
-    assert(buffer == backing + 0x110 && capacity == (room < 89680ul ? room : 89680ul));
+    assert(buffer == backing + 0x110 && capacity == (room < 155499ul ? room : 155499ul));
     for (size_t i = 0; i < acquired; ++i)
         assert(backing[i] == 0);
     if (!image)

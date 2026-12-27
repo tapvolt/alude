@@ -25,7 +25,7 @@ DF1:ALUDE DF1:SUM.COM
 
 | Area | Current support |
 | --- | --- |
-| Programs | 16-bit `.COM` files up to 65,278 bytes. [Bounded MZ files](docs/architecture/runtime.md#bounded-mz-startup) can occupy up to 89,679 bytes including the header when guest RAM permits. |
+| Programs | 16-bit `.COM` files up to 65,278 bytes. [Bounded MZ files](docs/architecture/runtime.md#bounded-mz-startup) can occupy up to 155,498 bytes including the header when guest RAM permits. |
 | CPU | A [subset of the 8086](docs/architecture/instruction-coverage.md), including arithmetic, branches, loops, calls, stack operations, string copies, [directional loads](docs/architecture/runtime.md#directional-loads), [byte stores](docs/architecture/runtime.md#directional-byte-stores) and [byte scans](docs/architecture/runtime.md#directional-byte-scans). |
 | DOS services | Command-line arguments, a [fixed DOS 3.30 version reply](docs/architecture/runtime.md#dos-version), [guest drive and directory queries](docs/architecture/runtime.md#current-drive-and-directory), [reading and setting interrupt vectors](docs/architecture/runtime.md#guest-interrupt-vectors), [redirected standard input](docs/architecture/runtime.md#counted-stdin), standard output, [20 launch-local stream slots](docs/architecture/runtime.md#redirected-stream-handles) with close and duplication, and exit codes. [Relative input seek](docs/architecture/runtime.md#relative-input-position) on seekable stdin aliases. Guests cannot open named files. |
 | BIOS | Only [INT 1Ah/AH=00h](docs/architecture/runtime.md#fixed-bios-ticks). It always reports nominal noon, not a running clock. |

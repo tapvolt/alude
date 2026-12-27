@@ -231,3 +231,45 @@ argument and echo checks passed for every stage. Separate stock control
 boots checked the tails and seekable inputs, including the empty file.
 All four ROM return bytes were saved immediately after the respective
 command. These two workflow checks are separate from the frozen ten cases.
+
+## First run of a fifth utility
+
+The next program came from a separate [TAIL package](engines.md#standalone-tail).
+We selected it for a practical job, reading the last lines of a redirected
+log without giving DOS a host pathname. This separate sample tests how
+the four earlier CPU changes carry over. It leaves the original denominator
+and the ten-case comparison intact.
+
+The unmodified 55,536-byte MZ has a 3,824-byte header and a 51,712-byte
+load image. All 948 relocation words fit inside the image. Entry is at
+0000:0737h relative to the load segment. The PSP, image and minimum extra
+space require 83,488 bytes before paragraph alignment. The 128 KiB profile
+fits, while the 72 KiB setting from the COM report is too small. This
+loader calculation gives no whole-program minimum. A direct-path scan
+identified no clear later integer requirement, but indirect transfers and
+the optional coprocessor check leave CPU requirements open.
+
+On `5afeae3`, the unchanged host build matched **0 of 2** TAIL cases.
+The frozen executable SHA-256 was
+`36c18251e5d9bec37add51a786ad66e8dd88ec4953435d5a3f829b0db8995ae0`.
+Both native invocations had empty stdout, code 10 and a diagnostic for
+unsupported opcode 2Eh at IP 004Ch. The offset alone cannot identify a
+segmented instruction.
+
+| Arguments | stdin bytes | FreeDOS output bytes | DOS status |
+|---|---|---|---:|
+| `-2` | `10 OK\r\n11 WARN\r\n12 END\r\n` | `11 WARN\r\n12 END\r\n` | 0 |
+| `-1` | `A,12\r\nB,34\r\n` | `B,34\r\n` | 0 |
+
+Each fresh Bochs boot recorded the exact echo with status 7, the command
+tail with status 9, both batch markers and the immediate utility status.
+Both command tails contained five bytes, a space, the two-character
+switch and two spaces left by redirection. The independent host PSP and
+stdin probes confirmed those bytes and the seekable input before each
+isolated launch. Programs and temporary drives remain outside the tree.
+
+A separate diagnostic build repeated only the two-line request and stopped
+at 0958:004Ch. Checked instruction fetch identified CS-prefixed LODSB.
+SI was 01EEh with DF clear. The byte at CS:SI was zero, as was the DS byte,
+so a regression probe needs deliberately different segments and byte values.
+The diagnostic does not count as another first run.

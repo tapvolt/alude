@@ -182,3 +182,24 @@ The [first-run report](everyday-filters.md) pins the four extracted COM files.
 |---|---|
 | dosutil.zip | `33d57d1d3c4573f68c72dcd9a519fb38e9d946c78ea7060748fd927e779daa9c` |
 | xgrep.zip | `66263984c1fc73148eb81799cc0bc4ff1c6085044e0de2df9a57ad300c71a5ef` |
+
+## Standalone TAIL
+
+External evaluation only. The [FreeDOS TAIL archive](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/unix/tail.zip)
+contains M. Aitchison’s TAIL.EXE. The package metadata reports 7.02a and
+the Pascal source declares 7.02b. Use the binary hash as the identifier.
+The catalogue label does not establish unrestricted redistribution.
+Read the warranty disclaimer and distribution conditions in `SOURCE/TAIL/TAIL.DOC`,
+including terms for complete, unmodified non-commercial copies and
+derivative works. Clause 2 requires specific prior written permission
+to use the authors’ names for endorsement. Clause 3 requires the authors’
+permission for commercial distribution or departures from the conditions. Keep the entire package outside the project.
+The documentation describes stdin when no filename is supplied.
+
+| External item | Bytes | SHA-256 |
+|---|---:|---|
+| `tail.zip` | 38822 | `58b6ee676532c6355bccbad2a4436de5e127d1cb00a6d7f28cf446684fa4a4a9` |
+| `BIN/TAIL.EXE` | 55536 | `175bea3bcb45d8676a0d35a631c3c485cb427cfcaa3dfedd5eec8cda9bdf093b` |
+| `SOURCE/TAIL/TAIL.PAS` | 5542 | `64b12445e8be2a56c7c7540ec2306a9d9e2e0bf12d9c0eba2dbb8d9f8cfb9bab` |
+| `SOURCE/TAIL/TAIL.DOC` | 4956 | `b2d12d621b1af35187d92f1eaca13bd6010b077313aa3a80af219812c0a9cd74` |
+| `APPINFO/TAIL.LSM` | 780 | `99a07e73e16407e473b80220129164e5e7023b68223fcf6e64a6a4887d93ecd7` |

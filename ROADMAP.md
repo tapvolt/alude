@@ -472,6 +472,9 @@
 - [x] [Byte ROL by one](docs/architecture/runtime.md#byte-register-rotate-left-by-one) handles XGREP’s `D0 C3` (`ROL BL,1`) and all seven other byte registers. The [probe](tests/fixtures/test-rol-byte.asm) checks carry, overflow, preserved zero and sibling bytes.
 - [x] [Byte ADC with a register destination](docs/architecture/runtime.md#add-with-carry) covers XGREP’s match path at IP `08E9h` (`12 FB`, `ADC BH,BL`). The [probe](tests/fixtures/test-adc-byte-source.asm) checks sibling reads, overflow, carry and an odd SS byte through BP.
 
+- [x] Measure a [fifth utility](docs/research/everyday-filters.md#first-run-of-a-fifth-utility) after the four CPU changes. TAIL stopped on both redirected log inputs before output. Keep these results separate from the original four.
+- [ ] Verify extraction of the last lines from redirected input against the two captured DOS results.
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.

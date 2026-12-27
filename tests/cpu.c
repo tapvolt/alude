@@ -5669,6 +5669,9 @@ static void split_faults(void)
         {{0x2e, 0x8b, 0x1e, 1, 3}, 5, 0x303, 0x202, CPU_MEMORY}, /* high byte missing */
         {{0x2e, 0x8b, 0xc2}, 3, 0x303, 3, CPU_UNSUPPORTED}, /* register source */
         {{0x13}, 1, 0x303, 1, CPU_FETCH},
+        {{0x12, 0x7e, 0}, 3, 0x303, 0x3201, CPU_MEMORY},
+        {{0x12, 0x3e, 1, 3}, 4, 0x303, 0x1201, CPU_MEMORY},
+        {{0x12, 0xbf, 0, 0}, 4, 0x303, 4, CPU_MEMORY},
         {{0x13, 0x6e}, 2, 0x303, 2, CPU_FETCH},
         {{0x13, 0x06, 1}, 3, 0x303, 3, CPU_FETCH},
         {{0x13, 0x6e, 0}, 3, 0x303, 0x3202, CPU_MEMORY},
@@ -7730,6 +7733,53 @@ static void check_adc(Cpu initial, unsigned dest, unsigned length,
     check_cpu(&cpu, &expected);
 }
 
+static void adc_byte_sources(void)
+{
+    static const struct {
+        uint8_t modrm, reg;
+        uint16_t before, carry, after, flags;
+    } cases[] = {
+        {0xfb, BX, 0x7f00, 1, 0x8000, 0x890}, /* BH,BL */
+        {0xfb, BX, 0xff00, 1, 0x0000, 0x055},
+        {0xdc, BX, 0x8001, 0, 0x8002, 0},     /* BL,AH with AX=0134h */
+        {0xc4, AX, 0x0180, 1, 0x0182, 0x084}, /* AL,AH */
+        {0xe0, AX, 0x0f80, 1, 0x9080, 0x094}, /* AH,AL */
+        {0xed, CX, 0x8042, 0, 0x0042, 0x845}, /* CH,CH */
+        {0xd2, DX, 0x5aff, 1, 0x5aff, 0x095}  /* DL,DL */
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        Cpu cpu = copy_cpu;
+        cpu.reg[AX] = 0x0134;
+        cpu.reg[cases[i].reg] = cases[i].before;
+        cpu.flags = 0xfffe | cases[i].carry;
+        segment[COM_ENTRY] = 0x12;
+        segment[COM_ENTRY + 1] = cases[i].modrm;
+        check_adc(cpu, cases[i].reg, 2, cases[i].after, cases[i].flags);
+    }
+
+    static const struct {
+        uint8_t code[4], length;
+        uint16_t bx, flags;
+    } memory[] = {
+        {{0x12, 0x1f}, 2, 0x0346, 0},          /* BL,[BX] uses the old BX */
+        {{0x12, 0x7e, 0}, 3, 0x5701, 0},       /* BH,[BP+0] through SS */
+        {{0x12, 0x3e, 1, 3}, 4, 0x4801, CPU_FLAG_PF}
+    };
+    for (size_t i = 0; i < sizeof memory / sizeof memory[0]; ++i) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        cpu.reg[BX] = 0x301;
+        Cpu expected = cpu;
+        memcpy(segment, memory[i].code, memory[i].length);
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.ip += memory[i].length;
+        expected.reg[BX] = memory[i].bx;
+        expected.flags = (expected.flags & ~0x08d5u) | memory[i].flags;
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", "[Ee]", "[Ss]");
+    }
+}
+
 static void adc_word_destination(void)
 {
     static const struct {
@@ -8270,7 +8320,7 @@ static void adc_faults(void)
     };
     static const uint8_t unsupported[][4] = {
         {0x10, 0x04}, {0x10, 0x16, 1, 3}, {0x26, 0x11, 0x07}, {0x36, 0x11, 0x07},
-        {0x12, 0xc0}, {0x26, 0x12, 0x04}, {0x14, 1}, {0x15, 1, 0},
+        {0x36, 0x12, 0x04}, {0x26, 0x12, 0x04}, {0x2e, 0x12, 0x04}, {0x3e, 0x12, 0x04}, {0x14, 1}, {0x15, 1, 0},
         {0x80, 0xd8, 1}, {0x81, 0xd0, 1, 0}, {0x81, 0xd8, 1, 0}, /* SBB */
         {0xf0, 0x11, 0xc0}, {0x26, 0x83, 0xd1, 1}, {0xf3, 0x11, 0xc0}
     };
@@ -9932,6 +9982,7 @@ int main(void)
     unsupported_flags(0xf9);
     unsupported_flags(0xfa);
     unsupported_flags(0xfb);
+    adc_byte_sources();
     adc_word_destination();
     adc_registers();
     adc_edges();

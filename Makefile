@@ -91,7 +91,7 @@ build/test-ownership: tests/ownership.c build/test-main.o $(CLI_CORE) $(CLI_HEAD
 PROBES = build/test-grant.exe build/test-allocate.com build/test-ioctl.com build/test-dbcs.com build/test-date.com build/test-handles.com build/test-saved-input.com build/test-display.com build/test-psp.com build/test-write.com build/test-stdin.com build/test-seek-stdin.com build/test-copy.com \
 	build/test-relocate.com build/test-xchg.com build/test-lods.com build/test-shr-byte.com build/test-shr-one.com build/test-rol-byte.com build/test-xlat.com build/test-es-lodsb.com build/test-es-lodsw.com build/test-ds-load-al.com \
 	build/test-ss-lodsb.com build/test-ss-load.com build/test-ss-store-byte.com build/test-stosb.com build/test-rep-stosb.com build/test-repne-scasb.com \
-	build/test-stc.com build/test-lahf.com build/test-sahf.com build/test-cli-sti.com build/test-adc.com build/test-adc-dest.com build/test-shift-cl.com build/test-not.com \
+	build/test-stc.com build/test-lahf.com build/test-sahf.com build/test-cli-sti.com build/test-adc.com build/test-adc-byte-source.com build/test-adc-dest.com build/test-shift-cl.com build/test-not.com \
 	build/test-neg.com build/test-unpack.com build/test-segments.com build/test-cs-store.com \
 	build/test-version.com build/test-drive.com build/test-environment.com build/test-moffs.com \
 	build/test-mov-imm-mem.com build/test-es-cmp.com build/test-es-inc.com build/test-word-mask.com build/test-es-test.com build/test-es-shl.com build/test-cs-arithmetic.com build/test-es-add-source.com build/test-es-adc.com build/test-es-imm-cmp.com build/test-es-word-cmp.com build/test-ds-stack.com \
@@ -175,6 +175,8 @@ build/test-stc.com: tests/fixtures/test-stc.asm | build
 build/test-cli-sti.com: tests/fixtures/test-cli-sti.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-mov-ss.com: tests/fixtures/test-mov-ss.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-adc-byte-source.com: tests/fixtures/test-adc-byte-source.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-adc-dest.com: tests/fixtures/test-adc-dest.asm | build
 	$(NASM) -f bin -o $@ $<

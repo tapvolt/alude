@@ -52,7 +52,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Load flags into AH](runtime.md#load-flags-into-ah) | Bare `LAHF` (`9F`) copies SF, ZF, AF, PF and CF with fixed reserved bits into AH. AL and FLAGS are preserved. |
 | [Set carry](runtime.md#set-carry) | Unprefixed `STC` (`F9`) sets CF and `CMC` (`F5`) complements it. `CLC` (`F8`) clears it. All three cost one unit, advance IP by one and preserve every other flag. |
 | [Guest interrupt flag](runtime.md#guest-interrupt-flag) | Unprefixed `CLI` (`FA`) clears IF and `STI` (`FB`) sets IF. Neither masks software `INT` or affects host interrupts. |
-| [Add with carry](runtime.md#add-with-carry) | `ADC r/m16,r16` (`11 /r`, register or memory destination), `ADC r16,r/m16` (`13 /r`), `ADC r16,ES:m16` (`26 13 /r`, 24 memory forms), `ADC r/m8,imm8` (`80 /2 ib`) and `ADC r/m16,sign-extended imm8` (`83 /2 ib`) |
+| [Add with carry](runtime.md#add-with-carry) | `ADC r8,r/m8` (`12 /r`, unprefixed), `ADC r/m16,r16` (`11 /r`, register or memory destination), `ADC r16,r/m16` (`13 /r`), `ADC r16,ES:m16` (`26 13 /r`, 24 memory forms), `ADC r/m8,imm8` (`80 /2 ib`) and `ADC r/m16,sign-extended imm8` (`83 /2 ib`) |
 | [Byte rotate left by one](runtime.md#byte-register-rotate-left-by-one) | Unprefixed register `ROL r8,1` (`D0 C0`–`D0 C7`). |
 | [Byte shift by one](runtime.md#byte-register-shift-right-by-one) | Register `SHR r8,1` (`D0 E8`–`D0 EF`). |
 | [Byte shifts by CL](runtime.md#byte-shifts-by-cl) | Register `SHL r8,CL` (`D2 E0`–`D2 E7`) and `SHR r8,CL` (`D2 E8`–`D2 EF`). |
@@ -102,7 +102,7 @@ an invalid word gives `CPU_MEMORY` without changing either operand.
 Memory forms of `86`, `10`, `F7 /2` and `F7 /3` decode the displacement and any
 immediate but never access the operand: a truncated encoding gives `CPU_FETCH`,
 a complete one `CPU_UNSUPPORTED` at the original opcode. Other `ADC` encodings
-(`12`, `14`, `15`, `81 /2`), `LOCK` and other `SBB` forms remain unsupported.
+(`14`, `15`, `81 /2`), `LOCK` and other `SBB` forms remain unsupported.
 Byte `NEG` (`F6 /3`) is unsupported. `F7` extensions
 `/1`, `/5` and `/7` are rejected after ModR/M and displacement decode,
 without fetching an immediate. In contrast,
@@ -207,6 +207,8 @@ The [word TEST probe](../../tests/fixtures/test-word-mask.asm) checks the 0200h 
 The [ES byte TEST probe](../../tests/fixtures/test-es-test.asm) executes `26 F6 47 28 01` at `0108h` against ES:014Eh. The zero byte takes JZ with CF clear. At `0119h`, ES:[BP+1] selects 81h at odd offset 014Fh, so mask 01h leaves ZF clear. Mask 81h at `0120h` sets SF and PF. The probe checks both source and decoy words before printing `ES TEST OK` plus CRLF.
 
 The [ES increment probe](../../tests/fixtures/test-es-inc.asm) uses `26 FE 07` to increment zero with carry set, then increments FFh through BP with carry clear. It then executes `26 FF 47 0C` at `0142h` with carry set and `26 FF 46 02` at `0155h` with carry clear. The odd ES words change from zero to one and FFFFh to zero respectively. At `018Dh`, `26 FF 4F 04` decrements zero to FFFFh and takes JS with CF set. At `019Fh`, `26 FF 4E 00` decrements one to zero with CF clear. It checks CF, ZF, the DS and SS decoys and the surrounding bytes before printing `ES INC OK` plus CRLF.
+
+The [byte ADC source probe](../../tests/fixtures/test-adc-byte-source.asm) uses explicit register-direction bytes at `0104h` (`12 FB`) and `0116h` (`12 E0`). With carry set, BH changes from 7Fh to 80h with overflow and AH wraps from FFh to zero with carry. `12 76 FE` at `0129h` adds the odd SS byte 0Fh and carry to DH=F0h, keeping DL=5Ah and the source intact. The DS decoy is 80h. Success prints `ADC BYTE OK` plus CRLF.
 
 The [word ADC destination probe](../../tests/fixtures/test-adc-dest.asm) executes `11 16 A8 13` at `0104h` with DX zero and CF clear, then at `0117h` after ADD wraps AX to zero. The carry changes DS:13A8h from 7FFFh to 8000h with OF set and CF clear. At `013Bh`, `11 6E 01` uses BP=13A8h as both source and address base. The odd SS word at 13A9h becomes 1429h and adjacent bytes stay zero.
 

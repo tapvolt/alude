@@ -1525,7 +1525,7 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
             }
         } else if (op <= 0x03 ||
                    (op >= 0x08 && op <= 0x0b) ||
-                   op == 0x11 || op == 0x13 || op == 0x19 || op == 0x1b ||
+                   (op >= 0x11 && op <= 0x13) || op == 0x19 || op == 0x1b ||
                    (op >= 0x20 && op <= 0x23) ||
                    (op >= 0x28 && op <= 0x2b) ||
                    (op >= 0x30 && op <= 0x33) ||
@@ -1575,8 +1575,8 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
             } else if ((op & 0xf8u) == 0x08u) {
                 result = destination | source;
                 flags_logic(cpu, result, bits);
-            } else if (op == 0x11 || op == 0x13) { /* ADC word, either direction */
-                result = adc_result(cpu, destination, source, 16);
+            } else if (op >= 0x11 && op <= 0x13) { /* ADC with a checked r/m operand */
+                result = adc_result(cpu, destination, source, bits);
             } else if (op == 0x19 || op == 0x1b) {
                 result = sbb_word(cpu, destination, source);
             } else if ((op & 0xf8u) == 0x20u) {

@@ -338,7 +338,11 @@ Unprefixed `CLI` (`FA`) clears IF (FLAGS bit 9, `0200h`); `STI` (`FB`) sets it i
 
 Unprefixed `11 /r` adds a word register and incoming CF to a register or RAM word. In `11 16 A8 13` the source is DX and the destination is DS:13A8h. With DX, CF and the word all zero the result stays zero with ZF and PF set. Read the whole original RAM word before calculating flags. The stable checked map guarantees the same two bytes for writeback. An odd BP destination uses SS even when BP is also the source. Preserve the register source on memory forms.
 
-`13 /r` adds a register or checked data word to the word register in the ModR/M reg field with incoming carry. Resolve the effective address before replacing an aliased register. Memory sources follow the data-read policy and remain unchanged. `10` is register-only and `12` is unsupported. `80 /2 ib` uses an immediate
+`13 /r` adds a register or checked data word to the word register in the ModR/M reg field with incoming carry. Resolve the effective address before replacing an aliased register. Memory sources follow the data-read policy and remain unchanged. `10` is register-only.
+
+Unprefixed `12 /r` adds a byte register or checked memory byte and incoming CF to the selected byte register. Decode the entire displacement, read both original operands and sample CF before changing flags or writing the byte. For example, `12 FB` adds BL and carry to BH while preserving BL. A source addressed by BX uses the original BX even when BL or BH changes. BP selects SS, other memory forms use DS and the normal data-read policy applies. A missing displacement gives `CPU_FETCH` before a missing source can give `CPU_MEMORY`. Faults restore the opcode IP and preserve all registers, FLAGS and memory. Success costs one unit and preserves the sibling byte and source memory. CF follows the full sum, OF and AF use the original operands and the sum, SF and ZF use the low byte and PF reflects its even parity.
+
+`80 /2 ib` uses an immediate
 byte and a byte register (including AH through BH) or a checked memory byte.
 `83 /2 ib` sign-extends the immediate to a word for a register or memory word.
 Bare BP-based addresses use SS and other bare addresses use DS. Sample both operands

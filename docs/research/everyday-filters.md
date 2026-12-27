@@ -1177,3 +1177,53 @@ On the expanded profile the corresponding boot times were 16.59, 58.13
 and 72.18 seconds. Both configurations ran without slow RAM, JIT, MMU or
 FPU. The captures establish results under emulation only. Named files,
 arbitrary programs, large inputs and physical hardware are unverified.
+
+## Find warning line numbers
+
+After both startup cases passed, we froze a separate one-pass log report.
+The program was `/Warn/{print(NR)}` in each case. We chose NR alone before
+the first boot to avoid shell expansion of a dollar sign in a field
+expression. The same [external AWK](#count-records-and-drop-blank-rows)
+and runtime revision `8828210` were used without changes. The SHA-256 of the
+18-entry prelaunch pin list was
+`271f132fccbb30a327df062f7853b799fe33e21afbe856f494d092e9a92d08a5`.
+
+Each line below ends in CRLF. The case-sensitive expression matches Warn
+anywhere in the line. CLEAR includes one empty line and lowercase warn.
+The inputs are entirely synthetic.
+
+**WARN** (89 bytes)
+
+```text
+08:01 Info open
+08:04 Warn paper
+08:05 Info ready
+08:07 Error feed
+08:09 Warn toner
+```
+
+**CLEAR** (73 bytes)
+
+```text
+08:01 Info open
+
+08:04 warn paper
+08:07 Error feed
+08:09 Info ready
+```
+
+On FreeDOS, WARN wrote `2\r\n5\r\n` and CLEAR wrote zero bytes. Both
+returned zero. Each separate boot passed READY, DONE, the input echo
+with status 7 and the PSP tail with status 9. The tail begins with length
+14h, then a space, the program, two spaces and CR.
+
+**First native run: 0 matches, 1 failed, 1 skipped.** The first preflight
+requested WARN.capture instead of AWK-WARN.capture. It stopped before any
+probe or guest launch. A fresh harness corrected only that filename lookup.
+With 256 KiB, the full tail and all 89 input bytes passed their controls.
+WARN returned 10 with no stdout. ALUDE reported an unsupported opcode at
+IP C6D3h with value 36h. This identifies the SS prefix only. The saved
+diagnostic does not identify the following operation.
+The frozen rule stopped the comparison before CLEAR. Its empty FreeDOS
+result is not evidence of an ALUDE match. A read-only audit verified both
+manifests and the absence of a second host launch.

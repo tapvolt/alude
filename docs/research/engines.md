@@ -218,3 +218,18 @@ external files. This project distributes only the [trial description](everyday-f
 | `TRCH/TRCH.EXE` | 8396 | `f16e19c09a804fae6d9f5ad4a1dca96d9e299405528574e5e71d3c56aa7a1290` |
 | `TRCH/TRCH.C` | 3547 | `933cba81d25e5732e954462153a599221beda294f21db99789cb358774b81538` |
 | `TRCH/COPYING` | 18321 | `61b65d8be67f0acb3a370ce0826c073b7c54a5c08b502ed6f7ffec94a300477f` |
+
+## CSed
+
+[The FreeDOS CSed DOS package](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/util/unix/sed/csed/csed-dos.zip) supplies Laurent Vogel’s
+`CSED.EXE`. The included README specifies GPL version 2 or later. Keep the
+unmodified archive and its notices outside the checkout. A party distributing
+the executable should first check the corresponding source obligations.
+No application code, image or archive is shipped with ALUDE.
+
+| Item | Bytes | SHA-256 |
+|---|---:|---|
+| `csed.zip` | 30014 | `c53431a64e1bd7dcf0d61f7941697c730318fb8939f8ecd9e33d3d1b5ae93a9e` |
+| `CSED.EXE` | 26870 | `c8c9a87fc53199d40810ace7fed7ee6c54c21bb5cc4d86a32bca48fe2eb3ce91` |
+| `README.TXT` | 5821 | `8d6a8f6b9f9f85fab514d3b398c932f1c6800932787c870c0f1f9367a4a86ba2` |
+| `COPYING.TXT` | 18332 | `da0eca0fb517ac939d167924c9d4b3f8750a6b7191932ef2cb145acfa624ac7e` |

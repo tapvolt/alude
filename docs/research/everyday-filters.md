@@ -551,3 +551,35 @@ The elapsed times cover **one report boot per order**, including startup,
 file I/O, status capture and the final marker. They exclude the separate
 control boots. These measurements apply to this input and emulator session.
 A physical Amiga and other data distributions could give different results.
+
+## Edit a log and remove a stale row
+
+We set aside [CSed](engines.md#csed) to check an unfamiliar utility on
+an unchanged build. The first run at `61214ec` matched **1 of 2** on the host.
+These results are separate from the original four, TAIL and TRCH.
+Both commands use redirected standard input and output with no filename
+argument. The tests exercised the external program’s own editing language.
+
+| Command tail without padding | Input | FreeDOS output | DOS exit | First host result |
+|---|---|---|---:|---|
+| `s/Warn/ALERT/g` | `Warn 12\r\ninfo 34\r\nWarn 56\r\n` | `ALERT 12\r\ninfo 34\r\nALERT 56\r\n` | 0 | Empty, exit 10 |
+| `2d` | `item,qty\r\nold,0\r\nbolt,12\r\nnut,56\r\n` | `item,qty\r\nbolt,12\r\nnut,56\r\n` | 0 | Exact, exit 0 |
+
+Each of the two independent FreeDOS captures used a separate disposable
+Bochs disk. The input echo and command-tail control returned 7 and 9,
+respectively. Both batch markers and the utility status were captured.
+The POSIX CLI had the same SHA-256 as the build used for the first
+three-command report.
+At 128 KiB it echoed both command tails with the two trailing spaces
+and both inputs before running each program once. The first harness
+preflight expected a differently named reference log and stopped before
+either control. A fresh private runner corrected that lookup and kept the
+same checked launches, utility hash, cases and expected results.
+
+The 26,870-byte MZ has a 512-byte header and two relocations. Its load
+image is 26,358 bytes and entry is 0000:0000 relative to the load segment.
+The static scan left indirect paths unresolved. The table edit returned
+27 bytes with clean stderr. The substitution stopped at IP 0A70h on the
+CS prefix. A separate isolated trace of that case found `2E 3B 07` at
+0210:0A70h, a word comparison of AX against memory at CS:BX.
+The trace is excluded from the first-run count.

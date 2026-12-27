@@ -98,7 +98,9 @@ printf 'Amiga\r\n' | ./build/alude build/test-stdin.com
 The [two-command report](docs/research/everyday-filters.md#a-two-command-amiga-report)
 uses XGREP to select matching log entries and FAM to extract their values.
 It ran in Kickstart 1.3 emulation with 512 KiB of Chip RAM and a 72 KiB
-guest. You supply the DOS utilities separately.
+guest. You supply the DOS utilities separately. Check XGREP’s exit code
+before running FAM. A [search with no matches](docs/research/everyday-filters.md#empty-reports-and-a-missing-final-newline)
+returns 1, and FAM returns 0 on the resulting empty file.
 
 ## Optional RAM settings
 

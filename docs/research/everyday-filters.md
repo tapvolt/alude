@@ -199,3 +199,35 @@ bytes and a final PSP marker. There was no separate ROM stderr capture.
 Both the DOS-padded tails and the ordinary commands above passed on the
 stock emulator. The ordinary spelling was compared with the same captured
 reference bytes. Neither a physical A500 nor a timing comparison was tested.
+
+### Empty reports and a missing final newline
+
+Check XGREP's return code **before** starting FAM. When no rows match,
+XGREP returns 1 and creates an empty file. FAM can read that empty file
+successfully, so checking only the last command loses the search result.
+Stop after the first step on a search error. Decide whether a miss should
+produce an empty report or be flagged to the caller.
+
+| Raw log input | XGREP output | Search exit | FAM output | Field exit |
+|---|---|---:|---|---:|
+| `Gamma,78\r\n` | empty | 1 | empty | 0 |
+| `Beta,34\r\nAlpha,56` | `Alpha,56\r\n` | 0 | `56\r\n` | 0 |
+
+XGREP adds the missing line terminator on the selected row. Both tests
+passed the actual first output to the second program, including a real
+zero-byte file. The checks deliberately ran the second command on a miss
+to record its behaviour. Output files started absent, so existing output
+replacement and stale reports remain untested.
+
+Both rows matched independent FreeDOS bytes and immediate return codes on
+the host at 128 KiB, 68000 vamos at 72 KiB and the same stock Kickstart 1.3
+emulator at 72 KiB. The host used ordinary arguments. The emulators used the
+two trailing spaces seen under FreeCOM. Initial vamos probes expected the
+shorter tails while the launcher still supplied the spaces. Both probes
+stopped before either utility ran. The archived probe paths changed when
+the work directories moved. Their hashes were checked at the new locations.
+After correcting the expected tails,
+argument and echo checks passed for every stage. Separate stock control
+boots checked the tails and seekable inputs, including the empty file.
+All four ROM return bytes were saved immediately after the respective
+command. These two workflow checks are separate from the frozen ten cases.

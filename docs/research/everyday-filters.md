@@ -727,3 +727,15 @@ the program reached a word push through CS:[BX+4D9Bh]. The source word
 was 51E3h at odd offset 4DEDh. The stop preceded the write to SS:90CAh.
 The [CS push fixture](../../tests/fixtures/test-cs-push-word.asm) checks
 both the word and the stack balance.
+
+### First interrupt return
+
+At `5316941`, COUNT and BLANK both stopped on prefix 26h at IP 3C91h,
+with exit 10 and empty stdout. Both host PSP and input probes passed.
+These cases still scored 0 of 2.
+
+A separate COUNT diagnostic confirmed the word 51E3h at SS:90CAh after
+the push. The first INT 37h handler executed IRET at 0FEF:4BB0h and
+resumed at 0FEF:73ADh. Later the CPU stopped before storing AX through
+ES at offset 85E2h. The destination was mapped. This observation establishes
+a return to guest code. It leaves the numerical result unverified.

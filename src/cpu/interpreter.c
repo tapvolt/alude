@@ -687,7 +687,7 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
     }
     if (prefix == 0x36 && next == 0xa3)
         return direct_move(cpu, memory, mode, cpu->ss, next);
-    if (prefix == 0x26 && next >= 0xa0 && next <= 0xa2)
+    if (prefix == 0x26 && next >= 0xa0 && next <= 0xa3)
         return direct_move(cpu, memory, mode, cpu->es, next);
     if (prefix != 0x26 || (next != 0x01 && next != 0x02 && next != 0x03 && next != 0x13 && next != 0x8a && next != 0xc7 &&
                            next != 0x80 && next != 0x81 && next != 0x83 &&

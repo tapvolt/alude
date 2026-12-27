@@ -780,6 +780,7 @@ static void display_geometry(void)
         {{0x26, 0xa1, 0x4d, 0}, CPU_MEMORY},
         {{0x26, 0xa0, 0x49, 0}, CPU_MEMORY},
         {{0xa1, 0x3d, 0}, CPU_MEMORY},
+        {{0x26, 0xa3, 0x4a, 0}, CPU_MEMORY},
         {{0x26, 0xa2, 0x4a, 0}, CPU_MEMORY}, /* display data is read-only */
         {{0x26, 0xc6, 6, 0x4a, 0, 1}, CPU_MEMORY},
         {{0x26, 0xd1, 0x26, 0x4a, 0}, CPU_MEMORY},
@@ -963,6 +964,55 @@ static void ds_store_al(void)
     expected.ip += 3;
     check_cpu(&cpu, &expected);
     assert(!memcmp(wide + 0xfffe, "[\x03]", 3) && wide[0] == 0x5a);
+}
+
+static void es_store_ax(void)
+{
+    GuestMemory map = split_map();
+    map.length = 0xc500;
+    Cpu cpu = split_cpu;
+    cpu.reg[AX] = 0x9148;
+    Cpu expected = cpu;
+    memcpy(segment, "\x26\xa3\xe2\x85\x26\xa3\xe3\x85", 8);
+    memcpy(segment + 0x94e1, "[DDD]", 5);
+    memcpy(segment + 0xa4e1, "[EEE]", 5);
+    memcpy(segment + 0xb4e1, "[SSS]", 5);
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0xa4e1, "[EEE]", 5));
+    for (unsigned i = 0; i < 2; ++i) {
+        budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip += 4;
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment + 0x94e1, "[DDD]", 5));
+        assert(!memcmp(segment + 0xb4e1, "[SSS]", 5));
+        assert(!memcmp(segment + 0xa4e1, i ? "[HH\x91]" : "[H\x91" "E]", 5));
+    }
+
+    cpu = copy_cpu;
+    cpu.reg[AX] = 0x9148;
+    expected = cpu;
+    memcpy(wide + COM_ENTRY, "\x26\xa3\xfe\xff\x26\xa3\xff\xff", 8);
+    memcpy(wide + 0xfffd, "[..]", 4);
+    wide[0] = 0xac;
+    assert(step(&cpu, wide_map) == CPU_BUDGET);
+    expected.ip += 4;
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, wide_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0xfffd, "[H\x91]", 4) && wide[0] == 0xac);
+
+    cpu = copy_cpu;
+    cpu.es = 0xffff;
+    expected = cpu;
+    memcpy(segment + COM_ENTRY, "\x26\xa3\x05\0", 4);
+    budget = 1;
+    assert(cpu_run_with_data(&cpu, &com_map, &budget, &value, GUEST_DOS_DATA)
+           == CPU_MEMORY && !budget);
+    check_cpu(&cpu, &expected);
 }
 
 static void es_store_al(void)
@@ -6326,7 +6376,8 @@ static void split_faults(void)
         {{0x36, 0x8c, 0xd0}, 3, 0x303, 3, CPU_UNSUPPORTED},
         {{0x36, 0xa3, 1, 3}, 4, 0x303, 0x3202, CPU_MEMORY}, /* SS low byte only */
         {{0x36, 0xa3, 0xff, 0xff}, 4, 0x303, 0x3203, CPU_MEMORY},
-        {{0x26, 0xa3}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x26, 0xa3, 1, 3}, 4, 0x303, 0x2202, CPU_MEMORY},
+        {{0x26, 0xa3, 0xff, 0xff}, 4, 0x303, 0x3203, CPU_MEMORY},
         {{0x26, 0x3b, 0x57, 6}, 4, 0x303, 0x1f0b, CPU_MEMORY},
         {{0x26, 0x3b, 6, 1, 3}, 5, 0x303, 0x2202, CPU_MEMORY},
         {{0x26, 0x3b, 0x96, 1, 3}, 5, 0x303, 5, CPU_MEMORY},
@@ -7955,7 +8006,7 @@ static void lodsb_prefix_faults(uint8_t prefix)
             (next == 0xad || next == 0x01 || next == 0x02 || next == 0x03 || next == 0x13 || next == 0x89 || next == 0x8a || next == 0xc7 ||
              next == 0x80 || next == 0x81 || next == 0x83 || next == 0x38 || next == 0x3a || next == 0x8b || next == 0x8e ||
              next == 0x0b || next == 0x2b || next == 0x39 || next == 0x3b || next == 0xc6 || next == 0x88 || next == 0xd1 || next == 0xf6 || next == 0xfe || next == 0xff ||
-             next == 0xa0 || next == 0xa1 || next == 0xa2 || next == 0x8c)))
+             next == 0xa0 || next == 0xa1 || next == 0xa2 || next == 0xa3 || next == 0x8c)))
             continue;
         segment[1] = next;
         value = 0;
@@ -10567,6 +10618,7 @@ int main(void)
     ds_load_al();
     es_direct_byte();
     ds_store_al();
+    es_store_ax();
     es_store_al();
     es_direct_word();
     cs_push_word();

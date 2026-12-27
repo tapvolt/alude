@@ -522,13 +522,21 @@ Fetching `C7` costs one unit, including on failure. Faults restore IP to `C7` wi
 
 ## Direct AX moves
 
-`36 A3 iw` stores AX little-endian through live SS at the offset fetched through CS. It costs one unit, advances IP by four and preserves FLAGS, SP and all other registers. Odd offsets and `FFFEh` are valid when fully mapped. A truncated offset gives `CPU_FETCH` and a partial destination or `FFFFh` gives `CPU_MEMORY` before either byte changes. Both report the prefix IP. `26 A3` remains unsupported.
+`36 A3 iw` stores AX little-endian through live SS at the offset fetched through CS. It costs one unit, advances IP by four and preserves FLAGS, SP and all other registers. Odd offsets and `FFFEh` are valid when fully mapped. A truncated offset gives `CPU_FETCH` and a partial destination or `FFFFh` gives `CPU_MEMORY` before either byte changes. Both report the prefix IP.
 
 `A3` stores AX at DS:offset and `A1` loads AX from DS:offset. Fetch the 16-bit offset through CS immediately after the opcode, with no ModR/M byte. Use the current DS for the data word. Both words are little-endian and may be odd. Only IP and the destination change; FLAGS are preserved. A store can change the next instruction, including through a segment alias.
 
 The opcode costs one unit. An incomplete offset gives `CPU_FETCH` before any data access. An incomplete data word gives `CPU_MEMORY` without changing AX or writing either byte. Both faults restore IP to the opcode. A word starting at `FFFFh` fails in either role. Unprefixed `A2 iw` stores only AL at DS:offset after fetching the complete offset. A mapped byte at `FFFFh` is valid. An unmapped destination gives `CPU_MEMORY` at the opcode. AX and FLAGS are preserved and success advances IP by three. Bare `A0 iw` reads one byte through live DS at the complete 16-bit offset fetched through CS. It replaces AL and preserves AH and FLAGS. Odd offsets and `FFFFh` work for mapped bytes. The same data policy as `26 A0` applies to display and firmware date reads. Success advances IP by three. A short offset gives `CPU_FETCH` and an unmapped source outside the active policy gives `CPU_MEMORY`. Either fault preserves AX and the opcode IP. Each attempt costs one unit once the opcode is fetched.
 
-`MOV ES:moffs8,AL` (`26 A2 iw`) fetches both offset bytes through CS before writing AL through ES. Odd offsets and `FFFFh` are valid for a mapped byte. The display geometry read policy grants no write access. A short offset gives `CPU_FETCH` and an unmapped destination gives `CPU_MEMORY`. Both restore IP to the prefix and preserve memory. Success costs one unit and advances IP by four. Registers and FLAGS are preserved. `26 A3` remains unsupported.
+`MOV ES:moffs16,AX` (`26 A3 iw`) fetches both offset bytes through CS and
+writes AX little-endian through live ES. The direct move uses checked RAM
+even when display or firmware data reads are enabled. Odd offsets and FFFEh
+are valid when fully mapped. At FFFFh or with just the low byte mapped,
+`CPU_MEMORY` leaves both bytes intact. A missing offset byte gives `CPU_FETCH`
+first. Both faults restore IP to the prefix. Success advances IP by four
+for one unit, preserving all other registers and FLAGS.
+
+`MOV ES:moffs8,AL` (`26 A2 iw`) fetches both offset bytes through CS before writing AL through ES. Odd offsets and `FFFFh` are valid for a mapped byte. The display geometry read policy grants no write access. A short offset gives `CPU_FETCH` and an unmapped destination gives `CPU_MEMORY`. Both restore IP to the prefix and preserve memory. Success costs one unit and advances IP by four. Registers and FLAGS are preserved.
 
 `MOV AX,ES:moffs16` (`26 A1 iw`) fetches the complete little-endian offset through CS before reading a checked word through ES. Odd offsets and `FFFEh` work when both bytes map. `FFFFh` and partial words give `CPU_MEMORY`. A truncated offset gives `CPU_FETCH`. Both faults preserve AX and restore IP to the prefix. Success advances IP by four, costs one unit and preserves FLAGS. The same read-only display geometry policy applies to both widths.
 

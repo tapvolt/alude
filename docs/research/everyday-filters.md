@@ -776,3 +776,15 @@ fall through from 24E4h to 24E6h. At 0210:2545h the guest requested a
 direct word load into AX from SS:7778h. This form has no ModR/M byte.
 The trace did not sample the word. The [direct load fixture](../../tests/fixtures/test-ss-direct-ax.asm)
 supplies its own words at distinct segment addresses.
+
+### Register comparison with a redundant override
+
+At `3790f2a`, COUNT and BLANK stopped at IP 2DE5h on prefix 26h. Both
+isolated 256 KiB host runs passed PSP and echo controls, emitted nothing
+on stdout and exited 10. Both differed from FreeDOS.
+
+One separate COUNT trace confirmed AX changed from 1EA3h to 2000h on the
+SS load, with FLAGS unchanged at 0282h. At 0FEF:2DE5h the guest compared
+DX=2002h with AX=2000h. Both operands are registers. ES therefore selects
+no data address. The [register comparison probe](../../tests/fixtures/test-es-reg-cmp.asm)
+checks JAE with an unmapped ES, reversed operands and equal operands.

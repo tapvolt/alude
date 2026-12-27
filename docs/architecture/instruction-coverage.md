@@ -49,7 +49,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [ES byte increment](runtime.md#es-byte-increment) | `INC ES:m8` (`26 FE /0`), 24 memory forms, CF preserved. |
 | [ES byte masks](runtime.md#es-byte-masks) | `AND m8,imm8` (`26 80 /4`) and `OR m8,imm8` (`26 80 /1`), each with 24 memory forms. |
 | [SS word comparison](runtime.md#ss-word-comparison) | `CMP SS:m16,sign-extended imm8` (`36 83 /7 ib`, 24 memory forms) |
-| [ES comparisons](runtime.md#es-comparisons) | `CMP m8,imm8` (`26 80 /7 ib`, 24 forms), `CMP m16,imm16` (`26 81 /7 iw`, 24 forms), `CMP m16,sign-extended imm8` (`26 83 /7 ib`, 24 forms), `CMP m8,r8` (`26 38 /r`), `CMP m16,r16` (`26 39 /r`), `CMP r8,m8` (`26 3A /r`) and `CMP r16,m16` (`26 3B /r`), each with 24 addresses × 8 registers. Both operands are read-only. |
+| [ES comparisons](runtime.md#es-comparisons) | `CMP m8,imm8` (`26 80 /7 ib`, 24 forms), `CMP m16,imm16` (`26 81 /7 iw`, 24 forms), `CMP m16,sign-extended imm8` (`26 83 /7 ib`, 24 forms), `CMP m8,r8` (`26 38 /r`), `CMP r/m16,r16` (`26 39 /r`, also 64 register pairs), `CMP r8,m8` (`26 3A /r`) and `CMP r16,m16` (`26 3B /r`), each with 24 addresses × 8 registers. Both operands are read-only. |
 | [Memory word increment and decrement](runtime.md#decrementing-a-memory-word) | Unprefixed `INC m16` (`FF /0`) and `DEC m16` (`FF /1`), all 24 memory forms. |
 | [Store AH into flags](runtime.md#store-ah-into-flags) | Bare `SAHF` (`9E`) replaces SF, ZF, AF, PF and CF from AH. Preserves AX and all other flags. |
 | [Load flags into AH](runtime.md#load-flags-into-ah) | Bare `LAHF` (`9F`) copies SF, ZF, AF, PF and CF with fixed reserved bits into AH. AL and FLAGS are preserved. |
@@ -238,6 +238,11 @@ word makes JNE fall through. At odd SS:747Bh, FF80h compares equal to
 signed byte 80h, below FFFFh and above 007Fh in unsigned branches.
 
 The [ES immediate comparison probe](../../tests/fixtures/test-es-imm-cmp.asm) executes `26 83 7F 14 00` with an odd zero word through ES and takes JZ despite incoming carry. BP-based comparisons check FF80h against −128, FFFFh against −1 and signed overflow for 8000h minus 127. The probe verifies the source words and prints `ES IMM CMP OK` plus CRLF.
+
+The [register comparison probe](../../tests/fixtures/test-es-reg-cmp.asm)
+sets ES to FFFFh and carry to one. At 010Ch `26 39 C2` compares DX=2002h
+against AX=2000h. JAE skips the failure jump. The probe reverses the
+operands, compares DX with itself and checks both registers before output.
 
 The [ES word comparison probe](../../tests/fixtures/test-es-word-cmp.asm) executes `26 3B 57 06` with DX and the ES word both zero. It takes JAE and verifies ZF. An odd BP-based ES word then produces signed overflow without borrow. The probe checks DX and the source, then executes `26 39 47 0C` with a zero ES word and AX=1. It takes JL, checks the borrow and verifies both operands. Reversing the comparison with `26 3B` clears carry and leaves JL untaken. It finishes by printing `ES WORD CMP OK` plus CRLF.
 

@@ -586,11 +586,14 @@ static CpuStop word_source(Cpu *cpu, GuestMemory *memory, GuestDataMode mode,
                            uint16_t segment, uint8_t next, CpuModRm modrm)
 {
     uint16_t word;
-    if (!modrm.is_memory)
-        return CPU_UNSUPPORTED;
-    if (!guest_data16(memory, mode, segment, modrm.offset, &word))
+    if (!modrm.is_memory) {
+        if (next != 0x39) /* Only CMP r/m16,r16 accepts a redundant ES override. */
+            return CPU_UNSUPPORTED;
+        word = cpu->reg[modrm.rm];
+    } else if (!guest_data16(memory, mode, segment, modrm.offset, &word)) {
         return CPU_MEMORY;
-    if (next == 0x39) { /* CMP m16,r16 */
+    }
+    if (next == 0x39) { /* CMP r/m16,r16 */
         unsigned source = cpu->reg[modrm.reg];
         flags_sub(cpu, word, source, word - source, 16, 0);
         return CPU_OK;

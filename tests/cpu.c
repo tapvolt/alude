@@ -2282,6 +2282,46 @@ static void ss_compare_signed_byte(void)
     assert(!memcmp(segment + 0xfffe, "\x80\xff", 2));
 }
 
+static void es_register_compare_word(void)
+{
+    static const struct {
+        uint16_t left, right, flags;
+    } cases[] = {
+        {0x2002, 0x2000, 0}, {0x2000, 0x2002, 0x091},
+        {0, 0, 0x044}, {0x8000, 1, 0x814}, {0x7fff, 0xffff, 0x885}
+    };
+    for (unsigned rm = 0; rm < 8; ++rm) {
+        for (unsigned reg = 0; reg < 8; ++reg) {
+            for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+                GuestMemory map = limited(split_map(), 5);
+                Cpu cpu = split_cpu;
+                cpu.es = 0xffff;
+                cpu.reg[rm] = cases[i].left;
+                cpu.reg[reg] = cases[i].right;
+                cpu.flags = i & 1 ? 0x0602 : 0x0ed7;
+                Cpu expected = cpu;
+                uint8_t code[] = {0x26, 0x39, (uint8_t)(0xc0 | reg << 3 | rm), 0x73, 3};
+                memcpy(segment, code, sizeof code);
+                size_t budget = 0;
+                uint8_t value;
+                assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+                check_cpu(&cpu, &expected);
+                budget = 1;
+                assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+                expected.ip += 3;
+                expected.flags = 0x602 | (rm == reg ? 0x044 : cases[i].flags);
+                check_cpu(&cpu, &expected);
+                map = split_map();
+                assert(step(&cpu, map) == CPU_BUDGET);
+                expected.ip += expected.flags & CPU_FLAG_CF ? 2 : 5;
+                check_cpu(&cpu, &expected);
+                assert(!memcmp(segment, code, sizeof code));
+                check_windows("[Dd]", "[Ee]", "[Ss]");
+            }
+        }
+    }
+}
+
 static void es_memory_compare_word(void)
 {
     static const struct {
@@ -2451,10 +2491,12 @@ static void es_word_reads(void)
         assert(cpu_run(&cpu, &map, &budget, &value) == CPU_MEMORY && !budget);
         check_cpu(&cpu, &expected);
         map.length = 0x3203;
-        segment[2] = 0xc8;
-        budget = 1;
-        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_UNSUPPORTED && !budget);
-        check_cpu(&cpu, &expected);
+        if (op != 0x39) { /* Only 26 39 accepts a register destination here. */
+            segment[2] = 0xc8;
+            budget = 1;
+            assert(cpu_run(&cpu, &map, &budget, &value) == CPU_UNSUPPORTED && !budget);
+            check_cpu(&cpu, &expected);
+        }
         segment[2] = 0x4e;
         budget = 1;
         assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
@@ -6514,8 +6556,10 @@ static void split_faults(void)
         {{0x26, 0x39, 0x47, 0x0c}, 4, 0x303, 0x1f11, CPU_MEMORY},
         {{0x26, 0x39, 0x86, 1, 3}, 5, 0x303, 0x2202, CPU_MEMORY},
         {{0x26, 0x39, 6, 1, 3}, 5, 0x303, 0x2201, CPU_MEMORY},
-        {{0x26, 0x39, 0xc0}, 3, 0x303, 3, CPU_UNSUPPORTED},
-        {{0x26, 0x39, 0xff}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x26, 0x38, 0xc2}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x26, 0x3a, 0xc2}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x26, 0x89, 0xc2}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x26, 0x2e}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x26, 0x29}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x36, 0x39}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x36, 0x3b}, 2, 0x303, 2, CPU_UNSUPPORTED},
@@ -10823,6 +10867,7 @@ int main(void)
     es_byte_immediate();
     es_segment_load();
     ss_compare_signed_byte();
+    es_register_compare_word();
     es_memory_compare_word();
     es_word_compare();
     es_word_adc_source();

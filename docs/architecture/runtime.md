@@ -521,6 +521,19 @@ The opcode costs one unit. An incomplete offset gives `CPU_FETCH` before any dat
 
 `MOV AL,ES:moffs8` (`26 A0 iw`) fetches a little-endian offset through CS and reads one checked byte through ES. An odd offset or `FFFFh` is valid when mapped. Success costs one unit, advances IP by four and preserves AH and FLAGS. A missing offset byte gives `CPU_FETCH`; a missing source gives `CPU_MEMORY`. Both faults restore IP to the prefix and preserve AX. The normal guest map begins at `01FF:0000`. Bare `cpu_run` faults on `0040:004A`. DOS explicitly enables [zero display geometry](guest-memory.md#unavailable-display-geometry) for data loads on every entry, including after interrupts. The [COM probe](../../tests/fixtures/display.asm) checks both the direct ES byte and a ModR/M word read.
 
+## Absent coprocessor
+
+[TEST stays low](../decisions/0037-absent-coprocessor.md). Bare WAIT (`9B`)
+costs one unit. Each unprefixed ESC (`D8`–`DF`) costs another, including
+its ModR/M and displacement. Register forms finish without a data access.
+Memory forms discard one checked word via `guest_data16` in the current
+data mode, using DS or BP-based SS. Even an apparent floating-point store
+only reads. A truncated encoding returns a fetch fault before the data read.
+An unavailable word faults without wrapping at FFFFh. Both failures restore
+IP to the escape. A preceding WAIT stays retired. Preserve registers other
+than the advancing IP, flags and memory. Code that assumes an attached
+coprocessor can produce incorrect results without an explicit fault.
+
 ## Saving and restoring DS
 
 `PUSH DS` (`1E`) writes the current DS as a little-endian word at SS:(SP−2), then commits the decremented SP. `POP DS` (`1F`) reads the word at SS:SP into DS and advances SP by two. Neither instruction uses DS to address the stack. As with [MOV DS](#loading-data-segments), any 16-bit value is valid; only a later access through it can fault. FLAGS and unrelated registers are preserved.

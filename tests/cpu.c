@@ -1514,6 +1514,62 @@ static void es_word_adc_source(void)
     }
 }
 
+static void absent_coprocessor(void)
+{
+    for (unsigned op = 0xd8; op <= 0xdf; ++op) {
+        for (unsigned byte = 0; byte < 256; ++byte) {
+            unsigned mod = byte >> 6;
+            unsigned length = mod == 2 || (!mod && (byte & 7) == 6) ? 4 : mod == 1 ? 3 : 2;
+            Cpu cpu = split_cpu;
+            /* A register escape must work even with no mapped data segments. */
+            cpu.ds = cpu.ss = mod == 3 ? 0xffff : cpu.cs;
+            Cpu expected = cpu;
+            memcpy(segment + COM_ENTRY, "\xd8\0\0\0", 4);
+            segment[COM_ENTRY] = op;
+            segment[COM_ENTRY + 1] = byte;
+            expected.ip += length;
+            assert(step(&cpu, com_map) == CPU_BUDGET);
+            check_cpu(&cpu, &expected);
+        }
+    }
+
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu, expected = cpu;
+    memcpy(segment, "\x9b\xdb\xe3\x9b\xd9\x7e\xfe\x9b\x58\x80\xfc\x03\x75\x01", 14);
+    cpu.reg[BP] = 0x303;
+    cpu.reg[SP] = 0x301;
+    memset(segment + 0x3201, 0, 2);
+    expected = cpu;
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    static const unsigned lengths[] = {1, 2, 1, 3, 1};
+    for (size_t i = 0; i < sizeof lengths / sizeof lengths[0]; ++i) {
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.ip += lengths[i];
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", "[Ee]", "[\0\0]");
+    }
+    assert(step(&cpu, map) == CPU_BUDGET && !cpu.reg[AX]);
+    assert(step(&cpu, map) == CPU_BUDGET);
+    assert(step(&cpu, map) == CPU_BUDGET && cpu.ip == 0x10f);
+
+    cpu = split_cpu;
+    cpu.reg[BX] = 0xffff;
+    memcpy(segment, "\xdf\x07", 2);
+    expected = cpu;
+    assert(step(&cpu, map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    cpu.ds = cpu.cs;
+    cpu.reg[BX] = 0xfffe;
+    memcpy(segment + COM_ENTRY, "\xd8\x07", 2);
+    segment[0xfffe] = 0xab;
+    segment[0xffff] = 0xcd;
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    assert(segment[0xfffe] == 0xab && segment[0xffff] == 0xcd);
+}
+
 static void ds_relative_call(void)
 {
     GuestMemory map = split_map();
@@ -5838,6 +5894,19 @@ static void split_faults(void)
         {{0x2e, 0x89, 0x46, 0}, 4, 0x303, 0x202, CPU_MEMORY}, /* CS:[BP] low byte only */
         {{0x2e, 0x89, 0x06, 0xff, 0}, 5, 0x303, 0x3203, CPU_MEMORY}, /* CS:00ff unmapped, DS:00ff valid */
         {{0x2e, 0x89, 0xc2}, 3, 0x303, 3, CPU_UNSUPPORTED}, /* register destination */
+        {{0xd8, 0x46, 0}, 3, 0x303, 0x3202, CPU_MEMORY},
+        {{0xd9, 0x46, 0}, 3, 0x303, 0x3202, CPU_MEMORY},
+        {{0xda, 0x46, 0}, 3, 0x303, 0x3202, CPU_MEMORY},
+        {{0xdb, 0x46, 0}, 3, 0x303, 0x3202, CPU_MEMORY},
+        {{0xdc, 0x46, 0}, 3, 0x303, 0x3202, CPU_MEMORY},
+        {{0xdd, 0x46, 0}, 3, 0x303, 0x3202, CPU_MEMORY},
+        {{0xde, 0x46, 0}, 3, 0x303, 0x3202, CPU_MEMORY},
+        {{0xdf, 0x46, 0}, 3, 0x303, 0x3202, CPU_MEMORY},
+        {{0xd9, 0x06, 1, 3}, 4, 0x303, 0x1202, CPU_MEMORY},
+        {{0xdf, 0x87, 0xfd, 2}, 4, 0x303, 0x1202, CPU_MEMORY},
+        {{0x26, 0xd9}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x3e, 0x9b}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0xf3, 0x9b}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x3e, 0xe8, 0, 0}, 4, 0x303, 4, CPU_FETCH},
         {{0x3e, 0xe8, 0, 0}, 4, 0x303, 0x3202, CPU_MEMORY},
         {{0x3e, 0xe8, 0, 0}, 4, 1, 0x3203, CPU_MEMORY},
@@ -10192,6 +10261,7 @@ int main(void)
     es_memory_compare_word();
     es_word_compare();
     es_word_adc_source();
+    absent_coprocessor();
     ds_relative_call();
     ds_immediate_word();
     cs_word_compare();

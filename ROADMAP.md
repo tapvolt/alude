@@ -492,9 +492,9 @@
 - [x] [Replay both CSed edits](docs/research/everyday-filters.md#replaying-both-edits) with the shared CS comparison. Both now match on host, 68000 vamos and stock A500 emulation. Preserve the first-run score of 1 of 2.
 
 - [x] Freeze [BWK awk COUNT and BLANK](docs/research/everyday-filters.md#count-records-and-drop-blank-rows) against FreeDOS. Both stop before entry at the host file limit (0/2).
-- [ ] Extend bounded MZ staging and recheck both redirected cases.
-
+- [x] [Stage MZ files through 155,498 bytes](docs/research/everyday-filters.md#awk-startup-after-larger-mz-staging) in the existing guest allocation. Both cases reach the first near call.
 - [x] Accept a redundant DS override on relative near CALL (`3E E8 cw`) for BWK awk startup at 11FAh.
+- [x] Model [WAIT and ESC without a coprocessor](docs/architecture/runtime.md#absent-coprocessor) for the startup probe at 4910h. Unchecked floating-point assumptions can silently yield wrong results.
 
 ## Later, not implemented
 

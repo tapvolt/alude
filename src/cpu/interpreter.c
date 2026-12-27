@@ -890,6 +890,20 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
             stop = stos(cpu, memory, op == 0xab ? 2 : 1);
             if (stop != CPU_OK)
                 goto fault;
+        } else if (op == 0x9b) { /* WAIT: TEST is low, no coprocessor. */
+            continue;
+        } else if (op >= 0xd8 && op <= 0xdf) { /* ESC: only the CPU bus read */
+            CpuModRm modrm;
+            if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
+                goto fetch_fault;
+            if (modrm.is_memory) {
+                uint16_t ignored;
+                uint16_t segment = modrm.uses_ss ? cpu->ss : cpu->ds;
+                if (!guest_data16(memory, mode, segment, modrm.offset, &ignored)) {
+                    stop = CPU_MEMORY;
+                    goto fault;
+                }
+            }
         } else if (op == 0xd7) { /* XLAT */
             uint16_t offset = (uint16_t)(cpu->reg[BX] + reg8(cpu, AX));
             uint8_t byte;

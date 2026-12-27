@@ -648,3 +648,19 @@ last target by address covers image bytes 150264–150265. Entry is at
 image offset 60908 and initial stack top at 154176. Including PSP and
 paragraph rounding, the header requests at least 154,448 bytes.
 Runtime allocations can raise the requirement.
+
+### AWK startup after larger MZ staging
+
+The same two frozen cases ran once each per build on the isolated
+256 KiB host. Both controls passed for each case. Both builds returned
+10 with empty stdout in both cases, leaving the comparison at 0 of 2.
+
+| Revision | First stop | What the separate COUNT trace established |
+|---|---|---|
+| `549c9f0` | `0FEF:11FA` | A DS prefix precedes a relative near CALL. Its return IP is 11FEh and its target is 374Eh in the same code segment. |
+| `eff483a` | `0FEF:4910` | WAIT precedes coprocessor initialisation. The following code checks a saved control word before deciding whether to exercise floating-point arithmetic. |
+
+Only COUNT received an additional diagnostic run at each revision.
+The matching BLANK stop reports IP and opcode only. The trace proves
+arrival at the probe. Whether these workloads require floating-point
+arithmetic after detection remains open.

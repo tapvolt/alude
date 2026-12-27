@@ -123,7 +123,7 @@ field and extracted the second column on both comma-separated inputs.
 All three FAM results matched FreeDOS exactly with status 0. TR and PRINTF
 kept all five matches. XGREP still returned 10 with empty stdout on both
 inputs, including the miss where the reference returned 1. All command-tail
-and redirected-input controls passed. Stock Amiga validation remains open.
+and redirected-input controls passed. See the [stock report](#a-two-command-amiga-report) for the later workflow.
 
 ## After the byte rotate
 
@@ -133,3 +133,69 @@ returned 10 with empty stdout and stopped at IP 08E9h. The pinned file at
 that offset decodes as ADC BH,BL. The other three programs kept all eight
 matches and the controls passed. This brings the host to **9 of 10**
 distinct cases and **3 of 4** original invocations.
+
+## After byte ADC
+
+With `7381649`, the host matched **4 of 4** original invocations and **10 of
+10** distinct inputs and argument sets at 128 KiB. The original first-run
+score remains **0 of 4**. The matching search produced 20 bytes and returned
+0. The miss returned 1 without output. All native diagnostic streams were
+empty. The fixes implement ordinary 8086 operations used by these programs.
+The argument parser, DOS services and executable images stayed the same.
+
+## A two-command Amiga report
+
+To list the values from the Alpha rows of a simple comma-separated log,
+put ALUDE and the [two pinned utilities](#external-files) in the current
+directory on a writable disposable drive. Set both `MinRAM` and `MaxRAM`
+to 72 in `S:ALUDE.cfg`. Prepare `DH0:0.in` as these three ASCII lines,
+each ending with CRLF, including the last one.
+
+```text
+Alpha,12
+Beta,34
+Alpha,56
+```
+
+Run the commands from the Amiga CLI. Use fresh output names. Check the
+return code after the first command before continuing manually.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out XGREP.COM "Alpha"
+ALUDE <DH0:m0.out >DH0:m1.out FAM.COM /C, "\F1"
+```
+
+XGREP keeps the two lines containing Alpha. FAM reads the file XGREP just
+wrote and selects field 1, counting from zero. The intermediate file
+`m0.out` contains `Alpha,12\r\nAlpha,56\r\n` (20 bytes). The report
+`m1.out` contains `12\r\n56\r\n` (8 bytes). Both commands returned 0.
+The user supplies the input once. The Amiga shell opens the files so the
+guest needs no access to host paths. The intermediate file remains on disk
+until the user removes it. This example uses plain fields and a simple
+search pattern. Quoted CSV, embedded commas and whole-field matching
+remain outside the comparison.
+
+### Evidence for the report
+
+Two fresh FreeDOS boots established the reference. The exact output of
+the first became stdin for the second. Echo and command-tail checks passed.
+FreeCOM left two spaces at the end of each tail after batch redirection.
+The primary comparisons retained those spaces inside the last argument.
+
+| Platform | Guest KiB | How the second program received its input | Bytes and return codes |
+|---|---:|---|---|
+| Linux host | 128 | First output file redirected as stdin | 20 and 8, both 0 |
+| 68000 vamos, 2 MiB | 72 | Original Hunk with a file handle to the captured first output bytes | 20 and 8, both 0 |
+| FS-UAE stock A500, Kickstart 1.3 | 72 | Amiga CLI redirected the first output file directly | 20 and 8, both 0 |
+
+Host and vamos captured empty stderr. The vamos harness checked status in
+process and retained the raw streams. The temporary vamos launcher used
+SelectInput and RunCommand under the replacement OS. The Kickstart path
+uses the production executable and shell redirection. It ran on an
+emulated 68000 with 512 KiB Chip RAM, no other RAM and JIT off.
+Each emulated profile run used a separate control boot for both command
+tails and input echoes, then a fresh report boot with immediate CLI return
+bytes and a final PSP marker. There was no separate ROM stderr capture.
+Both the DOS-padded tails and the ordinary commands above passed on the
+stock emulator. The ordinary spelling was compared with the same captured
+reference bytes. Neither a physical A500 nor a timing comparison was tested.

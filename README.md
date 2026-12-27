@@ -93,6 +93,13 @@ printf 'Amiga\r\n' | ./build/alude build/test-stdin.com
 
 `build/alude` runs on the development machine. Only `build/amiga/ALUDE` runs on the Amiga.
 
+### Select rows and extract a column
+
+The [two-command report](docs/research/everyday-filters.md#a-two-command-amiga-report)
+uses XGREP to select matching log entries and FAM to extract their values.
+It ran in Kickstart 1.3 emulation with 512 KiB of Chip RAM and a 72 KiB
+guest. You supply the DOS utilities separately.
+
 ## Optional RAM settings
 
 No configuration file is needed. To override the defaults, use `S:ALUDE.cfg` on AmigaOS or `$HOME/.config/alude/ALUDE.cfg` on macOS and Linux:

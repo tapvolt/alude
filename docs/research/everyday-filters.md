@@ -83,3 +83,34 @@ The two follow-up sets reuse the original XGREP and TR three-line captures.
 The six additional host launches stopped at the same respective locations
 with status 10 and empty stdout. XGREP's expected empty output on a miss
 shows why the status matters.
+
+## After the memory TEST change
+
+On host revision `97677b3`, **2 of the original 4** invocations matched.
+The three-line and one-line follow-up sets also matched two of four each.
+The frozen baseline stays at zero of four. Reused inputs count once per
+invocation across the sets, giving five matches in ten distinct cases.
+
+| Program | Exact stdout and exit matches | Observation |
+|---|---:|---|
+| TR | 2/2 | Both captures include CR CR LF. |
+| PRINTF | 3/3 | Both literal arguments worked, including the six-byte heading on two inputs. |
+| FAM | 0/3 | All stopped at IP 20B1h on the SS override for MOV DI,[DI]. |
+| XGREP | 0/2 | Both still stopped at IP 0629h on ROL BL,1. |
+
+Successful host runs had empty stderr. Each failure produced empty stdout,
+status 10 and an unsupported opcode diagnostic. Each of the ten distinct
+invocations passed both controls. The same guest file hashes, RAM settings,
+command tails and seekable input bytes were used for both builds. The
+production change added a general word-sized immediate test to checked
+memory operands. Its effect here was to let three programs advance beyond
+startup and two finish. These are host results only.
+
+## After the SS word load
+
+At `a2fb5ae`, the host still matched two of the original four programs.
+TR and PRINTF retained all five matches across the ten distinct commands.
+FAM reached IP 1E81h on the blank field and 2202h on both comma-separated
+inputs. Both locations decode to a byte store through SS at DI. XGREP
+stopped at the original rotate. All five failures returned 10 with empty
+stdout. The PSP and input controls passed throughout.

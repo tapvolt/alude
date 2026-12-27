@@ -6952,6 +6952,10 @@ static void split_faults(void)
         {{0x36, 0xc7, 0xc0, 1, 2}, 5, 0x303, 5, CPU_UNSUPPORTED},
         {{0x36, 0xc7, 0x0f, 1, 2}, 5, 0x303, 5, CPU_UNSUPPORTED},
         {{0x36, 0xc6}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0xf7, 0x5e, 0xf2}, 3, 0x303, 0x31f4, CPU_MEMORY},
+        {{0xf7, 0x1f}, 2, 0x303, 0x0f05, CPU_MEMORY},
+        {{0xf7, 0x1e, 1, 3}, 4, 0x303, 0x1202, CPU_MEMORY},
+        {{0xf7, 0x9a, 0xff, 0xff}, 4, 0x303, 0x3203, CPU_MEMORY},
         {{0x36, 0xff, 0x0e, 0x8c, 0x7b}, 5, 0x303, 0x3203, CPU_MEMORY},
         {{0x36, 0xff, 0x4e, 0}, 4, 0x303, 0x3202, CPU_MEMORY},
         {{0x36, 0xff, 0x8f, 0xfd, 2}, 5, 0x303, 0x3201, CPU_MEMORY},
@@ -10671,6 +10675,89 @@ static void shift_wrap(void)
     assert(segment[0xffff] == 0xd3 && !memcmp(segment, "\xe9\x70\x01\x40\xf4", 5));
 }
 
+static void neg_memory_word(void)
+{
+    GuestMemory map = split_map();
+    map.length = 0xcb4c;
+    Cpu cpu = split_cpu;
+    cpu.ip = 0xcb49;
+    cpu.reg[BP] = 0x90e8;
+    cpu.flags = 0x0206;
+    Cpu expected = cpu;
+    memcpy(segment + 0xca49, "\xf7\x5e\xf2", 3);
+    memcpy(segment + 0x9fd9, "[Dd]", 4);
+    memcpy(segment + 0xafd9, "[Ee]", 4);
+    memcpy(segment + 0xbfd9, "[\xe3\xff]", 4);
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0xbfd9, "[\xe3\xff]", 4));
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip += 3;
+    expected.flags = 0x0217;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0x9fd9, "[Dd]", 4));
+    assert(!memcmp(segment + 0xafd9, "[Ee]", 4));
+    assert(!memcmp(segment + 0xbfd9, "[\x1d\0]", 4));
+
+    static const struct {
+        uint16_t operand, result, status;
+    } cases[] = {
+        {0, 0, CPU_FLAG_PF | CPU_FLAG_ZF},
+        {1, 0xffff, CPU_FLAG_CF | CPU_FLAG_AF | CPU_FLAG_PF | CPU_FLAG_SF},
+        {0x8000, 0x8000, CPU_FLAG_CF | CPU_FLAG_OF | CPU_FLAG_SF | CPU_FLAG_PF},
+        {0xffff, 1, CPU_FLAG_CF | CPU_FLAG_AF},
+        {0x0100, 0xff00, CPU_FLAG_CF | CPU_FLAG_SF | CPU_FLAG_PF}
+    };
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        map = split_map();
+        cpu = split_cpu;
+        cpu.reg[BX] = 0x301;
+        cpu.flags = i & 1 ? 0x0602 : 0xffff;
+        expected = cpu;
+        memcpy(segment, i & 1 ? "\xf7\x1f" : "\xf7\x1e\x01\x03", i & 1 ? 2 : 4);
+        assert(guest_write16(&map, cpu.ds, 0x301, cases[i].operand));
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.ip += i & 1 ? 2 : 4;
+        expected.flags = (expected.flags & ~0x08d5u) | cases[i].status;
+        check_cpu(&cpu, &expected);
+        char ds[4] = {'[', (char)cases[i].result, (char)(cases[i].result >> 8), ']'};
+        check_windows(ds, "[Ee]", "[Ss]");
+    }
+
+    /* Destination aliases the already decoded displacement. */
+    cpu = copy_cpu;
+    memcpy(segment + COM_ENTRY, "\xf7\x1e\x02\x01!", 5);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    assert(!memcmp(segment + COM_ENTRY, "\xf7\x1e\xfe\xfe!", 5));
+
+    cpu = copy_cpu;
+    cpu.reg[BX] = 0xfffe;
+    memcpy(wide + COM_ENTRY, "\xf7\x1f\xf7\x5f\x01", 5);
+    memcpy(wide + 0xfffd, "[\x01\0]", 4);
+    wide[0] = '!';
+    assert(step(&cpu, wide_map) == CPU_BUDGET);
+    expected = cpu;
+    assert(cpu.ip == COM_ENTRY + 2 && cpu.flags == 0x0297);
+    assert(step(&cpu, wide_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0xfffd, "[\xff\xff]", 4) && wide[0] == '!');
+
+    for (unsigned i = 0; i < 2; ++i) {
+        cpu = copy_cpu;
+        cpu.ds = i ? 0xffff : 0x40;
+        cpu.reg[BX] = i ? 5 : 0x4a;
+        expected = cpu;
+        memcpy(segment + COM_ENTRY, "\xf7\x1f", 2);
+        budget = 1;
+        GuestDataMode mode = i ? GUEST_DOS_DATA : GUEST_DISPLAY_UNAVAILABLE;
+        assert(cpu_run_with_data(&cpu, &com_map, &budget, &value, mode) == CPU_MEMORY && !budget);
+        check_cpu(&cpu, &expected);
+    }
+}
+
 static void f7_faults(void)
 {
     static const struct { uint8_t length, bytes[4]; } forms[] = {
@@ -10678,10 +10765,8 @@ static void f7_faults(void)
         {3, {0xf7, 0x54, 1}},          /* [SI+disp8] */
         {4, {0xf7, 0x94, 2, 0}},       /* [SI+disp16] */
         {4, {0xf7, 0x16, 0xff, 0xff}}, /* no word access at FFFFh */
-        {2, {0xf7, 0x1c}},             /* NEG [SI] */
-        {3, {0xf7, 0x5a, 0xfa}},       /* NEG [BP+SI-6] */
-        {4, {0xf7, 0x9c, 2, 0}},       /* NEG [SI+disp16] */
-        {4, {0xf7, 0x1e, 0xff, 0xff}}, /* NEG [FFFFh] */
+        {2, {0xf6, 0x1c}}, {3, {0x36, 0xf7, 0x1c}},
+        {3, {0x26, 0xf7, 0x1c}}, {3, {0xf0, 0xf7, 0x1c}},
         {2, {0xf7, 0xc8}},
         {2, {0xf6, 0x24}}, {2, {0xf7, 0x2c}}, {2, {0xf7, 0xe8}}, {2, {0xf6, 0xf0}}, {2, {0xf6, 0x3f}}, {2, {0xf6, 0xf8}},
         {2, {0xf6, 0x14}}, {3, {0xf0, 0xf7, 0xd0}}, {3, {0xf3, 0xf7, 0xd0}},
@@ -12116,6 +12201,7 @@ int main(void)
     not_wrap();
     neg_registers();
     neg_wrap();
+    neg_memory_word();
     f7_faults();
     sar_word_one();
     shr_word_one();

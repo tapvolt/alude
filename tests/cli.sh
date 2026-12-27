@@ -347,6 +347,7 @@ check_probe_line build/test-ds-and.com 'DS AND OK'
 check_probe_line build/test-ds-logic.com 'DS LOGIC OK'
 check_probe_line build/test-ds-store-word.com 'DS STORE OK'
 check_probe_line build/test-ss-store-imm.com 'SS STORE IMM OK'
+check_probe_line build/test-neg-memory.com 'NEG MEM OK'
 check_probe_line build/test-ss-dec.com 'SS DEC OK'
 check_probe_line build/test-ss-push-word.com 'SS PUSH WORD OK'
 check_probe_line build/test-ss-push-cs.com 'SS PUSH CS OK'
@@ -471,6 +472,7 @@ check_probe_line build/test-ds-and.com 'DS AND OK'
 check_probe_line build/test-ds-logic.com 'DS LOGIC OK'
 check_probe_line build/test-ds-store-word.com 'DS STORE OK'
 check_probe_line build/test-ss-store-imm.com 'SS STORE IMM OK'
+check_probe_line build/test-neg-memory.com 'NEG MEM OK'
 check_probe_line build/test-ss-dec.com 'SS DEC OK'
 check_probe_line build/test-ss-push-word.com 'SS PUSH WORD OK'
 check_probe_line build/test-ss-push-cs.com 'SS PUSH CS OK'
@@ -875,8 +877,8 @@ printf '\305\300' > "$image" # LDS requires memory, not AX
 reject 'unsupported opcode (IP=0100, value=C5)'
 printf '\305\026\376\377' > "$image" # LDS DX,[FFFE]: second word cannot wrap
 reject 'invalid guest memory access (IP=0100, value=00)'
-printf '\367\036\377\377' > "$image" # NEG word [FFFFh]: reject before data access
-reject 'unsupported opcode (IP=0100, value=F7)'
+printf '\367\036\377\377' > "$image" # NEG word [FFFFh]: complete encoding, invalid word
+reject 'invalid guest memory access (IP=0100, value=00)'
 printf '\366\330' > "$image" # NEG AL
 reject 'unsupported opcode (IP=0100, value=F6)'
 printf '\323\340\303' > "$image" # SHL AX,CL with CL=0; RET via the PSP

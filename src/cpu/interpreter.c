@@ -1302,7 +1302,8 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 if (stop != CPU_OK)
                     goto fault;
                 flags_logic(cpu, source & immediate, 16);
-            } else if ((modrm.is_memory && modrm.reg != 4 && modrm.reg != 6 && modrm.reg != 7) ||
+            } else if ((modrm.is_memory && modrm.reg != 3 && modrm.reg != 4 &&
+                        modrm.reg != 6 && modrm.reg != 7) ||
                        (op == 0xf6 && modrm.reg != 2)) {
                 goto unsupported;
             } else if (modrm.reg == 2) { /* NOT preserves all flags. */
@@ -1326,11 +1327,16 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 cpu->flags &= ~(CPU_FLAG_CF | CPU_FLAG_OF);
                 if (cpu->reg[DX])
                     cpu->flags |= CPU_FLAG_CF | CPU_FLAG_OF;
-            } else if (modrm.reg == 3) { /* NEG */
-                uint16_t x = cpu->reg[modrm.rm];
-                uint16_t result = (uint16_t)(0u - x);
-                flags_sub(cpu, 0, x, result, 16, 0);
-                cpu->reg[modrm.rm] = result;
+            } else if (modrm.reg == 3) { /* NEG r/m16 */
+                unsigned source;
+                stop = read_rm(cpu, memory, GUEST_RAM_ONLY, &modrm, 16, &source);
+                if (stop != CPU_OK)
+                    goto fault;
+                uint16_t result = (uint16_t)(0u - source);
+                stop = write_rm(cpu, memory, &modrm, 16, result);
+                if (stop != CPU_OK)
+                    goto fault;
+                flags_sub(cpu, 0, source, result, 16, 0);
             } else {
                 goto unsupported;
             }

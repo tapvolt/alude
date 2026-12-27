@@ -523,6 +523,7 @@
 - [x] [Load a byte register through SS](docs/architecture/runtime.md#ss-byte-register-loads) for BWK awk BLANK at B44Ah (`36 8A 87 75 72`, BX=0061h).
 - [x] [Decrement an SS memory word](docs/architecture/runtime.md#ss-word-decrement) at BWK awk COUNT C8A6h (`36 FF 0E 8C 7B`).
 - [x] [Divide signed DX:AX by a word](docs/architecture/runtime.md#signed-word-division) for BWK awk COUNT and BLANK at C353h (`F7 FB`, 42 divided by BX=2).
+- [x] [Negate a checked memory word](docs/architecture/runtime.md#register-negation) for BWK awk COUNT at CB49h (`F7 5E F2`, SS:[BP−0Eh]).
 
 ## Later, not implemented
 

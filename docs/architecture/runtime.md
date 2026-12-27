@@ -534,9 +534,23 @@ Unprefixed `PUSH ES` (`06`), `POP ES` (`07`) and `PUSHF` (`9C`) use the checked 
 
 ## Register negation
 
-`NEG r16` (`F7 /3`, `mod=11b`) replaces the word `x` selected by r/m with `0 − x` modulo 65,536. Unlike [NOT](#register-complement), it recomputes all six arithmetic flags, ignoring incoming carry. CF indicates a nonzero input, AF a nonzero low nibble of the input and OF the single input `8000h` (which remains `8000h`). SF is result bit 15, ZF tests the whole result for zero and PF indicates even parity of its low byte. All other FLAGS bits are preserved.
+`NEG r/m16` (`F7 /3`) replaces the word `x` selected by r/m with `0 − x` modulo 65,536. Unlike [NOT](#register-complement), it recomputes all six arithmetic flags, ignoring incoming carry. CF indicates a nonzero input, AF a nonzero low nibble of the input and OF the single input `8000h` (which remains `8000h`). SF is result bit 15, ZF tests the whole result for zero and PF indicates even parity of its low byte. All other FLAGS bits are preserved.
 
-Both `F7` operations are unprefixed and use only the selected register, even for SP. Fetching `F7` costs one unit. Decode ModR/M and any displacement first: missing bytes give `CPU_FETCH`. For NOT and NEG reject memory forms with `CPU_UNSUPPORTED` at `F7` before accessing data (even at `FFFFh`) or fetching an immediate. Both faults leave IP at the opcode and preserve registers, FLAGS and memory. Success advances IP by two, wrapping between bytes if needed.
+Bare word NEG accepts eight registers including SP and all 24 memory forms.
+Decode the full address through CS using the original registers. BP-based
+forms use SS, all others use DS. Effective offsets wrap at 16 bits. Read
+a complete RAM word and commit its little-endian result before updating
+FLAGS. This also covers a destination overlapping the displacement.
+Synthetic display and firmware data cannot provide a writable operand.
+Odd words and FFFEh work. FFFFh and partially mapped words give `CPU_MEMORY`
+without a partial write. At BP=90E8h, `F7 5E F2` selects SS:90DAh and
+maps FFE3h to 001Dh with carry set.
+
+Fetching F7h costs one unit. Missing ModR/M or displacement bytes give
+`CPU_FETCH` before operand access. Memory NOT (`F7 /2`) still gives
+`CPU_UNSUPPORTED` after complete decode. Faults leave IP at F7h and
+preserve registers, FLAGS and memory. Success advances IP by 2–4 bytes.
+Byte NEG and prefixed NEG remain unsupported.
 
 ## Reading segment registers
 

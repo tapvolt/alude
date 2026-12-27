@@ -979,3 +979,16 @@ Both stopped at 0210:C353h before any stdin read or stdout write.
 The instruction was IDIV BX with DX:AX=0000:002Ah and BX=0002h. The
 [signed word division fixture](../../tests/fixtures/test-idiv.asm) expects
 21 with remainder zero and checks both signs of the dividend and divisor.
+
+### Negating a stack word
+
+At `6200d45`, COUNT and BLANK both passed their 256 KiB host command-tail
+and echo checks and reached IP CB49h. Each stopped on F7h with empty
+stdout and exit 10. Neither matched FreeDOS.
+
+A separate COUNT trace confirmed the first signed divide produced AX=0015h
+and DX=0000h with FLAGS unchanged at 0202h. Before any stdin call or stdout
+write, the program reached 0210:CB49h. Here F7h selected word NEG through
+SS:[BP−0Eh]. SS:90DAh held FFE3h, so the expected result is 001Dh with
+carry set. The [memory negation fixture](../../tests/fixtures/test-neg-memory.asm)
+also covers zero, the signed minimum and distinct DS and ES values.

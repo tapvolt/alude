@@ -65,7 +65,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Word shifts](runtime.md#word-shifts-by-cl) | Register `SHL r16,imm8` (`C1 E0`–`C1 E7`, 80186+), unprefixed `SHL`/`SAL r16,CL` (`D3 E0`–`D3 E7`) and `SHR r16,CL` (`D3 E8`–`D3 EF`), plus `RCR r16,1` (`D1 D8`–`D1 DF`), `SHL r16,1` (`D1 E0`–`D1 E7`), `SHR r16,1` (`D1 E8`–`D1 EF`) and `SAR r16,1` (`D1 F8`–`D1 FF`) |
 | [Immediate TEST](runtime.md#register-immediate-test) | `TEST ES:m8,imm8` and `TEST SS:m8,imm8` (`26 F6 /0` and `36 F6 /0`, memory only), unprefixed `TEST r/m8,imm8` (`F6 /0`) and `TEST r/m16,imm16` (`F7 /0`, unprefixed) |
 | [Register complement](runtime.md#register-complement) | Unprefixed `NOT r16` (`F7 /2` with `mod=11b`, `F7 D0`–`F7 D7`) |
-| [Register negation](runtime.md#register-negation) | Unprefixed `NEG r16` (`F7 /3` with `mod=11b`, `F7 D8`–`F7 DF`) |
+| [Word negation](runtime.md#register-negation) | Unprefixed `NEG r/m16` (`F7 /3`), eight registers and all 24 memory forms. |
 | Relative control flow | Short and near relative `JMP` (`EB`, `E9`), all short `Jcc`, `LOOP`, `LOOPE`, `LOOPNE`, `JCXZ` |
 | [Near indirect call](runtime.md#near-indirect-calls) | Unprefixed `CALL r/m16` (`FF /2`), absolute offset from a register or a DS or BP-based SS word. The ES and CS overrides (`26 FF /2` and `2E FF /2`) read memory through the selected segment. All push only the fall-through IP. |
 | [Near indirect jump](runtime.md#near-indirect-jumps) | Unprefixed `JMP r/m16` (`FF /4`), absolute offset from a register or a DS or BP-based SS word. Only IP changes. |
@@ -105,12 +105,12 @@ Memory `87` reads and writes the word at the original effective address
 before replacing the register. A truncated encoding gives `CPU_FETCH`;
 an invalid word gives `CPU_MEMORY` without changing either operand.
 
-Memory forms of `86`, `10`, `F7 /2` and `F7 /3` decode the displacement and any
+Memory forms of `86`, `10` and `F7 /2` decode the displacement and any
 immediate but never access the operand: a truncated encoding gives `CPU_FETCH`,
 a complete one `CPU_UNSUPPORTED` at the original opcode. Other `ADC` encodings
 (`14`, `15`, `81 /2`), `LOCK` and other `SBB` forms remain unsupported.
 Byte `NEG` (`F6 /3`) is unsupported. `F7` extensions
-`/1`, `/5` and `/7` are rejected after ModR/M and displacement decode,
+`/1` and `/5` are rejected after ModR/M and displacement decode,
 without fetching an immediate. In contrast,
 unprefixed `81 /3` fetches its immediate and reads r/m before rejecting the extension:
 an invalid data word gives `CPU_MEMORY` rather than `CPU_UNSUPPORTED`.
@@ -328,6 +328,12 @@ The [byte shift probe](../../tests/fixtures/test-shr-byte.asm) shifts AL=10h rig
 The [synthetic shift probe](../../tests/fixtures/test-shift-cl.asm) uses CL=4 for `SHR AX,CL` (`D3 E8` at `010Bh`) and `SHL BX,CL` (`D3 E3` at `011Ah`). It checks the paragraph calculation and a zero word with carry. `SHL CX,CL` (`D3 E1` at `012Eh`) shifts `8001h` to 2 with CF and OF set. These are probe offsets, not observed FIND instructions or 8088 captures.
 
 The [test-only NOT probe](../../tests/fixtures/test-not.asm) checks CF, OF, ZF and SF before comparing the complemented AX with `EDCBh`. A second `F7 D0` restores `1234h` and preserves clear carry. The CLI checks `NOT OK` plus CRLF and status 0. CPU tests cover all eight registers, full FLAGS preservation, a carry branch after wrapping fetch, budgets, truncation and rejected forms.
+
+The [memory NEG probe](../../tests/fixtures/test-neg-memory.asm) executes
+`F7 5E F2` at 010Ch. With BP=90E8h, SS:90DAh changes from FFE3h to 001Dh
+with carry and even parity set. The probe checks DS and ES decoys, a BX
+destination, odd direct words for zero and 8000h, and prints `NEG MEM OK`
+plus CRLF. The CLI checks a word at FFFFh reports invalid guest memory at 0100h.
 
 The [test-only NEG probe](../../tests/fixtures/test-neg.asm) executes `NEG CX` (`F7 D9`) at `0106h`, `0113h` and `0123h`. It checks carry and zero for `0000h`, carry and sign without overflow for `0001h`, and overflow and carry for `8000h` before comparing the results. It prints `NEG OK` plus CRLF and returns via the PSP.
 

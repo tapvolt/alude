@@ -460,6 +460,12 @@
 - [x] Compare [FIND switches](docs/research/msdos-2.md#find-with-switches) against DOS on redirected text. All four cases matched on host, vamos and both Kickstart profiles. Use unequal match and miss counts to distinguish combined switch behavior in a future test.
 - [ ] Keep paging, named files and physical timings separate. Retain the [GREP baseline](docs/research/grep-reference.md#alude-comparison) and open low-memory questions.
 
+## Everyday text filters — first-run compatibility
+
+- [ ] Freeze four unfamiliar 8086 utilities, arguments and redirected inputs before running them on ALUDE. Record provenance and hashes outside the build. Compare each first run at 128 KiB with independent DOS output bytes and exit status. Keep failures in the denominator.
+- [ ] Group failures by shared CPU, DOS or redirection behaviour. Prioritise a blocker demonstrated by multiple programs. Test any change with original fixtures and repeat the baseline.
+- [ ] Produce a short report from a listing or log using Amiga CLI redirection on an emulated 512 KiB A500 with Kickstart 1.3. Record commands, guest RAM, input, output, return codes and any manual steps. Track first-run results separately from later passes.
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.

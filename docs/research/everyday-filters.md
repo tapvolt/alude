@@ -952,3 +952,16 @@ before either input stream was consumed.
 The [SS byte load probe](../../tests/fixtures/test-ss-byte-load.asm)
 uses three distinct bytes and tests a destination that also supplies part
 of the source address. COUNT provides an unchanged-stop control for this load.
+
+### Unchanged COUNT control after the byte load
+
+At `b0b6aa8`, both 256 KiB host runs passed the PSP and input checks.
+COUNT still stopped on prefix 36h at C8A6h. BLANK moved from B44Ah to
+C353h and reported unsupported opcode F7h. Both exited 10 with empty
+stdout, so the comparison was still 0 of 2. The first byte F7h alone
+does not identify the operation.
+
+The earlier COUNT trace placed 8422h at SS:7B8Ch. The
+[stack word decrement probe](../../tests/fixtures/test-ss-dec.asm) checks
+that decrementing that value yields 8421h and preserves carry. It also
+covers zero and the signed overflow boundary.

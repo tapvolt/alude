@@ -521,6 +521,7 @@
 - [x] [Compare an SS word with a full immediate](docs/architecture/runtime.md#ss-word-comparison) at BWK awk C7D3h (`36 81 3E 90 7B 4A 85`, COUNT on 5a8bb3c).
 - [x] [Test an SS byte with an immediate mask](docs/architecture/runtime.md#register-immediate-test) for BWK awk COUNT at B0ECh (`36 F6 87 75 72 E0`, BX=0045h).
 - [x] [Load a byte register through SS](docs/architecture/runtime.md#ss-byte-register-loads) for BWK awk BLANK at B44Ah (`36 8A 87 75 72`, BX=0061h).
+- [x] [Decrement an SS memory word](docs/architecture/runtime.md#ss-word-decrement) at BWK awk COUNT C8A6h (`36 FF 0E 8C 7B`).
 
 ## Later, not implemented
 

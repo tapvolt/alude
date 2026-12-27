@@ -257,7 +257,7 @@ For `CS:LODSB` (`2E AC`), fetch both instruction bytes through the strict CS:IP 
 
 Only after a successful read, add the width to SI if DF is clear or subtract it if set, wrapping to 16 bits. Every load executes once, even with CX=0. Apart from IP, AL/AX and SI, all registers, FLAGS and memory are unchanged.
 
-Fetch `26`, `2E` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts [byte TEST](#register-immediate-test) (`F6 /0`, memory only), [immediate word stores](#immediate-word-stores) (`C7 /0`, memory only), [PUSH CS](#saving-cs) (`0E`), [word PUSH](#pushing-a-register-or-memory-word) (`FF /6`, memory only), `AC`, [unsigned word division](#unsigned-word-division) (`F7 /6`, memory only), [word comparisons](#ss-word-comparison) (`3B /r`, `81 /7` and `83 /7`, memory only), memory forms of `89 /r`, `8C /2` and `8C /3` and [direct AX transfers](#direct-ax-moves) (`A1`, `A3`); `26` also accepts `AD`, [ES comparisons](#es-comparisons), [word addition](#es-word-addition), [word addition with carry](#add-with-carry), [word subtraction](#es-word-subtraction), [byte increment](#es-byte-increment), [word adjustment](#es-word-adjustment), [word shift by one](#es-word-shift-by-one), [immediate byte TEST](#register-immediate-test) and [byte masks](#es-byte-masks). Other followers, including `2E AD`, `36 AD`, any of these overrides on `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
+Fetch `26`, `2E` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts [word DEC](#ss-word-decrement) (`FF /1`, memory only), [byte TEST](#register-immediate-test) (`F6 /0`, memory only), [immediate word stores](#immediate-word-stores) (`C7 /0`, memory only), [PUSH CS](#saving-cs) (`0E`), [word PUSH](#pushing-a-register-or-memory-word) (`FF /6`, memory only), `AC`, [unsigned word division](#unsigned-word-division) (`F7 /6`, memory only), [word comparisons](#ss-word-comparison) (`3B /r`, `81 /7` and `83 /7`, memory only), memory forms of `89 /r`, `8C /2` and `8C /3` and [direct AX transfers](#direct-ax-moves) (`A1`, `A3`); `26` also accepts `AD`, [ES comparisons](#es-comparisons), [word addition](#es-word-addition), [word addition with carry](#add-with-carry), [word subtraction](#es-word-subtraction), [byte increment](#es-byte-increment), [word adjustment](#es-word-adjustment), [word shift by one](#es-word-shift-by-one), [immediate byte TEST](#register-immediate-test) and [byte masks](#es-byte-masks). Other followers, including `2E AD`, `36 AD`, any of these overrides on `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
 
 A missing source byte, including the high byte of a word starting at `FFFFh`, gives `CPU_MEMORY`. Never fall back to DS if CS:SI, ES:SI or SS:SI is unmapped. All faults preserve state at the original IP (the prefix for `26 AC`, `26 AD`, `2E AC` or `36 AC`). Fetching the first byte pays for the entire instruction, even on a later fault. An unmapped first byte gives `CPU_FETCH` without a charge.
 
@@ -293,6 +293,22 @@ Store the low 16 bits of register minus source, ignoring incoming carry. Set CF,
 Use the [register shift](#word-shifts-by-cl) calculation with count one. Store the low 16 bits, set CF to the old sign bit, set OF when the sign changes, derive SF and ZF from the word and PF from its low byte. Clear undefined AF by convention. Preserve the other flags and all general and segment registers.
 
 Fetch the complete ModR/M and displacement before rejecting register operands and other extensions. Missing bytes give `CPU_FETCH`. Unsupported forms report `26`. Charge one unit for the prefixed instruction. Faults preserve the original prefix IP, registers, flags and memory. Bare `D1` memory shifts and prefixed CL and immediate shifts remain unsupported.
+
+## SS word decrement
+
+`36 FF /1` subtracts one from a checked word through live SS. Decode the
+complete effective address before rejecting register operands or unsupported
+fields. The SS PUSH form (`/6`) retains its separate stack operation.
+All 24 memory forms use the same RAM checks as [ES DEC](#es-word-adjustment).
+Read the original word and commit both little-endian bytes before changing
+flags, even when the destination overlaps the displacement. Preserve CF
+and unrelated flags. Set OF for 8000h to 7FFFh, AF on borrow from bit 4,
+SF and ZF from the word and PF from low-byte parity. Zero becomes FFFFh.
+
+A mapped odd word or FFFEh works. FFFFh, a partial mapping or synthetic
+display or date data gives `CPU_MEMORY`. Truncation gives `CPU_FETCH`.
+Faults preserve FLAGS, registers and memory at the prefix IP. A single
+unit covers the instruction, advancing IP by 3–5 bytes on success.
 
 ## ES word adjustment
 
@@ -728,7 +744,7 @@ Unprefixed `PUSH r/m16` (`FF /6`) saves **data**, not a return IP. There is no C
 The CS, ES and SS overrides (`2E FF /6`, `26 FF /6` and `36 FF /6`) accept only memory sources.
 With SS, both operands use the stack segment. The source can start at an odd
 offset or at FFFEh. A source at FFFFh faults before the stack write.
-The SS override rejects every other FF group field.
+The SS override also accepts [memory DEC](#ss-word-decrement) and rejects the remaining FF group fields.
 Read the complete word through the selected segment even for BP forms,
 then push it through SS. The CS form shares the pointer read with near CALL
 and JMP, but the word is data. It needs no target fetch. Overlapping source

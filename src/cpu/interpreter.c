@@ -799,12 +799,13 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         *target = increment_byte(cpu, *target);
         return CPU_OK;
     }
-    if (next == 0xff) { /* ES group 5 or SS memory PUSH */
+    if (next == 0xff) { /* ES group 5 or SS memory DEC/PUSH */
         uint16_t word;
-        if (!modrm.is_memory || (prefix == 0x36 && modrm.reg != 6))
+        if (!modrm.is_memory || (prefix == 0x36 && modrm.reg != 1 && modrm.reg != 6))
             return CPU_UNSUPPORTED;
+        uint16_t source = prefix == 0x36 ? cpu->ss : cpu->es;
         if (modrm.reg <= 1)
-            return adjust_memory_word(cpu, memory, cpu->es, modrm.offset, modrm.reg);
+            return adjust_memory_word(cpu, memory, source, modrm.offset, modrm.reg);
         if (modrm.reg == 3) {
             uint16_t offset, segment;
             CpuStop stop = read_far_pointer(memory, &modrm, cpu->es, &offset, &segment);
@@ -814,7 +815,6 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         }
         if (modrm.reg != 2 && modrm.reg != 6)
             return CPU_UNSUPPORTED;
-        uint16_t source = prefix == 0x36 ? cpu->ss : cpu->es;
         if (!guest_read16(memory, source, modrm.offset, &word))
             return CPU_MEMORY;
         return modrm.reg == 2 ? call_near(cpu, memory, word) : push_word(cpu, memory, word);

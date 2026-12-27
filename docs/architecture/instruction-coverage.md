@@ -38,6 +38,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | Stack and calls | `PUSH SS` (`16`), `POP r16` (`58`–`5F`), [PUSH CS](runtime.md#saving-cs) (`0E` or `36 0E`), [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL` (`E8`), near `RET`, `RET imm16` |
 | [Interrupt return](runtime.md#interrupt-return) | Bare `IRET` (`CF`) restores checked IP, CS and defined FLAGS from SS:SP. TF has no single-step delivery. |
 | [Far transfers](runtime.md#same-cs-returns) | `RETF` (`CB`), `RETF imm16` (`CA iw`), direct far CALL (`9A`), [memory far CALL](runtime.md#far-indirect-calls) (`FF /3` or `26 FF /3`), direct far JMP (`EA`) and [memory far JMP](runtime.md#far-indirect-jumps) (`FF /5`) accept mapped CS:IP pairs. `CA` skips an unsigned byte count after the frame. |
+| [Signed word multiplication](runtime.md#signed-word-multiplication) | Bare one-operand `IMUL r/m16` (`F7 /5`), eight registers and 24 memory forms. DX:AX receives the full product. |
 | [Signed word division](runtime.md#signed-word-division) | Unprefixed `IDIV r/m16` (`F7 /7`), eight register and 24 memory forms. AX receives the signed quotient and DX the remainder. |
 | [Unsigned word division](runtime.md#unsigned-word-division) | Unprefixed `DIV r/m16` (`F7 /6`) uses DX:AX and a checked register or memory divisor. The SS override `36 F7 /6` selects a checked SS word in all 24 memory forms. Divide errors stop before writing either result. |
 | [SORT arithmetic](runtime.md#sort-startup-arithmetic) | Register ADC byte (`10`), NOT byte (`F6 /2`), unsigned MUL AX by r/m16 (`F7 /4`, register or memory), SBB r/m16,imm8 (`83 /3`), SBB r16,r/m16 (`1B /r`) and SBB r/m16,r16 (`19 /r`) |
@@ -112,8 +113,8 @@ Memory forms of `86`, `10` and `F7 /2` decode the displacement and any
 immediate but never access the operand: a truncated encoding gives `CPU_FETCH`,
 a complete one `CPU_UNSUPPORTED` at the original opcode. Other `ADC` encodings
 (`14`, `15`, `81 /2`), `LOCK` and other `SBB` forms remain unsupported.
-Byte `NEG` (`F6 /3`) is unsupported. `F7` extensions
-`/1` and `/5` are rejected after ModR/M and displacement decode,
+Byte `NEG` and byte `IMUL` (`F6 /3` and `F6 /5`) are unsupported.
+`F7 /1` is rejected after ModR/M and displacement decode,
 without fetching an immediate. In contrast,
 unprefixed `81 /3` fetches its immediate and reads r/m before rejecting the extension:
 an invalid data word gives `CPU_MEMORY` rather than `CPU_UNSUPPORTED`.
@@ -260,6 +261,12 @@ The [SS-prefixed PUSH CS probe](../../tests/fixtures/test-ss-push-cs.asm)
 selects distinct DS and ES paragraphs, sets carry and pushes CS on an odd
 stack. POP DX checks the saved value, carry and SP. Bare PUSH CS restores
 DS via POP DS before the probe prints `SS PUSH CS OK` with CRLF.
+
+The [signed word product probe](../../tests/fixtures/test-imul.asm) executes
+`F7 EA` at 0107h with AX=0, DX=10 and carry set. It checks for a zero
+product and clear CF and OF. It also checks −32768 times −1, the square
+of −32768 via AX, an odd DS word of −3 and a BP word of +1. Success
+prints `IMUL OK` and CRLF.
 
 The [signed word division probe](../../tests/fixtures/test-idiv.asm)
 executes `F7 FB` at 0109h with DX:AX=0000:002Ah and BX=2. It checks

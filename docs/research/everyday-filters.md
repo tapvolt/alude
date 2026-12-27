@@ -1091,3 +1091,21 @@ DI zero and clear overflow, leaving FLAGS=0206h. The following bytes decoded
 as ROR DI,1. That second rotate had not executed. The
 [word rotate probe](../../tests/fixtures/test-rotate-word.asm) checks both
 directions and also uses CX and SP as destinations.
+
+### First exact host output
+
+At `7cec71c`, **BLANK matched FreeDOS** in the 256 KiB native host
+comparison. It produced 27 bytes with CRLF, status 0 and empty host
+stderr. The stdout SHA-256 was
+`be428ae7d51308d992711d13140c0a836c4d9fa28181de40483002bb4f3ab6d4`.
+This was the first exact BLANK result in 35 saved pairs. COUNT still
+returned 10 with no stdout at A552h. The score was 1 of 2. A read-only
+independent audit verified both saved results, probes and archive pins.
+The FreeDOS reference did not capture stderr separately.
+
+One separate COUNT run saw both rotates execute with DI=0. FLAGS changed
+from 0A06h to 0206h on ROL and stayed 0206h on ROR. By 0FEF:A552h the guest
+had made two stdin calls totalling 28 bytes, with no stdout writes. The
+next instruction was one-operand IMUL DX with AX=0 and DX=10. The
+[signed multiplication fixture](../../tests/fixtures/test-imul.asm)
+also checks nonzero products, register aliases and signed overflow.

@@ -531,6 +531,7 @@
 - [x] [Rotate a byte register right through carry by one](docs/architecture/runtime.md#byte-register-rotate-right-through-carry-by-one) at BWK awk COUNT 5ABBh (`D0 DC`, AH=00h, CF clear).
 - [x] [Read a direct SS byte into AL](docs/architecture/runtime.md#direct-ax-moves) for BWK awk BLANK at 4DB1h (`36 A0 7C 77`, SS:777Ch).
 - [x] [Rotate word registers left and right by one](docs/architecture/runtime.md#word-register-rotates-by-one). BWK awk BLANK stopped at 5B1Fh on `D1 C7` (ROL DI,1). The following `D1 CF` (ROR DI,1) came from static lookahead.
+- [x] [Multiply signed AX by a register or memory word](docs/architecture/runtime.md#signed-word-multiplication) for BWK awk COUNT at A552h (`F7 EA`, AX=0 and DX=10).
 
 ## Later, not implemented
 

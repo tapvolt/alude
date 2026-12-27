@@ -1079,6 +1079,27 @@ See [Microsoft SORT](../research/msdos-2.md#redirected-sort-comparison)
 for the observed shape.
 
 
+## Signed word multiplication
+
+Bare `IMUL r/m16` (`F7 /5`) multiplies the original signed AX by a signed
+register or a checked little-endian memory word. Read the full source
+before writing either result, including for `IMUL AX` and `IMUL DX`.
+Decode the original address through CS. BP selects SS and other forms
+use DS. Apply the same checked word data policy as [MUL](#sort-startup-arithmetic).
+Odd offsets and FFFEh work. FFFFh or a partial mapping gives `CPU_MEMORY`.
+Truncated ModR/M or displacement bytes give `CPU_FETCH` first. Faults restore
+the opcode IP and preserve registers, FLAGS and memory.
+
+The shared multiplier uses unsigned 32-bit magnitudes and applies the
+product sign by unsigned subtraction from zero. The largest magnitude,
+8000h times 8000h, fits in 40000000h. Write the low half to AX and the
+high half to DX. For signed products set CF and OF together when DX
+differs from the sign extension of AX. For unsigned MUL the expected
+high half is zero. Preserve all other flags, including undefined SF, ZF,
+AF and PF. Preserve the source memory and every register except DX, AX
+and IP. A successful instruction takes one unit and advances IP by 2–4
+bytes. Byte IMUL, immediate IMUL and prefixed IMUL remain unsupported.
+
 ## Unsigned word division
 
 Unprefixed `DIV r/m16` (`F7 /6`) divides unsigned DX:AX by the original

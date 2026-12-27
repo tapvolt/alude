@@ -853,3 +853,16 @@ left 2EA3h at SS:90E0h and 0018h at SS:90DEh. Execution resumed at
 The mapped word held 0002h before the instruction. DS and ES both gave
 zero at the same offset. The [immediate store fixture](../../tests/fixtures/test-ss-store-imm.asm)
 checks the SS store and guards both other segments.
+
+### Masking bits in a DS word
+
+At `e3aeebd`, both 256 KiB host cases passed startup and stdin checks but
+stopped at IP 504Eh with unsupported prefix 3Eh. Both returned 10 with
+empty stdout. The comparison stayed at 0 of 2.
+
+A separate COUNT trace confirmed SS:7476h changed from 0002h to 0001h
+while FLAGS stayed 0282h. At 0FEF:504Eh the program tried to AND the word
+at DS:[BP+2] with C7FFh. The word was zero. The following bytes decoded as
+OR through the same address with BX=3800h. That OR was lookahead only.
+Since DS and SS coincided, the [logic fixture](../../tests/fixtures/test-ds-logic.asm)
+uses distinct segments and a nonzero input to distinguish the two steps.

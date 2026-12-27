@@ -22,7 +22,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Segment loads](runtime.md#loading-data-segments) | Unprefixed `MOV Sreg,r/m16` (`8E /r`), destination ES (`/0`), [SS](runtime.md#loading-the-stack-segment) (`/2`) or DS (`/3`) only |
 | [LES and LDS](runtime.md#loading-an-offset-and-a-data-segment) | Unprefixed `LES r16,m16:16` (`C4 /r`) and `LDS r16,m16:16` (`C5 /r`), memory only. Load any word register and ES or DS together from four mapped bytes starting at `0000h`–`FFFCh` in the original DS or BP-based SS. `36 C4 /r` and `36 C5 /r` select SS for LES and LDS. `26 C4 /r` selects the original ES for LES only. |
 | [Absent coprocessor](runtime.md#absent-coprocessor) | Bare WAIT (`9B`) and ESC (`D8`–`DF`, all ModR/M forms). Memory forms read one checked word. No floating-point results. |
-| DS override | [MOV DS:m16,r16](runtime.md#ds-word-register-store) (`3E 89 /r`, memory only). `3E E8 cw` calls a relative near target using SS for the return word. `3E C7 /0` writes a checked memory word through DS including BP-based forms |
+| DS override | [AND DS:m16,imm16 and OR DS:m16,r16](runtime.md#ds-word-logic) (`3E 81 /4` and `3E 09 /r`, memory only). [MOV DS:m16,r16](runtime.md#ds-word-register-store) (`3E 89 /r`, memory only). `3E E8 cw` calls a relative near target using SS for the return word. `3E C7 /0` writes a checked memory word through DS including BP-based forms |
 | [CS memory overrides](runtime.md#cs-word-stores) | For explicit operands `2E` requires memory. The separate [CS byte load](runtime.md#directional-loads) uses SI. Explicit forms include SUB byte immediate (80 /5), MOV byte immediate (C6 /0), store r8 or r16, store DS, load r16 (`8B /r`), ES or DS, PUSH or POP a word, CALL or JMP near indirect. Also CMP r8,m8 (3A), [CMP r16,CS:m16](runtime.md#cs-word-comparison) (3B), ADD and SUB r16,m16 (03 and 2B), ADD and CMP m16 with sign-extended imm8 (83 /0 and /7) and DEC m16 (FF /1). Includes BP-based addresses |
 | Sign extension | `CBW` (`98`) copies AL bit 7 into every bit of AH, preserving AL. `CWD` (`99`) fills DX with AX bit 15, preserving AX. Both preserve all flags. |
 | Register exchange | `XCHG r8,r8` (`86 /r`) and `XCHG r16,r16` (`87 /r`) with `mod=11b`; `XCHG AX,r16` (`90`–`97`, including `90` NOP) |
@@ -324,6 +324,12 @@ The [CS CALL probe](../../tests/fixtures/test-cs-call-word.asm) executes
 `2E FF 97 7C 4C` at 4B04h with BX=000Ch. CS:4C88h holds 4CD4h.
 The callee observes 4B09h on the odd SS stack and returns. A BP call
 uses the same CS word despite separate DS and SS failure targets.
+
+The [DS logic probe](../../tests/fixtures/test-ds-logic.asm) masks an odd
+DS word at BP+2 with `3E 81 66 02 FF C7` at 010Fh, then sets the cleared
+bits with `3E 09 5E 02` at 011Dh. It checks carry, overflow, sign, parity,
+the restored BA81h and separate SS and ES words before printing `DS LOGIC OK`
+plus CRLF. CPU steps also check the intermediate 8281h and the zero case.
 
 The [DS store probe](../../tests/fixtures/test-ds-store-word.asm) executes
 `3E 89 56 68` at 010Fh. DX supplies 4BB1h at odd DS:014Dh. The probe checks

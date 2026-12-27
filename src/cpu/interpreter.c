@@ -415,6 +415,14 @@ static CpuStop call_near(Cpu *cpu, GuestMemory *memory, uint16_t target)
     return push_word(cpu, memory, return_ip);
 }
 
+static CpuStop call_relative(Cpu *cpu, GuestMemory *memory)
+{
+    uint16_t displacement;
+    if (!fetch_word(memory, cpu->cs, &cpu->ip, &displacement))
+        return CPU_FETCH;
+    return call_near(cpu, memory, (uint16_t)(cpu->ip + displacement));
+}
+
 static CpuStop push_operand(Cpu *cpu, GuestMemory *memory, uint16_t word, int is_sp)
 {
     /* Both encodings of 8086 PUSH SP save the decremented value. */
@@ -900,11 +908,17 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 goto unsupported;
             if (stop != CPU_OK)
                 goto fault;
-        } else if (op == 0x3e) { /* MOV DS:m16,imm16 */
+        } else if (op == 0x3e) { /* DS override */
             uint8_t next;
             CpuModRm modrm;
             if (!fetch_byte(memory, cpu->cs, &cpu->ip, &next))
                 goto fetch_fault;
+            if (next == 0xe8) { /* DS does not select the implicit stack. */
+                stop = call_relative(cpu, memory);
+                if (stop != CPU_OK)
+                    goto fault;
+                continue;
+            }
             if (next != 0xc7)
                 goto unsupported;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
@@ -1398,13 +1412,7 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 goto fetch_fault;
             cpu->reg[CX] = count;
         } else if (op == 0xe8) {
-            uint16_t displacement, return_ip;
-            if (!fetch_word(memory, cpu->cs, &cpu->ip, &displacement))
-                goto fetch_fault;
-            return_ip = cpu->ip;
-            if (!set_target(memory, cpu, (uint16_t)(return_ip + displacement)))
-                goto fetch_fault;
-            stop = push_word(cpu, memory, return_ip);
+            stop = call_relative(cpu, memory);
             if (stop != CPU_OK)
                 goto fault;
         } else if (op == 0xc3 || op == 0xc2) {

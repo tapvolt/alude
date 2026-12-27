@@ -1514,6 +1514,39 @@ static void es_word_adc_source(void)
     }
 }
 
+static void ds_relative_call(void)
+{
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu, expected = cpu;
+    memcpy(segment, "\x3e\xe8\x50\x25", 4);
+    segment[0x2554] = 0xc3;
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip = 0x2654;
+    expected.reg[SP] = 0x301;
+    check_cpu(&cpu, &expected);
+    check_windows("[Dd]", "[Ee]", "[\x04\x01]");
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip = 0x104;
+    expected.reg[SP] = 0x303;
+    check_cpu(&cpu, &expected);
+
+    cpu = split_cpu;
+    cpu.ss = cpu.cs;
+    cpu.ip = 0xfffc;
+    cpu.reg[SP] = 0;
+    memcpy(segment + 0xfffc, "\x3e\xe8\xff\xff", 4);
+    expected = cpu;
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip = 0xffff;
+    expected.reg[SP] = 0xfffe;
+    check_cpu(&cpu, &expected);
+    assert(!segment[0xfffe] && !segment[0xffff]);
+}
+
 static void ds_immediate_word(void)
 {
     GuestMemory map = split_map();
@@ -5805,6 +5838,13 @@ static void split_faults(void)
         {{0x2e, 0x89, 0x46, 0}, 4, 0x303, 0x202, CPU_MEMORY}, /* CS:[BP] low byte only */
         {{0x2e, 0x89, 0x06, 0xff, 0}, 5, 0x303, 0x3203, CPU_MEMORY}, /* CS:00ff unmapped, DS:00ff valid */
         {{0x2e, 0x89, 0xc2}, 3, 0x303, 3, CPU_UNSUPPORTED}, /* register destination */
+        {{0x3e, 0xe8, 0, 0}, 4, 0x303, 4, CPU_FETCH},
+        {{0x3e, 0xe8, 0, 0}, 4, 0x303, 0x3202, CPU_MEMORY},
+        {{0x3e, 0xe8, 0, 0}, 4, 1, 0x3203, CPU_MEMORY},
+        {{0x3e, 0xe7}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x3e, 0xe9}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x3e, 0x3e}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x3e, 0x26}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x3e, 0xc7, 0x46, 0, 0}, 5, 0x303, 5, CPU_FETCH},
         {{0x3e, 0xc7, 0x46, 0, 0, 0}, 6, 0x303, 0x1202, CPU_MEMORY},
         {{0x3e, 0xc7, 0x46, 0xfe, 1, 2}, 6, 0x303, 0x1200, CPU_MEMORY},
@@ -10152,6 +10192,7 @@ int main(void)
     es_memory_compare_word();
     es_word_compare();
     es_word_adc_source();
+    ds_relative_call();
     ds_immediate_word();
     cs_word_compare();
     cs_memory_arithmetic();

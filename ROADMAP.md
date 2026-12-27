@@ -494,6 +494,8 @@
 - [x] Freeze [BWK awk COUNT and BLANK](docs/research/everyday-filters.md#count-records-and-drop-blank-rows) against FreeDOS. Both stop before entry at the host file limit (0/2).
 - [ ] Extend bounded MZ staging and recheck both redirected cases.
 
+- [x] Accept a redundant DS override on relative near CALL (`3E E8 cw`) for BWK awk startup at 11FAh.
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.

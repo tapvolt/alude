@@ -100,6 +100,11 @@ turns tabs into commas, selects warning rows and writes just their values
 to a file. It ran under Kickstart 1.3 on an emulated 512 KiB A500 with
 72 KiB of guest memory. Bring your own DOS utilities.
 
+For a log with few matches, [filter before converting tabs](docs/research/everyday-filters.md#filter-a-large-log-before-converting-it).
+In the 456-row example this reduced the temporary file from 4,104 bytes to
+9 while keeping the same report. Use this order when the search means the
+same thing on either side of the conversion.
+
 ### Select rows and extract a column
 
 The [two-command report](docs/research/everyday-filters.md#a-two-command-amiga-report)

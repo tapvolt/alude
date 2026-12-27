@@ -470,3 +470,84 @@ Each spelling used a fresh control boot checking all three tails and input
 echoes, followed by a utility boot with an immediate return-code capture
 after each command and an end marker. The ROM checks did not capture stderr
 separately. No timings or physical-machine results are inferred.
+
+## Filter a large log before converting it
+
+If you only need a few rows, try selecting them first. On this 456-line
+example, the converter processed **9 bytes instead of 4,104** and the final
+report was identical. This works because the pattern `Warn` has no tab or
+comma, and the conversion leaves the line boundaries and the search result
+intact for these records. Keep the original order if matching depends on
+the converted separator.
+
+The [same three tools](#extract-warning-values-from-a-tab-separated-log)
+and 72 KiB Amiga settings apply. Start with 455 copies of
+`info\t00\r\n` and append `Warn\t99\r\n` once. Use real tab and CRLF bytes.
+For example, prepare the file on a host with Python 3 and transfer it in
+binary mode to a private Amiga drive.
+
+```python
+from pathlib import Path
+
+log = b"info\t00\r\n" * 455 + b"Warn\t99\r\n"
+assert len(log) == 4104 and log[4095:4099] == b"Warn"
+Path("0.in").write_bytes(log)
+```
+
+### Amiga commands for a sparse log
+
+With fresh files on the current drive, run the following commands in
+order. Check each status immediately. In particular, XGREP returning 1
+means it found no rows. The two spaces inside each closing quote reproduce
+the captured DOS tails. These are the tested commands for this input.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out XGREP.COM "Warn  "
+ALUDE <DH0:m0.out >DH0:m1.out TRCH.EXE \t ",  "
+ALUDE <DH0:m1.out >DH0:m2.out FAM.COM /C, "\F1  "
+```
+
+The first result is `Warn\t99\r\n`, the second is `Warn,99\r\n`, and
+`m2.out` contains `99\r\n`. The W is byte 4,096 counting from one,
+and the other three letters follow it. This tests a pattern spanning a
+file offset. The utility's internal read sizes were not traced.
+
+### Comparison with the original order
+
+| Order | First output | Second output | Final output | Stock emulator elapsed |
+|---|---:|---:|---:|---:|
+| TRCH, XGREP, FAM | 4,104 bytes | 9 bytes | 4 bytes | 173.8 s |
+| XGREP, TRCH, FAM | 9 bytes | 9 bytes | 4 bytes | 35.1 s |
+
+Each order had its own FreeDOS reference with three disposable Bochs disks.
+The input digest was `d64091d39888b990e9fecd9e25d957e0a822d989c3be886ae39ff053f66e99cb`.
+All six DOS runs returned 0. Each stage echoed the actual previous file
+or the original input with control code 7, reported its tail with code 9
+and produced both startup and completion markers. The first TRCH run saved
+the correct result and status before its expected-file check used the
+wrong variable. A separate byte comparison verified that capture. The two
+remaining steps used the command name for this lookup. Each DOS stage
+ran once per order.
+
+On revision `ee00b34` all intermediate bytes and statuses matched on
+the 128 KiB host, the 72 KiB guest under 68000 vamos and the 72 KiB guest
+under stock Kickstart 1.3 emulation. The host and vamos had empty stderr.
+The original host harness rejected inputs of 4,096 bytes or more. The
+private test driver raised this input check to 4,104 bytes. Its output
+limit, isolation, controls and executable stayed the same. A local setup
+error in the selection-first trial stopped before execution. The corrected
+private harness verified the reference hashes again before launching.
+
+The emulated A500 used the same 68000 Hunk and settings as the small report.
+A separate control boot verified the argument and input probes for each
+sequence. On report boots only the source log was supplied as data. Each
+command read the preceding output directly and each return byte was zero.
+The first conversion-first run hit the harness deadline at 100 seconds
+with a correct 2,304-byte prefix, no return marker and no downstream run.
+A fresh control and report pair with a 480-second wall limit completed.
+Both completed orders used that limit and the standard guest budget.
+
+The elapsed times cover **one report boot per order**, including startup,
+file I/O, status capture and the final marker. They exclude the separate
+control boots. These measurements apply to this input and emulator session.
+A physical Amiga and other data distributions could give different results.

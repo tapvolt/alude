@@ -485,6 +485,8 @@
 
 - [x] [Extract warning values from a tab-separated log](docs/research/everyday-filters.md#extract-warning-values-from-a-tab-separated-log) using three independently supplied programs. All three stages matched DOS on the host, 68000 vamos and stock A500 emulation without further code changes.
 
+- [x] [Compare both orders](docs/research/everyday-filters.md#comparison-with-the-original-order) on a 4,104-byte log. A warning spanning the 4 KiB offset yielded the same four-byte report on all three targets. Keep the original emulator deadline in the evidence.
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.

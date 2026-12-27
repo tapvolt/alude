@@ -1077,3 +1077,17 @@ The earlier BLANK diagnostic at `4dc6166` observed a space (20h) through
 SS at 777Ch. The [direct byte probe](../../tests/fixtures/test-ss-direct-al.asm)
 loads that byte with an independent AH sentinel of 5Ah. It also verifies
 that a bare load reads zero from DS and an ES override reads 45h.
+
+### Meeting again at a word rotate
+
+At `b869c8d`, BLANK passed 4DB1h and joined COUNT at 5B1Fh. Both
+256 KiB host runs passed the command-tail and input checks and returned
+10 with empty output on D1h. Neither matched FreeDOS.
+
+One separate BLANK trace verified AX changed from 0000h to 0020h with
+FLAGS still 0246h at 4DB5h. The guest read 33 bytes once before reaching
+0FEF:5B1Fh. ROL DI,1 had DI=0000h and FLAGS=0A06h on entry. It should keep
+DI zero and clear overflow, leaving FLAGS=0206h. The following bytes decoded
+as ROR DI,1. That second rotate had not executed. The
+[word rotate probe](../../tests/fixtures/test-rotate-word.asm) checks both
+directions and also uses CX and SP as destinations.

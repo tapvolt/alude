@@ -11146,7 +11146,8 @@ static void shift_faults(uint8_t opcode)
     for (unsigned byte = 0; byte < 256; ++byte) {
         if (opcode == 0xd0 && ((byte >= 0xc0 && byte <= 0xc7) || (byte >= 0xd8 && byte <= 0xdf)))
             continue;
-        if (opcode == 0xd1 && ((byte >= 0xd8 && byte <= 0xdf) || byte >= 0xf8))
+        if (opcode == 0xd1 && ((byte >= 0xc0 && byte <= 0xcf) ||
+                               (byte >= 0xd8 && byte <= 0xdf) || byte >= 0xf8))
             continue;
         if (byte >= 0xe0 && byte <= (opcode == 0xc1 ? 0xe7 : 0xef))
             continue;
@@ -11800,6 +11801,70 @@ static void es_register_store(void)
     ++map.length;
     assert(step(&store, map) == CPU_BUDGET);
     assert(segment[0x2201] == 0x34 && segment[0x2202] == 0x71);
+}
+
+static void rotate_word_one(void)
+{
+    static const struct {
+        uint16_t input, left, right, left_flags, right_flags;
+    } cases[] = {
+        {0, 0, 0, 0, 0},
+        {1, 2, 0x8000, 0, CPU_FLAG_CF | CPU_FLAG_OF},
+        {0x4000, 0x8000, 0x2000, CPU_FLAG_OF, 0},
+        {0x8000, 1, 0x4000, CPU_FLAG_CF | CPU_FLAG_OF, CPU_FLAG_OF},
+        {0x8001, 3, 0xc000, CPU_FLAG_CF | CPU_FLAG_OF, CPU_FLAG_CF},
+        {0xc000, 0x8001, 0x6000, CPU_FLAG_CF, CPU_FLAG_OF},
+        {0xffff, 0xffff, 0xffff, CPU_FLAG_CF, CPU_FLAG_CF}
+    };
+    uint8_t code[] = {0xd1, 0};
+    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    for (unsigned right = 0; right < 2; ++right) {
+        for (unsigned dest = 0; dest < 8; ++dest) {
+            code[1] = (right ? 0xc8 : 0xc0) + dest;
+            for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+                for (unsigned carry = 0; carry < 2; ++carry) {
+                    Cpu cpu = split_cpu;
+                    cpu.flags = carry ? 0xffff : 0x0202;
+                    cpu.reg[CX] = carry ? 0x5500 : 0xa5ff;
+                    cpu.reg[dest] = cases[i].input;
+                    Cpu expected = cpu;
+                    expected.reg[dest] = right ? cases[i].right : cases[i].left;
+                    expected.flags &= ~(CPU_FLAG_CF | CPU_FLAG_OF);
+                    expected.flags |= right ? cases[i].right_flags : cases[i].left_flags;
+                    expected.ip += 2;
+                    size_t budget = 1;
+                    uint8_t value;
+                    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+                    check_cpu(&cpu, &expected);
+                    assert(code[0] == 0xd1 && code[1] == (right ? 0xc8 : 0xc0) + dest);
+                }
+            }
+        }
+    }
+
+    Cpu cpu = copy_cpu;
+    cpu.ip = 0xffff;
+    cpu.reg[DI] = 0;
+    cpu.reg[CX] = 0;
+    cpu.flags = 0x0a06;
+    Cpu expected = cpu;
+    segment[0xffff] = 0xd1;
+    memcpy(segment, "\xc7\xd1\xcf", 3);
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    GuestMemory last = {segment + 0xffff, 1, 0x1ffff, 1};
+    assert(step(&cpu, last) == CPU_FETCH);
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip = 1;
+    expected.flags = 0x0206;
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip = 3;
+    check_cpu(&cpu, &expected);
+    assert(segment[0xffff] == 0xd1 && !memcmp(segment, "\xc7\xd1\xcf", 3));
 }
 
 static void rcr_byte_one(void)
@@ -12787,6 +12852,7 @@ int main(void)
     es_immediate_store();
     mul_dx();
     es_register_store();
+    rotate_word_one();
     rcr_byte_one();
     rol_byte_one();
     shift_byte_one(0xe0);

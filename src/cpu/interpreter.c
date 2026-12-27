@@ -214,15 +214,18 @@ static void write_reg(Cpu *cpu, unsigned index, unsigned bits, unsigned value)
         cpu->reg[index] = (uint16_t)value;
 }
 
-static void rol_byte_one(Cpu *cpu, unsigned dest)
+static void rotate_one(Cpu *cpu, unsigned dest, unsigned bits, int right)
 {
-    uint8_t source = reg8(cpu, dest);
-    uint8_t result = (uint8_t)((source << 1) | (source >> 7));
-    set_reg8(cpu, dest, result);
+    unsigned source = read_reg(cpu, dest, bits);
+    unsigned sign = 1u << (bits - 1u);
+    unsigned result = right ? (source >> 1) | ((source & 1u) ? sign : 0)
+                            : (source << 1) | (source >> (bits - 1u));
+    write_reg(cpu, dest, bits, result);
     cpu->flags &= ~(CPU_FLAG_CF | CPU_FLAG_OF);
-    if (source & 0x80u)
+    if (right ? (source & 1u) : (source & sign))
         cpu->flags |= CPU_FLAG_CF;
-    if ((result ^ source) & 0x80u)
+    /* ROL compares the new sign with carry. ROR compares the top two result bits. */
+    if ((result ^ source) & sign)
         cpu->flags |= CPU_FLAG_OF;
 }
 
@@ -1283,8 +1286,9 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
             if (op == 0xc1 && !fetch_byte(memory, cpu->cs, &cpu->ip, &count))
                 goto fetch_fault;
             int right = modrm.reg == 5 && op != 0xc1;
-            if (op == 0xd0 && modrm.reg == 0 && !modrm.is_memory) {
-                rol_byte_one(cpu, modrm.rm);
+            if (!modrm.is_memory && ((op == 0xd0 && modrm.reg == 0) ||
+                                     (op == 0xd1 && modrm.reg <= 1))) {
+                rotate_one(cpu, modrm.rm, op == 0xd0 ? 8u : 16u, modrm.reg == 1);
                 continue;
             }
             if ((op == 0xd0 || op == 0xd1) && modrm.reg == 3 && !modrm.is_memory) {

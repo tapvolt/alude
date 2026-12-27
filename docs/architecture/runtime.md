@@ -485,6 +485,23 @@ form yields `CPU_UNSUPPORTED`. Both preserve the opcode IP and CPU state.
 A fetched instruction costs one unit and advances IP by two on success
 with 16-bit wrap.
 
+## Word register rotates by one
+
+Bare `D1 /0` (ROL) and `D1 /1` (ROR) rotate a word once in any general
+register, including SP and CX. Both ignore CL and the incoming carry.
+ROL copies old bit 15 into result bit 0 and CF. OF is result bit 15 XOR CF.
+ROR copies old bit 0 into result bit 15 and CF. OF is result bit 15 XOR
+result bit 14. For either direction this is the change in the sign bit.
+Preserve every other flag including AF, SF, ZF and PF, all other registers
+and memory. With DI=0000h and FLAGS=0A06h, `D1 C7` leaves DI zero and
+FLAGS=0206h. ZF stays clear.
+
+Decode all displacement bytes before rejecting a memory operand without
+accessing data. Missing encoding bytes give `CPU_FETCH`, memory forms
+give `CPU_UNSUPPORTED`. Both restore the opcode IP and leave state intact.
+One unit covers the instruction, advancing IP by two modulo 65536 on
+success. CL and immediate counts for these rotates remain unsupported.
+
 ## Byte register rotate left by one
 
 Unprefixed `ROL r8,1` (`D0 /0`, register only) moves the original bit 7 into both bit 0 and CF. OF is the new bit 7 XOR CF, equivalently the original bits 6 and 7 XORed together. The old carry and CL do not supply any input to the rotation. When CL is the destination its original byte rotates once. Preserve the sibling byte, other registers, memory and every other flag including SF, ZF, PF and AF.

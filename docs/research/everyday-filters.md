@@ -124,3 +124,12 @@ All three FAM results matched FreeDOS exactly with status 0. TR and PRINTF
 kept all five matches. XGREP still returned 10 with empty stdout on both
 inputs, including the miss where the reference returned 1. All command-tail
 and redirected-input controls passed. Stock Amiga validation remains open.
+
+## After the byte rotate
+
+On host revision `bfc66c2`, XGREP returned 1 with empty stdout and stderr
+for the one-line miss, matching FreeDOS. The three-line match still
+returned 10 with empty stdout and stopped at IP 08E9h. The pinned file at
+that offset decodes as ADC BH,BL. The other three programs kept all eight
+matches and the controls passed. This brings the host to **9 of 10**
+distinct cases and **3 of 4** original invocations.

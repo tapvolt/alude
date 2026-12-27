@@ -61,7 +61,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Byte shift right by one](runtime.md#byte-register-shift-right-by-one) | Register `SHR r8,1` (`D0 E8`–`D0 EF`). |
 | [Byte shifts by CL](runtime.md#byte-shifts-by-cl) | Register `SHL r8,CL` (`D2 E0`–`D2 E7`) and `SHR r8,CL` (`D2 E8`–`D2 EF`). |
 | [Word shifts](runtime.md#word-shifts-by-cl) | Register `SHL r16,imm8` (`C1 E0`–`C1 E7`, 80186+), unprefixed `SHL`/`SAL r16,CL` (`D3 E0`–`D3 E7`) and `SHR r16,CL` (`D3 E8`–`D3 EF`), plus `RCR r16,1` (`D1 D8`–`D1 DF`), `SHL r16,1` (`D1 E0`–`D1 E7`), `SHR r16,1` (`D1 E8`–`D1 EF`) and `SAR r16,1` (`D1 F8`–`D1 FF`) |
-| [Immediate TEST](runtime.md#register-immediate-test) | `TEST ES:m8,imm8` (`26 F6 /0`, memory only), unprefixed `TEST r/m8,imm8` (`F6 /0`) and `TEST r/m16,imm16` (`F7 /0`, unprefixed) |
+| [Immediate TEST](runtime.md#register-immediate-test) | `TEST ES:m8,imm8` and `TEST SS:m8,imm8` (`26 F6 /0` and `36 F6 /0`, memory only), unprefixed `TEST r/m8,imm8` (`F6 /0`) and `TEST r/m16,imm16` (`F7 /0`, unprefixed) |
 | [Register complement](runtime.md#register-complement) | Unprefixed `NOT r16` (`F7 /2` with `mod=11b`, `F7 D0`–`F7 D7`) |
 | [Register negation](runtime.md#register-negation) | Unprefixed `NEG r16` (`F7 /3` with `mod=11b`, `F7 D8`–`F7 DF`) |
 | Relative control flow | Short and near relative `JMP` (`EB`, `E9`), all short `Jcc`, `LOOP`, `LOOPE`, `LOOPNE`, `JCXZ` |
@@ -88,7 +88,7 @@ ignores incoming ZF. Each successful read sets the six arithmetic flags as
 for AL minus the byte, moves DI by ±1 according to DF with 16-bit wrap and
 decrements CX. Stop at CX=0 or on a match for REPNE or mismatch for REPE, retaining the last comparison flags.
 
-`F2` accepts only `AE`, `F3` only `A4`, `A5`, `A6`, `AA`, `AB`, `AE` or `AF`, `36` only `0E`, `AC`, `A1`, `A3` or memory forms of `C7 /0`, `FF /6`, `F7 /6`, `3B /r`, `81 /7`, `83 /7`, `89 /r`, `8C /2` and `8C /3`, and `26` only `AC` or the
+`F2` accepts only `AE`, `F3` only `A4`, `A5`, `A6`, `AA`, `AB`, `AE` or `AF`, `36` only `0E`, `AC`, `A1`, `A3` or memory forms of `C7 /0`, `FF /6`, `F6 /0`, `F7 /6`, `3B /r`, `81 /7`, `83 /7`, `89 /r`, `8C /2` and `8C /3`, and `26` only `AC` or the
 ES memory forms listed above. A missing
 follower gives `CPU_FETCH`; any other follower gives `CPU_UNSUPPORTED` at
 the prefix before accessing data. Unsupported forms include
@@ -209,6 +209,12 @@ The [ES shift probe](../../tests/fixtures/test-es-shl.asm) executes `26 D1 67 0E
 The [ES far CALL probe](../../tests/fixtures/test-es-far-call.asm) executes `26 FF 5F 1C` at `010Fh` and `26 FF 5E 00` at `0120h`. Both read the odd pointer at ES:0173h, one paragraph below the DS and SS decoy. The callee at `0143h` checks the saved CS and returns the saved IP in DX via RETF. The caller checks `0113h` and `0124h` respectively, restored SP and the decoy word.
 
 The [word TEST probe](../../tests/fixtures/test-word-mask.asm) checks the 0200h mask on an odd direct word and the sign bit through BP after changing DS. A zero DS decoy and the intact SS word distinguish the two paths. Success prints `WORD MASK OK` plus CRLF.
+
+The [SS byte TEST probe](../../tests/fixtures/test-ss-test.asm) executes
+`36 F6 87 75 72 E0` at 010Ch with BX=0045h. The byte at SS:72BAh is 58h,
+while DS and ES hold 00h and 80h. JNE at 0112h takes the 0Ah displacement
+to 011Eh. The probe checks the flags, a zero mask, BP addressing and the
+unchanged byte before printing `SS TEST OK` plus CRLF.
 
 The [ES byte TEST probe](../../tests/fixtures/test-es-test.asm) executes `26 F6 47 28 01` at `0108h` against ES:014Eh. The zero byte takes JZ with CF clear. At `0119h`, ES:[BP+1] selects 81h at odd offset 014Fh, so mask 01h leaves ZF clear. Mask 81h at `0120h` sets SF and PF. The probe checks both source and decoy words before printing `ES TEST OK` plus CRLF.
 

@@ -919,3 +919,16 @@ taken JL to 64EFh. At 0210:C7D3h, SS:7B90h and the immediate both held
 [word comparison probe](../../tests/fixtures/test-ss-cmp-iw.asm) uses
 different words in DS and ES. It also distinguishes a full immediate
 0080h from a sign-extended byte 80h.
+
+### Testing bits in the stack segment
+
+At `cd30731`, COUNT and BLANK passed the launch and input controls at
+256 KiB on the host. Both returned 10 with empty stdout and an unsupported
+36h prefix at B0ECh. The reference comparison stayed at 0 of 2.
+
+A separate COUNT trace showed FLAGS=0246h after the comparison at C7D3h.
+JBE reached C7ECh and the word remained 854Ah. At 0210:B0ECh, BX=0045h
+plus 7275h selected offset 72BAh. SS held 58h there while DS and ES held
+zero. Testing 58h with E0h should clear ZF and take JNE to B0FEh. The
+[byte mask fixture](../../tests/fixtures/test-ss-test.asm) also verifies
+that the source byte survives and a zero mask sets ZF and even parity.

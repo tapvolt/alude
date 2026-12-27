@@ -762,7 +762,7 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         flags_sub(cpu, word, immediate, word - immediate, 16, 0);
         return CPU_OK;
     }
-    if ((prefix != 0x26 && next != 0xff && next != 0xc7) || (next != 0x01 && next != 0x02 && next != 0x03 && next != 0x13 && next != 0x8a && next != 0xc7 &&
+    if ((prefix != 0x26 && next != 0xff && next != 0xc7 && next != 0xf6) || (next != 0x01 && next != 0x02 && next != 0x03 && next != 0x13 && next != 0x8a && next != 0xc7 &&
                            next != 0x80 &&
                            next != 0x38 && next != 0x39 && next != 0x3a &&
                            next != 0x0b && next != 0x2b &&
@@ -784,10 +784,10 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         word[1] = (uint8_t)(result >> 8);
         return CPU_OK;
     }
-    if (next == 0xf6) { /* TEST ES:m8,imm8 */
+    if (next == 0xf6) { /* TEST through ES or SS */
         if (!modrm.is_memory || modrm.reg != 0)
             return CPU_UNSUPPORTED;
-        return test_byte_immediate(cpu, memory, mode, &modrm, cpu->es);
+        return test_byte_immediate(cpu, memory, mode, &modrm, prefix == 0x36 ? cpu->ss : cpu->es);
     }
     if (next == 0xfe) { /* INC ES:m8 */
         uint8_t *target;

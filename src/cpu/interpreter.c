@@ -609,12 +609,15 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
             cpu->es = word;
         return CPU_OK;
     }
-    if (next == 0x89 || next == 0x8c) { /* Store a register through SS or ES */
+    if (next == 0x88 || next == 0x89 || next == 0x8c) { /* Store a register through SS or ES */
         if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
             return CPU_FETCH;
         if (!modrm.is_memory)
             return CPU_UNSUPPORTED;
         uint16_t target = prefix == 0x36 ? cpu->ss : cpu->es;
+        if (next == 0x88)
+            return guest_write8(memory, target, modrm.offset, reg8(cpu, modrm.reg))
+                ? CPU_OK : CPU_MEMORY;
         uint16_t source = cpu->reg[modrm.reg];
         if (next == 0x8c) {
             if (modrm.reg == 3)
@@ -634,7 +637,7 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
                            next != 0xc4 && next != 0x80 && next != 0x81 && next != 0x83 &&
                            next != 0x38 && next != 0x39 && next != 0x3a &&
                            next != 0x0b && next != 0x2b && next != 0x3b &&
-                           next != 0xc6 && next != 0x88 &&
+                           next != 0xc6 &&
                            next != 0xd1 && next != 0xf6 && next != 0xfe && next != 0xff))
         return CPU_UNSUPPORTED;
     if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
@@ -700,11 +703,11 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         set_reg8(cpu, modrm.reg, byte);
         return CPU_OK;
     }
-    if (next == 0x88 || next == 0xc6) { /* MOV ES:m8,r8 or imm8 */
-        uint8_t source = reg8(cpu, modrm.reg);
-        if (next == 0xc6 && !fetch_byte(memory, cpu->cs, &cpu->ip, &source))
+    if (next == 0xc6) { /* MOV ES:m8,imm8 */
+        uint8_t source;
+        if (!fetch_byte(memory, cpu->cs, &cpu->ip, &source))
             return CPU_FETCH;
-        if (!modrm.is_memory || (next == 0xc6 && modrm.reg != 0))
+        if (!modrm.is_memory || modrm.reg != 0)
             return CPU_UNSUPPORTED;
         return guest_write8(memory, cpu->es, modrm.offset, source)
             ? CPU_OK : CPU_MEMORY;

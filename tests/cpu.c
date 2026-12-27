@@ -1235,6 +1235,74 @@ static void es_push_word(void)
     }
 }
 
+static void ss_byte_register(void)
+{
+    static const struct {
+        uint8_t code[4], length;
+        const char *ss;
+    } cases[] = {
+        {{0x36, 0x88, 0x05}, 3, "[Zs]"}, /* [DI],AL */
+        {{0x36, 0x88, 0x66, 0}, 4, "[As]"}, /* [BP+0],AH */
+        {{0x36, 0x88, 0x3d}, 3, "[Bs]"}, /* [DI],BH */
+        {{0x36, 0x88, 0x35}, 3, "[Hs]"}  /* [DI],DH */
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        cpu.reg[AX] = 0x415a;
+        cpu.reg[BX] = 0x4281;
+        cpu.reg[DX] = 0x4882;
+        Cpu expected = cpu;
+        memcpy(segment, cases[i].code, cases[i].length);
+        size_t budget = 0;
+        uint8_t value;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", "[Ee]", "[Ss]");
+        budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip += cases[i].length;
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", "[Ee]", cases[i].ss);
+    }
+
+    Cpu cpu = split_cpu;
+    cpu.ss = cpu.cs;
+    cpu.reg[DI] = 0xffff;
+    memcpy(segment + COM_ENTRY, "\x36\x88\x05", 3);
+    segment[0xfffe] = 0xaa;
+    segment[0xffff] = 0xbb;
+    segment[0] = 0xcc;
+    Cpu expected = cpu;
+    assert(step(&cpu, limited(com_map, 0xffff)) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(segment[0xffff] == 0xbb);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip += 3;
+    check_cpu(&cpu, &expected);
+    assert(segment[0xfffe] == 0xaa && segment[0xffff] == 0x34 && segment[0] == 0xcc);
+
+    static const struct {
+        uint16_t ss, offset;
+        GuestDataMode mode;
+    } protected_reads[] = {
+        {0x40, 0x4a, GUEST_DISPLAY_UNAVAILABLE},
+        {0xffff, 5, GUEST_DOS_DATA}
+    };
+    for (size_t i = 0; i < sizeof protected_reads / sizeof protected_reads[0]; ++i) {
+        cpu = split_cpu;
+        cpu.ss = protected_reads[i].ss;
+        cpu.reg[DI] = protected_reads[i].offset;
+        expected = cpu;
+        size_t budget = 1;
+        uint8_t value;
+        assert(cpu_run_with_data(&cpu, &com_map, &budget, &value, protected_reads[i].mode)
+               == CPU_MEMORY && !budget);
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment + COM_ENTRY, "\x36\x88\x05", 3));
+    }
+}
+
 static void es_byte_register(void)
 {
     static const struct {
@@ -5625,6 +5693,11 @@ static void split_faults(void)
         {{0x36, 0x89, 0xa6, 0, 0}, 5, 0x303, 0x3202, CPU_MEMORY},
         {{0x36, 0x89, 0x26, 0xff, 0xff}, 5, 0x303, 0x3203, CPU_MEMORY},
         {{0x36, 0x89, 0xe7}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x36, 0x88, 0x05}, 3, 0x303, 0x3201, CPU_MEMORY},
+        {{0x36, 0x88, 0x66, 0}, 4, 0x303, 0x3201, CPU_MEMORY},
+        {{0x36, 0x88, 0x86, 1, 0}, 5, 0x303, 5, CPU_MEMORY},
+        {{0x36, 0x88, 0xc0}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x36, 0x88, 0xff}, 3, 0x303, 3, CPU_UNSUPPORTED},
         {{0x36, 0x8b, 0x3d}, 3, 0x303, 0x3202, CPU_MEMORY},
         {{0x36, 0x8b, 0x46, 0}, 4, 0x303, 0x3201, CPU_MEMORY},
         {{0x36, 0x8b, 6, 1, 3}, 5, 0x303, 0x3202, CPU_MEMORY},
@@ -7189,7 +7262,7 @@ static void lodsb_prefix_faults(uint8_t prefix)
     map = limited(split_map(), 2);
     segment[0] = prefix;
     for (unsigned next = 0; next < 256; ++next) {
-        if (next == 0xac || (prefix == 0x36 && (next == 0xa3 || next == 0x8b || next == 0x8c || next == 0x8e || next == 0x89)) || (prefix == 0x26 &&
+        if (next == 0xac || (prefix == 0x36 && (next == 0xa3 || next == 0x88 || next == 0x8b || next == 0x8c || next == 0x8e || next == 0x89)) || (prefix == 0x26 &&
             (next == 0xad || next == 0x01 || next == 0x03 || next == 0x13 || next == 0x89 || next == 0x8a || next == 0xc7 ||
              next == 0xc4 || next == 0x80 || next == 0x81 || next == 0x83 || next == 0x38 || next == 0x3a || next == 0x8b || next == 0x8e ||
              next == 0x0b || next == 0x2b || next == 0x39 || next == 0x3b || next == 0xc6 || next == 0x88 || next == 0xd1 || next == 0xf6 || next == 0xfe || next == 0xff ||
@@ -9625,6 +9698,7 @@ int main(void)
     push_immediate_byte();
     es_store_segment();
     es_push_word();
+    ss_byte_register();
     es_byte_register();
     es_byte_immediate();
     es_segment_load();

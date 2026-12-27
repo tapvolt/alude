@@ -525,6 +525,7 @@
 - [x] [Divide signed DX:AX by a word](docs/architecture/runtime.md#signed-word-division) for BWK awk COUNT and BLANK at C353h (`F7 FB`, 42 divided by BX=2).
 - [x] [Negate a checked memory word](docs/architecture/runtime.md#register-negation) for BWK awk COUNT at CB49h (`F7 5E F2`, SS:[BP−0Eh]).
 - [x] [Increment a checked SS word](docs/architecture/runtime.md#ss-word-increment) at BWK awk COUNT BF3Eh (`36 FF 06 12 7A`, SS:7A12h).
+- [x] [Load a checked word through DS](docs/architecture/runtime.md#ds-word-register-load) at BWK awk BLANK 4BC0h (`3E 8B 56 02`, DX from BP+2).
 
 ## Later, not implemented
 

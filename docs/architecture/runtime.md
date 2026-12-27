@@ -714,6 +714,21 @@ by 5–7 bytes for immediate AND or 3–5 for either register source, sets SF, Z
 the result, clears CF and OF, and follows the existing AF-clear policy.
 Other flags and registers stay intact.
 
+## DS word register load
+
+`3E 8B /r` loads any general word register from memory through live DS.
+The override replaces the usual SS selection for BP forms. Decode ModR/M
+and the displacement through CS using the original address registers.
+The effective offset wraps to 16 bits before the shared ES, SS and DS
+word reader checks both bytes under the current data policy. Only then
+replace the destination, including when BP, BX, SI or DI supplied its
+own address. SP is an ordinary destination. FLAGS and memory stay intact.
+
+Odd words and FFFEh work. FFFFh and partial mappings give `CPU_MEMORY`.
+A missing encoding byte gives `CPU_FETCH`. A register source gives
+`CPU_UNSUPPORTED` at 3Eh. Faults preserve the prefix IP and all state.
+One unit covers the full load, advancing IP by 3–5 bytes on success.
+
 ## DS word register store
 
 `3E 89 /r` writes one word from any general register to DS memory. Decode

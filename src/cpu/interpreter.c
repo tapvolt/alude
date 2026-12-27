@@ -1043,7 +1043,8 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                     goto fault;
                 continue;
             }
-            if (next != 0xc7 && next != 0x89 && next != 0x81 && next != 0x09 && next != 0x21)
+            if (next != 0xc7 && next != 0x89 && next != 0x8b &&
+                next != 0x81 && next != 0x09 && next != 0x21)
                 goto unsupported;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
                 goto fetch_fault;
@@ -1056,7 +1057,9 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 }
                 continue;
             }
-            if (next == 0xc7)
+            if (next == 0x8b)
+                stop = word_source(cpu, memory, mode, cpu->ds, next, modrm);
+            else if (next == 0xc7)
                 stop = store_immediate_word(cpu, memory, cpu->ds, &modrm);
             else
                 stop = ds_word_logic(cpu, memory, &modrm, next);

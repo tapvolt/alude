@@ -1007,3 +1007,16 @@ also checks signed overflow, wrap to zero and preserved carry.
 BLANK needed MOV DX through DS:[BP+2]. The source held 3800h. In that run
 DS and SS were equal, so a distinct-segment control is needed to verify
 that override independently.
+
+### COUNT reaches the BLANK control
+
+At `7e3a0b2`, COUNT advanced beyond the SS increment at BF3Eh. BLANK
+retained its earlier stop at 4BC0h. Both 256 KiB host cases passed PSP
+and echo checks and returned 10 with empty stdout and unsupported DS
+prefix 3Eh at that offset. The score remained 0 of 2.
+
+The BLANK trace from `3d3d7ae` had shown a load into DX using BP=7DF6h
+and a displacement of two. The explicit DS override matters because BP
+normally selects SS. The [word load probe](../../tests/fixtures/test-ds-load-word.asm)
+puts 3800h in DS, 1234h in SS and 5678h in ES at offset 7DF8h. It also
+checks a load into BP that uses the original BP to calculate the address.

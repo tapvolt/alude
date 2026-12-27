@@ -2392,6 +2392,99 @@ static void ds_word_logic(void)
     }
 }
 
+static void ds_load_word(void)
+{
+    GuestMemory map = split_map();
+    map.length = 0xacfb;
+    Cpu cpu = split_cpu;
+    cpu.ip = 0x4bc0;
+    cpu.reg[BP] = 0x7df6;
+    cpu.reg[DX] = 0x3fff;
+    cpu.flags = 0x0202;
+    Cpu expected = cpu;
+    memcpy(segment + 0x4ac0, "\x3e\x8b\x56\x02", 4);
+    memcpy(segment + 0x8cf7, "[\0\x38]", 4);
+    memcpy(segment + 0x9cf7, "[Ee]", 4);
+    memcpy(segment + 0xacf7, "[Ss]", 4);
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip += 4;
+    expected.reg[DX] = 0x3800;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0x8cf7, "[\0\x38]", 4));
+    assert(!memcmp(segment + 0x9cf7, "[Ee]", 4));
+    assert(!memcmp(segment + 0xacf7, "[Ss]", 4));
+
+    /* Use the original base when the destination supplies the address. */
+    for (unsigned reg = 0; reg < 8; ++reg) {
+        map = split_map();
+        cpu = split_cpu;
+        cpu.reg[BX] = 0x301;
+        expected = cpu;
+        uint8_t rm = reg == SI ? 4 : reg == DI ? 5 : reg == BP ? 6 : 7;
+        memcpy(segment, "\x3e\x8b\x40\0", 4);
+        segment[2] |= (reg << 3) | rm;
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.reg[reg] = 0x6444;
+        expected.ip += 4;
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", "[Ee]", "[Ss]");
+    }
+
+    cpu = split_cpu;
+    expected = cpu;
+    memcpy(segment, "\x8b\x56\0\x26\x8b\x56\0\x36\x8b\x56\0\x3e\x8b\x16\x01\x03", 16);
+    static const uint16_t words[] = {0x7353, 0x6545, 0x7353, 0x6444};
+    static const uint8_t lengths[] = {3, 4, 4, 5};
+    for (unsigned i = 0; i < 4; ++i) {
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.ip += lengths[i];
+        expected.reg[DX] = words[i];
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", "[Ee]", "[Ss]");
+    }
+
+    cpu = copy_cpu;
+    cpu.reg[BX] = 0xfffe;
+    memcpy(wide + COM_ENTRY, "\x3e\x8b\x07\x3e\x8b\x47\x01", 7);
+    memcpy(wide + 0xfffd, "[\x81\xab]", 4);
+    wide[0] = '!';
+    expected = cpu;
+    assert(step(&cpu, wide_map) == CPU_BUDGET);
+    expected.reg[AX] = 0xab81;
+    expected.ip += 3;
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, wide_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0xfffd, "[\x81\xab]", 4) && wide[0] == '!');
+
+    cpu = copy_cpu;
+    cpu.ds = 0x40;
+    cpu.reg[BP] = 0x48;
+    expected = cpu;
+    memcpy(segment + COM_ENTRY, "\x3e\x8b\x56\x02", 4);
+    assert(step(&cpu, com_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    budget = 1;
+    assert(cpu_run_with_data(&cpu, &com_map, &budget, &value, GUEST_DISPLAY_UNAVAILABLE)
+           == CPU_BUDGET && !budget);
+    expected.ip += 4;
+    expected.reg[DX] = 0;
+    check_cpu(&cpu, &expected);
+    cpu = copy_cpu;
+    cpu.ds = 0xffff;
+    cpu.reg[BP] = 3;
+    expected = cpu;
+    budget = 1;
+    assert(cpu_run_with_data(&cpu, &com_map, &budget, &value, GUEST_DOS_DATA)
+           == CPU_MEMORY && !budget);
+    check_cpu(&cpu, &expected);
+}
+
 static void ds_store_word(void)
 {
     for (unsigned byte = 0xc0; byte <= 0xff; ++byte) {
@@ -7251,6 +7344,13 @@ static void split_faults(void)
         {{0x3e, 0x08}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x3e, 0x0b}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x3e, 0x83}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x3e, 0x8b, 0x56, 2}, 4, 0x303, 0x1204, CPU_MEMORY},
+        {{0x3e, 0x8b, 0x96, 0, 0}, 5, 0x303, 0x1202, CPU_MEMORY},
+        {{0x3e, 0x8b, 0x16, 1, 3}, 5, 0x303, 0x1201, CPU_MEMORY},
+        {{0x3e, 0x8b, 0x1f}, 3, 0x303, 0xf05, CPU_MEMORY},
+        {{0x3e, 0x8b, 0xc0}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x3e, 0x8b, 0xff}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x3e, 0x8d}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x3e, 0x89, 0x56, 0x68}, 4, 0x303, 0x126a, CPU_MEMORY},
         {{0x3e, 0x89, 0x96, 0, 0}, 5, 0x303, 0x1202, CPU_MEMORY},
         {{0x3e, 0x89, 0x16, 1, 3}, 5, 0x303, 0x1201, CPU_MEMORY},
@@ -12097,6 +12197,7 @@ int main(void)
     ds_relative_call();
     ds_and_register();
     ds_word_logic();
+    ds_load_word();
     ds_store_word();
     ds_immediate_word();
     cs_word_compare();

@@ -23,7 +23,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [LES and LDS](runtime.md#loading-an-offset-and-a-data-segment) | Unprefixed `LES r16,m16:16` (`C4 /r`) and `LDS r16,m16:16` (`C5 /r`), memory only. Load any word register and ES or DS together from four mapped bytes starting at `0000h`–`FFFCh` in the original DS or BP-based SS. `36 C4 /r` and `36 C5 /r` select SS for LES and LDS. `26 C4 /r` selects the original ES for LES only. |
 | [Absent coprocessor](runtime.md#absent-coprocessor) | Bare WAIT (`9B`) and ESC (`D8`–`DF`, all ModR/M forms). Memory forms read one checked word. No floating-point results. |
 | DS override | [MOV DS:m16,r16](runtime.md#ds-word-register-store) (`3E 89 /r`, memory only). `3E E8 cw` calls a relative near target using SS for the return word. `3E C7 /0` writes a checked memory word through DS including BP-based forms |
-| [CS memory overrides](runtime.md#cs-word-stores) | For explicit operands `2E` requires memory. The separate [CS byte load](runtime.md#directional-loads) uses SI. Explicit forms include SUB byte immediate (80 /5), MOV byte immediate (C6 /0), store r8 or r16, store DS, load r16 (`8B /r`), ES or DS, POP a word or JMP near indirect. Also CMP r8,m8 (3A), [CMP r16,CS:m16](runtime.md#cs-word-comparison) (3B), ADD and SUB r16,m16 (03 and 2B), ADD and CMP m16 with sign-extended imm8 (83 /0 and /7) and DEC m16 (FF /1). Includes BP-based addresses |
+| [CS memory overrides](runtime.md#cs-word-stores) | For explicit operands `2E` requires memory. The separate [CS byte load](runtime.md#directional-loads) uses SI. Explicit forms include SUB byte immediate (80 /5), MOV byte immediate (C6 /0), store r8 or r16, store DS, load r16 (`8B /r`), ES or DS, POP a word, CALL or JMP near indirect. Also CMP r8,m8 (3A), [CMP r16,CS:m16](runtime.md#cs-word-comparison) (3B), ADD and SUB r16,m16 (03 and 2B), ADD and CMP m16 with sign-extended imm8 (83 /0 and /7) and DEC m16 (FF /1). Includes BP-based addresses |
 | Sign extension | `CBW` (`98`) copies AL bit 7 into every bit of AH, preserving AL. `CWD` (`99`) fills DX with AX bit 15, preserving AX. Both preserve all flags. |
 | Register exchange | `XCHG r8,r8` (`86 /r`) and `XCHG r16,r16` (`87 /r`) with `mod=11b`; `XCHG AX,r16` (`90`–`97`, including `90` NOP) |
 | [Memory exchange](runtime.md#exchanging-a-register-and-memory) | Unprefixed `XCHG m16,r16` (`87 /r`, all 24 memory forms × 8 registers). No byte memory exchange or `LOCK`. |
@@ -63,7 +63,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Register complement](runtime.md#register-complement) | Unprefixed `NOT r16` (`F7 /2` with `mod=11b`, `F7 D0`–`F7 D7`) |
 | [Register negation](runtime.md#register-negation) | Unprefixed `NEG r16` (`F7 /3` with `mod=11b`, `F7 D8`–`F7 DF`) |
 | Relative control flow | Short and near relative `JMP` (`EB`, `E9`), all short `Jcc`, `LOOP`, `LOOPE`, `LOOPNE`, `JCXZ` |
-| [Near indirect call](runtime.md#near-indirect-calls) | Unprefixed `CALL r/m16` (`FF /2`), absolute offset from a register or a DS or BP-based SS word. The ES override `26 FF /2` reads a memory word through ES. Both push only the fall-through IP. |
+| [Near indirect call](runtime.md#near-indirect-calls) | Unprefixed `CALL r/m16` (`FF /2`), absolute offset from a register or a DS or BP-based SS word. The ES and CS overrides (`26 FF /2` and `2E FF /2`) read memory through the selected segment. All push only the fall-through IP. |
 | [Near indirect jump](runtime.md#near-indirect-jumps) | Unprefixed `JMP r/m16` (`FF /4`), absolute offset from a register or a DS or BP-based SS word. Only IP changes. |
 | [Relative input position](runtime.md#relative-input-position) | DOS INT 21h AX=4201h, signed CX:DX through an open stdin alias. Other AH=42h origins return a guest error. |
 | [Switch character](runtime.md#dos-switch-character) | INT 21h AX=3700h queries the fixed DOS option prefix. |
@@ -269,6 +269,11 @@ The [segment probe](../../tests/fixtures/test-segments.asm) starts with `MOV DX,
 The [absent coprocessor probe](../../tests/fixtures/test-escape.asm) brackets
 register and BP-relative memory escapes with WAIT. It checks carry, the
 unchanged zero stack word, the absence branch and restored SP.
+
+The [CS CALL probe](../../tests/fixtures/test-cs-call-word.asm) executes
+`2E FF 97 7C 4C` at 4B04h with BX=000Ch. CS:4C88h holds 4CD4h.
+The callee observes 4B09h on the odd SS stack and returns. A BP call
+uses the same CS word despite separate DS and SS failure targets.
 
 The [DS store probe](../../tests/fixtures/test-ds-store-word.asm) executes
 `3E 89 56 68` at 010Fh. DX supplies 4BB1h at odd DS:014Dh. The probe checks

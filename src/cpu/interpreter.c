@@ -1065,13 +1065,17 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                         goto fault;
                     continue;
                 }
-                if (modrm.reg != 4)
+                if (modrm.reg != 2 && modrm.reg != 4)
                     goto unsupported;
                 if (!guest_read16(memory, cpu->cs, modrm.offset, &target)) {
                     stop = CPU_MEMORY;
                     goto fault;
                 }
-                if (!set_target(memory, cpu, target))
+                if (modrm.reg == 2) {
+                    stop = call_near(cpu, memory, target);
+                    if (stop != CPU_OK)
+                        goto fault;
+                } else if (!set_target(memory, cpu, target))
                     goto fetch_fault;
             } else if (next == 0x8f) {
                 if (modrm.reg != 0)

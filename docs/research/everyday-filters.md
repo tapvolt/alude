@@ -701,3 +701,16 @@ were equal, so this run alone cannot distinguish correct override handling
 from a store through the default stack segment. The
 [synthetic store probe](../../tests/fixtures/test-ds-store-word.asm)
 uses distinct segments and checks the adjacent bytes.
+
+### A call inside the software handler
+
+At `5ea569c`, COUNT and BLANK cleared the DS store and stopped at IP
+4B04h on the CS override. Each 256 KiB host run passed the PSP and
+echo probes, returned 10 and produced empty stdout. Both cases still
+differed from FreeDOS.
+
+A separate COUNT diagnostic reached 0FEF:4A5Ah on INT 37h. Before IRET
+the guest issued a near call through CS:[BX+4C7Ch]. With BX=000Ch,
+CS:4C88h contained 4CD4h. The next IP was 4B09h. The
+[synthetic near call](../../tests/fixtures/test-cs-call-word.asm)
+uses independent DS and SS decoys to check the segment selection.

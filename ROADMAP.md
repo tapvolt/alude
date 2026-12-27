@@ -502,6 +502,8 @@
 
 - [x] Store [a register word through DS](docs/architecture/runtime.md#ds-word-register-store) for BWK awk at 5708h (`3E 89 56 68`).
 
+- [x] Read [near CALL targets through CS](docs/architecture/runtime.md#near-indirect-calls) for BWK awk's installed handler at 4B04h (`2E FF /2`).
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.

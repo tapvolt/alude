@@ -1050,6 +1050,64 @@ static void es_direct_word(void)
     }
 }
 
+static void cs_indirect_call(void)
+{
+    GuestMemory map = split_map();
+    map.length = 0x5000;
+    Cpu cpu = split_cpu;
+    cpu.ip = 0x4b04;
+    cpu.reg[BX] = 12;
+    memcpy(segment + 0x4a04, "\x2e\xff\x97\x7c\x4c", 5);
+    assert(guest_write16(&map, cpu.cs, 0x4c88, 0x4cd4));
+    segment[0x4bd4] = 0xc3;
+    Cpu expected = cpu;
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip = 0x4cd4;
+    expected.reg[SP] = 0x301;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0x3200, "[\x09\x4b]", 4));
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip = 0x4b09;
+    expected.reg[SP] = 0x303;
+    check_cpu(&cpu, &expected);
+
+    for (unsigned alias = 0; alias < 2; ++alias) {
+        map = split_map();
+        cpu = split_cpu;
+        memcpy(segment, "\x2e\xff\x56\0", 4);
+        segment[0x20] = 0xc3;
+        if (alias)
+            cpu.ss = cpu.cs;
+        assert(guest_write16(&map, cpu.cs, cpu.reg[BP], 0x120));
+        expected = cpu;
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.ip = 0x120;
+        expected.reg[SP] -= 2;
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment + 0x200, alias ? "[\x04\x01]" : "[\x20\x01]", 4));
+        assert(!memcmp(segment + 0x3200, alias ? "[Ss]" : "[\x04\x01]", 4));
+        assert(!memcmp(segment + 0x1200, "[Dd]", 4));
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.ip = 0x104;
+        expected.reg[SP] += 2;
+        check_cpu(&cpu, &expected);
+    }
+    map = split_map();
+    map.length = 0x3202;
+    memcpy(segment, "\x2e\xff\x56\0", 4);
+    assert(guest_write16(&map, split_cpu.cs, 0x301, 0x120));
+    cpu = split_cpu;
+    assert(step(&cpu, map) == CPU_MEMORY);
+    check_cpu(&cpu, &split_cpu);
+    assert(!memcmp(segment + 0x3200, "[Ss]", 4));
+    assert(!memcmp(segment + 0x200, "[\x20\x01]", 4));
+}
+
 static void es_indirect_call(void)
 {
     /* BX+2 selects ES:0008. BP+0 selects an odd ES offset. */
@@ -4774,8 +4832,8 @@ static void unsupported_word_prefixes(uint8_t op, uint8_t modrm)
         const uint8_t code[] = {prefixes[i], op, modrm, 1, 3};
         if (prefixes[i] == 0x3e && op == 0xc7)
             continue;
-        if (prefixes[i] == 0x2e && (op == 0x8f || (op == 0xff && (modrm == 0x26 || modrm == 0x0e))))
-            continue; /* POP, DEC and near JMP support CS memory. */
+        if (prefixes[i] == 0x2e && (op == 0x8f || (op == 0xff && (modrm == 0x26 || modrm == 0x16 || modrm == 0x0e))))
+            continue; /* POP, DEC, near CALL and JMP support CS memory. */
         memcpy(segment, code, sizeof code);
         size_t budget = 2;
         uint8_t value = 0;
@@ -6055,6 +6113,11 @@ static void split_faults(void)
         {{0x8e, 0x56, 0}, 3, 0x303, 0x3202, CPU_MEMORY}, /* low byte only */
         {{0x8e, 0x16, 1, 3}, 4, 0x303, 0x1202, CPU_MEMORY}, /* SS from short DS:0301 */
         {{0x8e, 0x3e, 0xff, 0xff}, 4, 0x303, 4, CPU_UNSUPPORTED}, /* reserved */
+        {{0x2e, 0xff, 0x97, 0x7c, 0x4c}, 5, 0x303, 0x303, CPU_MEMORY},
+        {{0x2e, 0xff, 0x56, 0}, 4, 0x303, 0x202, CPU_MEMORY},
+        {{0x2e, 0xff, 0x16, 1, 3}, 5, 0x303, 0x3202, CPU_FETCH},
+        {{0x2e, 0xff, 0xd0}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x2e, 0xff, 0x36, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
         {{0x2e, 0xff, 0x26, 1}, 4, 0x301, 4, CPU_FETCH},
         {{0x2e, 0xff, 0x26, 1, 3}, 5, 0x301, 0x202, CPU_MEMORY},
         {{0x2e, 0xff, 0x26, 1, 3}, 5, 0x301, 0x3203, CPU_FETCH},
@@ -10442,6 +10505,7 @@ int main(void)
     ds_store_al();
     es_store_al();
     es_direct_word();
+    cs_indirect_call();
     es_indirect_call();
     push_immediate_byte();
     es_store_segment();

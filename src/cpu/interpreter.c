@@ -1086,14 +1086,18 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                     goto fetch_fault;
                 if (stop != CPU_OK)
                     goto fault;
-            } else if ((modrm.is_memory && modrm.reg != 4 && modrm.reg != 6) ||
-                       (op == 0xf6 && modrm.reg != 2)) {
-                goto unsupported;
-            } else if (modrm.reg == 0) { /* TEST r16,imm16 */
+            } else if (modrm.reg == 0) { /* TEST r/m16,imm16 */
                 uint16_t immediate;
                 if (!fetch_word(memory, cpu->cs, &cpu->ip, &immediate))
                     goto fetch_fault;
-                flags_logic(cpu, cpu->reg[modrm.rm] & immediate, 16);
+                unsigned source;
+                stop = read_rm(cpu, memory, mode, &modrm, 16, &source);
+                if (stop != CPU_OK)
+                    goto fault;
+                flags_logic(cpu, source & immediate, 16);
+            } else if ((modrm.is_memory && modrm.reg != 4 && modrm.reg != 6) ||
+                       (op == 0xf6 && modrm.reg != 2)) {
+                goto unsupported;
             } else if (modrm.reg == 2) { /* NOT preserves all flags. */
                 unsigned bits = op == 0xf6 ? 8u : 16u;
                 write_reg(cpu, modrm.rm, bits, ~read_reg(cpu, modrm.rm, bits));

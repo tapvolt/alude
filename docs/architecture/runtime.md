@@ -408,7 +408,7 @@ Unprefixed `F6 /0` tests a byte register (including AH through BH) or a checked 
 
 `26 F6 /0 ib` selects live ES for all 24 memory forms, including BP. Decode the entire displacement before rejecting register forms and other fields with `CPU_UNSUPPORTED` at the prefix. For a valid form fetch the mask through CS before checking the source under the active data policy. Apply the same byte TEST flags as above. There is no write or writable borrow. Fetch and memory faults preserve the prefix IP, registers, FLAGS and memory. The prefix costs one unit for the whole instruction.
 
-Unprefixed `TEST r16,imm16` (`F7 /0`, `mod=11b`) sets SF, ZF and PF from the word AND, clears CF, OF and AF, and leaves the register and all other flags intact. The immediate is fetched as a checked little-endian word through CS. Reject memory forms after ModR/M and displacement decode, before data access.
+Unprefixed `TEST r/m16,imm16` (`F7 /0`) fetches the complete little-endian mask through CS before reading the register or checked word through DS (SS for BP addressing). A truncated displacement or mask gives `CPU_FETCH` even if the source is unmapped. A missing data byte gives `CPU_MEMORY`. Both faults restore the opcode IP and preserve registers, flags and memory. Success sets SF, ZF and PF from the word AND, clears CF, OF and AF, and preserves all other flags and both operands. The data read policy applies without a writable borrow.
 
 ## ES and FLAGS stack operations
 

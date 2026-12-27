@@ -5568,7 +5568,11 @@ static void split_faults(void)
         {{0xf6, 0x06, 1, 3, 1}, 5, 0x303, 0x1201, CPU_MEMORY},
         {{0xf6, 0xc8}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0xf6, 0x14}, 2, 0x303, 2, CPU_UNSUPPORTED},
-        {{0xf7, 0x04}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0xf7, 0x06, 1, 3, 0, 2}, 6, 0x303, 0x1202, CPU_MEMORY},
+        {{0xf7, 0x46, 0, 0, 2}, 5, 0x303, 0x3202, CPU_MEMORY},
+        {{0xf7, 0x84, 2, 0, 0, 2}, 6, 0x303, 6, CPU_MEMORY},
+        {{0xf7, 0x0c}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x26, 0xf7}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x26, 0xa2, 1, 3}, 4, 0x303, 0x2201, CPU_MEMORY},
         {{0x36, 0x89, 0xa6, 0, 0}, 5, 0x303, 0x3202, CPU_MEMORY},
         {{0x36, 0x89, 0x26, 0xff, 0xff}, 5, 0x303, 0x3203, CPU_MEMORY},
@@ -8716,7 +8720,6 @@ static void f7_faults(void)
         {3, {0xf7, 0x5a, 0xfa}},       /* NEG [BP+SI-6] */
         {4, {0xf7, 0x9c, 2, 0}},       /* NEG [SI+disp16] */
         {4, {0xf7, 0x1e, 0xff, 0xff}}, /* NEG [FFFFh] */
-        {4, {0xf7, 0x84, 2, 0}},       /* /0 requires disp16 but no immediate here */
         {2, {0xf7, 0xc8}},
         {2, {0xf6, 0x24}}, {2, {0xf7, 0x2c}}, {2, {0xf7, 0xe8}}, {2, {0xf6, 0xf0}}, {2, {0xf7, 0x3f}}, {2, {0xf7, 0xf8}},
         {2, {0xf6, 0x14}}, {3, {0xf0, 0xf7, 0xd0}}, {3, {0xf3, 0xf7, 0xd0}},
@@ -8735,7 +8738,7 @@ static void f7_faults(void)
         uint8_t value = 0;
         memcpy(segment + COM_ENTRY, forms[i].bytes, forms[i].length);
         if (forms[i].bytes[0] == 0xf7) {
-            /* Stop at the last encoding byte: no data or /0 immediate mapped. */
+            /* Stop at the last encoding byte: no data mapped. */
             for (; memory.length <= COM_ENTRY + forms[i].length; ++memory.length) {
                 int complete = memory.length == COM_ENTRY + forms[i].length;
                 budget = 2;
@@ -9287,6 +9290,42 @@ static void es_test_byte_immediate(void)
     check_cpu(&cpu, &expected);
 }
 
+static void test_word_immediate(void)
+{
+    static const struct {
+        uint8_t code[6], length;
+        uint16_t source, flags;
+    } cases[] = {
+        {{0xf7, 0x06, 1, 3, 0, 2}, 6, 0x0200, CPU_FLAG_PF},
+        {{0xf7, 0x06, 1, 3, 0, 2}, 6, 0xfdff, CPU_FLAG_ZF | CPU_FLAG_PF},
+        {{0xf7, 0x46, 0, 1, 0x80}, 5, 0x8001, CPU_FLAG_SF},
+        {{0xf7, 0xc0, 0xff, 0}, 4, 0x1234, 0} /* AL=34h has odd parity */
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        cpu.flags |= CPU_FLAG_IF | CPU_FLAG_DF;
+        Cpu expected = cpu;
+        memcpy(segment, cases[i].code, cases[i].length);
+        uint16_t source_segment = cases[i].code[1] == 0x46 ? cpu.ss : cpu.ds;
+        if (cases[i].code[1] == 0xc0)
+            map.length = cases[i].length; /* Register TEST needs no data mapping. */
+        else
+            assert(guest_write16(&map, source_segment, 0x301, cases[i].source));
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.ip += cases[i].length;
+        expected.flags = (expected.flags & ~0x08d5u) | cases[i].flags;
+        check_cpu(&cpu, &expected);
+        uint16_t word;
+        if (cases[i].code[1] != 0xc0) {
+            assert(guest_read16(&map, source_segment, 0x301, &word) && word == cases[i].source);
+            assert(segment[0x1200] == '[' && segment[0x1203] == ']');
+            assert(segment[0x3200] == '[' && segment[0x3203] == ']');
+        }
+        assert(!memcmp(segment, cases[i].code, cases[i].length));
+    }
+}
+
 static void test_byte_immediate(void)
 {
     GuestMemory map = split_map();
@@ -9717,6 +9756,7 @@ int main(void)
     shift_ch_by_cl();
     es_word_add();
     es_test_byte_immediate();
+    test_word_immediate();
     test_byte_immediate();
     sbb_word_destinations();
     adc_word_sources();

@@ -788,3 +788,16 @@ SS load, with FLAGS unchanged at 0282h. At 0FEF:2DE5h the guest compared
 DX=2002h with AX=2000h. Both operands are registers. ES therefore selects
 no data address. The [register comparison probe](../../tests/fixtures/test-es-reg-cmp.asm)
 checks JAE with an unmapped ES, reversed operands and equal operands.
+
+### Comparing DX with a stack-segment word
+
+At `9212813`, COUNT and BLANK passed the PSP and stdin probes in separate
+256 KiB host runs. Both stopped with unsupported prefix 36h at IP D2C3h
+and returned 10 with empty stdout. The score remained 0 of 2.
+
+A separate COUNT trace confirmed that the earlier register comparison
+cleared CF and JAE took the branch to 2DEDh. At 0FEF:D2C3h, DX was zero
+and SS:8FB0h held 000Ah. Comparing DX minus that word should set carry.
+The [SS word source fixture](../../tests/fixtures/test-ss-cmp-source.asm)
+uses different values in DS, SS and ES so a wrong segment changes the
+branch result.

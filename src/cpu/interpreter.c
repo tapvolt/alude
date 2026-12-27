@@ -642,7 +642,7 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         return lods(cpu, memory, cpu->es, 2, mode);
     if (next == 0xac)
         return lods(cpu, memory, prefix == 0x36 ? cpu->ss : cpu->es, 1, mode);
-    if (next == 0x8b) { /* MOV r16,SS:m16 or MOV r16,ES:m16 */
+    if (next == 0x8b || next == 0x3b) { /* MOV or CMP r16 through SS or ES */
         if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
             return CPU_FETCH;
         return word_source(cpu, memory, mode, prefix == 0x36 ? cpu->ss : cpu->es, next, modrm);
@@ -716,7 +716,7 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
     if (prefix != 0x26 || (next != 0x01 && next != 0x02 && next != 0x03 && next != 0x13 && next != 0x8a && next != 0xc7 &&
                            next != 0x80 &&
                            next != 0x38 && next != 0x39 && next != 0x3a &&
-                           next != 0x0b && next != 0x2b && next != 0x3b &&
+                           next != 0x0b && next != 0x2b &&
                            next != 0xc6 &&
                            next != 0xd1 && next != 0xf6 && next != 0xfe && next != 0xff))
         return CPU_UNSUPPORTED;
@@ -769,7 +769,7 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         return modrm.reg == 2 ? call_near(cpu, memory, word) : push_word(cpu, memory, word);
     }
     if (next == 0x03 || next == 0x13 || next == 0x0b || next == 0x2b ||
-        next == 0x39 || next == 0x3b) {
+        next == 0x39) {
         return word_source(cpu, memory, mode, cpu->es, next, modrm);
     }
     if (next == 0x02 || next == 0x8a) { /* ADD or MOV r8,ES:m8 */

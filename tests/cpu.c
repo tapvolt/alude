@@ -1467,6 +1467,65 @@ static void es_store_segment(void)
     }
 }
 
+static void ss_push_word(void)
+{
+    GuestMemory map = split_map();
+    map.length = 0xc000;
+    Cpu cpu = split_cpu;
+    cpu.ip = 0x2dff;
+    cpu.reg[SP] = 0x90e2;
+    Cpu expected = cpu;
+    memcpy(segment + 0x2cff, "\x36\xff\x36\xd2\x83", 5);
+    memcpy(segment + 0x92d1, "[Dd]", 4);
+    memcpy(segment + 0xa2d1, "[Ee]", 4);
+    memcpy(segment + 0xb2d1, "[\xa3\x2e]", 4);
+    memcpy(segment + 0xbfdf, "[..]", 4);
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip += 5;
+    expected.reg[SP] -= 2;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0x92d1, "[Dd]", 4));
+    assert(!memcmp(segment + 0xa2d1, "[Ee]", 4));
+    assert(!memcmp(segment + 0xb2d1, "[\xa3\x2e]", 4));
+    assert(!memcmp(segment + 0xbfdf, "[\xa3\x2e]", 4));
+
+    /* At odd SP-2, overlap the source on either side or exactly. */
+    for (unsigned i = 0; i < 3; ++i) {
+        map = split_map();
+        map.length++;
+        cpu = split_cpu;
+        cpu.reg[BX] = 0x300 + i;
+        memcpy(segment, "\x36\xff\x37", 3);
+        memcpy(segment + 0x3200, "abcd", 4);
+        expected = cpu;
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.ip += 3;
+        expected.reg[SP] -= 2;
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", "[Ee]", i == 0 ? "aabd" : i == 1 ? "abcd" : "acdd");
+    }
+
+    cpu = copy_cpu;
+    cpu.reg[SP] = 0;
+    cpu.reg[BP] = 0xfffe;
+    expected = cpu;
+    memcpy(wide + COM_ENTRY, "\x36\xff\x76\0\x36\xff\x76\x01", 8);
+    memcpy(wide + 0xfffd, "[XY]", 4);
+    wide[0] = '!';
+    assert(step(&cpu, wide_map) == CPU_BUDGET);
+    expected.ip += 4;
+    expected.reg[SP] = 0xfffe;
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, wide_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0xfffd, "[XY]", 4) && wide[0] == '!');
+}
+
 static void es_push_word(void)
 {
     GuestMemory map = split_map();
@@ -5297,6 +5356,8 @@ static void unsupported_word_prefixes(uint8_t op, uint8_t modrm)
         const uint8_t code[] = {prefixes[i], op, modrm, 1, 3};
         if ((prefixes[i] == 0x3e && op == 0xc7) || (prefixes[i] == 0x36 && op == 0x0e))
             continue;
+        if (prefixes[i] == 0x36 && op == 0xff && modrm == 0x36)
+            continue; /* PUSH through SS */
         if (prefixes[i] == 0x2e && (op == 0x8f || (op == 0xff && (modrm == 0x26 || modrm == 0x16 || modrm == 0x36 || modrm == 0x0e))))
             continue; /* POP, DEC, PUSH, near CALL and JMP support CS memory. */
         memcpy(segment, code, sizeof code);
@@ -6475,7 +6536,12 @@ static void split_faults(void)
         {{0x26, 0xff, 0x9e, 0, 0}, 5, 0x303, 0x2203, CPU_MEMORY},
         {{0x26, 0xff, 0xd8}, 3, 0x303, 3, CPU_UNSUPPORTED},
         {{0x2e, 0xff, 0x1e, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
-        {{0x36, 0xff}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x36, 0xff, 0x36, 1, 3}, 5, 0x303, 0x3202, CPU_MEMORY},
+        {{0x36, 0xff, 0x77, 0}, 4, 0x303, 0x2f05, CPU_MEMORY},
+        {{0x36, 0xff, 0x76, 0}, 4, 0x304, 0x3203, CPU_MEMORY},
+        {{0x36, 0xff, 0x37}, 3, 1, 0x3203, CPU_MEMORY},
+        {{0x36, 0xff, 0xf4}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x36, 0xff, 0x3f}, 3, 0x303, 3, CPU_UNSUPPORTED},
         {{0xff, 0x26, 1, 3}, 4, 0x303, 0x1201, CPU_MEMORY}, /* no DS source bytes */
         {{0xff, 0x26, 1, 3}, 4, 0x303, 0x1202, CPU_MEMORY}, /* low byte only */
         {{0xff, 0x66, 0}, 3, 0x303, 0x3201, CPU_MEMORY},   /* no SS source bytes */
@@ -6490,7 +6556,7 @@ static void split_faults(void)
         {{0xff, 0x2e, 1, 3}, 4, 0x303, 0x1204, CPU_MEMORY},
         {{0x26, 0xff, 0x2e, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
         {{0x2e, 0xff, 0x2e, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
-        {{0x36, 0xff}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x36, 0xff, 0x2f}, 3, 0x303, 3, CPU_UNSUPPORTED},
         {{0xe8, 0xfc, 0xff}, 3, 0x303, 0x3202, CPU_FETCH},  /* bad CALL target and stack */
         {{0xe8, 0xfd, 0xff}, 3, 0x303, 0x3202, CPU_MEMORY}, /* valid target */
         {{0xc2, 6, 0}, 3, 0x301, 0x3202, CPU_MEMORY},      /* RET: incomplete word */
@@ -8394,7 +8460,7 @@ static void lodsb_prefix_faults(uint8_t prefix)
     map = limited(split_map(), 2);
     segment[0] = prefix;
     for (unsigned next = 0; next < 256; ++next) {
-        if (next == 0xac || next == 0xc4 || (prefix == 0x36 && (next == 0x0e || next == 0xf7 || next == 0x3b || next == 0x83 || next == 0xc5 || next == 0xa1 || next == 0xa3 || next == 0x88 || next == 0x8b || next == 0x8c || next == 0x8e || next == 0x89)) || (prefix == 0x26 &&
+        if (next == 0xac || next == 0xc4 || (prefix == 0x36 && (next == 0xff || next == 0x0e || next == 0xf7 || next == 0x3b || next == 0x83 || next == 0xc5 || next == 0xa1 || next == 0xa3 || next == 0x88 || next == 0x8b || next == 0x8c || next == 0x8e || next == 0x89)) || (prefix == 0x26 &&
             (next == 0xad || next == 0x01 || next == 0x02 || next == 0x03 || next == 0x13 || next == 0x89 || next == 0x8a || next == 0xc7 ||
              next == 0x80 || next == 0x81 || next == 0x83 || next == 0x38 || next == 0x3a || next == 0x8b || next == 0x8e ||
              next == 0x0b || next == 0x2b || next == 0x39 || next == 0x3b || next == 0xc6 || next == 0x88 || next == 0xd1 || next == 0xf6 || next == 0xfe || next == 0xff ||
@@ -11087,6 +11153,7 @@ int main(void)
     es_indirect_call();
     push_immediate_byte();
     es_store_segment();
+    ss_push_word();
     es_push_word();
     ss_byte_register();
     es_byte_register();

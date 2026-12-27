@@ -827,3 +827,16 @@ with an SS override. The two-byte instruction has no ModR/M byte. It should
 save 0210h at SS:90ECh and resume at 2552h. The
 [stack probe](../../tests/fixtures/test-ss-push-cs.asm) checks the pushed
 value, carry and SP with an odd stack address.
+
+### Reading a word before pushing it
+
+At `8b8528f`, both isolated 256 KiB host rows passed PSP and input probes
+and reached 2DFFh. The SS override there stopped both with status 10 and
+empty stdout. The result stayed 0 of 2.
+
+A separate COUNT trace checked the saved CS at SS:90ECh and the return IP
+2556h at SS:90EAh after the near CALL to 2DF0h. At 0210:2DFFh the guest
+requested a push from SS:83D2h. That word held 2EA3h, while both DS and ES
+gave zero at the same offset. The
+[SS word push probe](../../tests/fixtures/test-ss-push-word.asm) checks
+the segment choice with distinct data and checks SP after popping the word.

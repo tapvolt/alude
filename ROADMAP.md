@@ -512,6 +512,7 @@
 - [x] [Compare a word register against SS memory](docs/architecture/runtime.md#ss-word-comparison) for BWK awk at D2C3h (`36 3B 17`).
 - [x] [Divide DX:AX by a checked SS word](docs/architecture/runtime.md#unsigned-word-division) for BWK awk at D2CFh (`36 F7 37`).
 - [x] Accept [PUSH CS with a redundant SS prefix](docs/architecture/runtime.md#saving-cs) at BWK awk 2550h (`36 0E`).
+- [x] Support [PUSH word from SS memory](docs/architecture/runtime.md#pushing-a-register-or-memory-word) at BWK awk 2DFFh (`36 FF 36 D2 83`).
 
 ## Later, not implemented
 

@@ -33,7 +33,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Byte comparison](runtime.md#execution-bounds) | Bare `CMPSB` (`A6`, independent of CX) and `REPE CMPSB` (`F3 A6`), DS:SI compared with ES:DI |
 | [Byte table lookup](runtime.md#byte-table-lookup) | Bare `XLAT` (`D7`), checked DS:[BX+unsigned AL], AL only, FLAGS preserved. |
 | [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) through DS:SI; `ES:LODSB` (`26 AC`, AL) and `ES:LODSW` (`26 AD`, AX) through ES:SI, `CS:LODSB` (`2E AC`, AL) through CS:SI and `SS:LODSB` (`36 AC`, AL) through SS:SI |
-| [Word pushes](runtime.md#pushing-a-register-or-memory-word) | Unprefixed `PUSH imm8` (`6A ib`, sign-extended word, 80186+), `PUSH r16` (`50`–`57`) and `PUSH r/m16` (`FF /6`), all eight registers and all 24 memory forms |
+| [Word pushes](runtime.md#pushing-a-register-or-memory-word) | Unprefixed `PUSH imm8` (`6A ib`, sign-extended word, 80186+), `PUSH r16` (`50`–`57`) and `PUSH r/m16` (`FF /6`), all eight registers and all 24 memory forms. `36 FF /6` reads the source through SS in all 24 memory forms |
 | [ES and FLAGS stack operations](runtime.md#es-and-flags-stack-operations) | Unprefixed `PUSH ES` (`06`), `POP ES` (`07`) and `PUSHF` (`9C`) |
 | Stack and calls | `PUSH SS` (`16`), `POP r16` (`58`–`5F`), [PUSH CS](runtime.md#saving-cs) (`0E` or `36 0E`), [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL` (`E8`), near `RET`, `RET imm16` |
 | [Interrupt return](runtime.md#interrupt-return) | Bare `IRET` (`CF`) restores checked IP, CS and defined FLAGS from SS:SP. TF has no single-step delivery. |
@@ -87,7 +87,7 @@ ignores incoming ZF. Each successful read sets the six arithmetic flags as
 for AL minus the byte, moves DI by ±1 according to DF with 16-bit wrap and
 decrements CX. Stop at CX=0 or on a match for REPNE or mismatch for REPE, retaining the last comparison flags.
 
-`F2` accepts only `AE`, `F3` only `A4`, `A5`, `A6`, `AA`, `AB`, `AE` or `AF`, `36` only `0E`, `AC`, `A1`, `A3` or memory forms of `F7 /6`, `3B /r`, `83 /7`, `89 /r`, `8C /2` and `8C /3`, and `26` only `AC` or the
+`F2` accepts only `AE`, `F3` only `A4`, `A5`, `A6`, `AA`, `AB`, `AE` or `AF`, `36` only `0E`, `AC`, `A1`, `A3` or memory forms of `FF /6`, `F7 /6`, `3B /r`, `83 /7`, `89 /r`, `8C /2` and `8C /3`, and `26` only `AC` or the
 ES memory forms listed above. A missing
 follower gives `CPU_FETCH`; any other follower gives `CPU_UNSUPPORTED` at
 the prefix before accessing data. Unsupported forms include
@@ -309,6 +309,11 @@ indices and CX=12 before printing `CMPSB OK` with CRLF.
 The [ES direct store probe](../../tests/fixtures/test-es-store-ax.asm) writes
 AX=9148h using `26 A3 E2 85`. It checks carry, AX, both adjacent guards
 and independent DS and SS words at 85E2h before printing `ES STORE AX OK`.
+
+The [SS PUSH probe](../../tests/fixtures/test-ss-push-word.asm) executes
+`36 FF 36 D2 83` at 010Eh with SP=90E2h. It pops 2EA3h, checks carry,
+repeats through odd BP, checks DS and ES decoys via BX and prints
+`SS PUSH WORD OK` plus CRLF.
 
 The [CS PUSH probe](../../tests/fixtures/test-cs-push-word.asm) executes
 `2E FF B7 9B 4D` at 4B1Ch. BX=0052h selects the odd word at CS:4DEDh.

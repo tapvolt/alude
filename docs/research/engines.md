@@ -168,3 +168,17 @@ media, emulator and Kickstart ROM have separate terms.
 Keep downloads, disassembly, guest drives and captures outside this checkout.
 Use original probes in the build. No upstream program, source or include file
 is needed to build or distribute ALUDE. See the [inventory and comparison](msdos-2.md).
+
+## Everyday text filters
+
+External research only. The FreeDOS 1.4 [XGREP 1.03a package](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/unix/xgrep.zip)
+lists the Zero Clause BSD licence. The [DOSUTIL 2012a package](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/util/dosutil.zip)
+lists EUPL 1.1 for the collection containing TR, FAM and PRINTF.
+Keep the original archives, source and executables outside the tree.
+Review individual notices and redistribution obligations before bundling.
+The [first-run report](everyday-filters.md) pins the four extracted COM files.
+
+| Archive | SHA-256 |
+|---|---|
+| dosutil.zip | `33d57d1d3c4573f68c72dcd9a519fb38e9d946c78ea7060748fd927e779daa9c` |
+| xgrep.zip | `66263984c1fc73148eb81799cc0bc4ff1c6085044e0de2df9a57ad300c71a5ef` |

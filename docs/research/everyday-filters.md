@@ -1,0 +1,85 @@
+# Everyday text filters
+
+## First run on the host
+
+At revision `3ac4adf`, **0 of 4** programs matched the reference on their
+first launch. Three stopped on the same word test in memory. The fourth
+stopped on a single-bit rotate. This small sample includes three programs
+from one package, so the shared failure may reflect a common startup
+library. It measures these four invocations only.
+
+All cases used the same 29 bytes from a seekable input file,
+`Alpha 12\r\nBeta 34\r\nAlpha 56\r\n`. The comparison uses raw bytes and
+the immediate DOS exit code. In the table, command tails omit a leading
+space and two trailing spaces preserved from FreeCOM redirection.
+
+| Program and guest arguments | FreeDOS stdout | DOS exit | First ALUDE stop |
+|---|---|---:|---|
+| `XGREP.COM Alpha` | `Alpha 12\r\nAlpha 56\r\n` | 0 | `0629h` ROL BL,1 |
+| `TR.COM a A` | `AlphA 12\r\r\nBetA 34\r\r\nAlphA 56\r\r\n` | 0 | `0D07h` TEST word [29C2h],0200h |
+| `FAM.COM \F2` | `\r\n\r\n\r\n` | 0 | `1D73h` TEST word [3E88h],0200h |
+| `PRINTF.COM [s]` | `[s]` | 0 | `0E57h` TEST word [2A02h],0200h |
+
+FreeCOM stripped the percent sign from `[%s]` in the batch command.
+The PSP probe established the literal `[s]` seen by the guest, which
+ALUDE replayed. This row tests literal output only. FAM's selected field
+was absent. Keep the blank lines and TR's extra CR in the comparison.
+
+For the independent DOS reference, use the [isolated FreeDOS setup](tee-reference.md)
+with a new floppy image per invocation. Record the executable hash,
+the echoed input and status 7, the raw command tail and status 9, and
+both batch markers. Save the redirected output and capture ERRORLEVEL
+immediately after the utility. The captures have no separate DOS stderr.
+
+The host used fixed 128 KiB conventional RAM, a private HOME and independent
+PSP and stdin controls before each utility. All four exited 10 with empty
+stdout and an unsupported opcode on stderr. The offsets above use the
+reported IP and the pinned COM file at origin 0100h. Each isolated host
+launch had a 25-second timeout and 64 KiB per output stream. File and
+socket denial probes ran before execution. Retain the initial score after
+fixes and count timeouts separately within the original four.
+
+### Reproduce the host comparison
+
+Build the host CLI and the PSP and stdin fixtures with `make test`.
+Set MinRAM and MaxRAM to 128 in the private configuration. Use a fresh
+working directory for each case and a separate process for each control.
+Pass the command name by itself as the first argument. Split the switches
+and words on spaces but keep two extra spaces inside the final argument.
+For example, use `TR.COM a 'A  '` after the ALUDE executable in an isolated
+POSIX shell. Capture stdout and stderr separately and save the return
+code before comparing. The PSP control should end with CR, byte 31h and
+the exclusive program end 2000h in little-endian order.
+
+## External files
+
+The [FreeDOS 1.4 archive](engines.md#everyday-text-filters) supplied these
+COM files. Keep them outside the checkout. Static inspection of direct
+control flow from 0100h found no later integer instructions on the paths
+examined. Indirect transfers leave CPU coverage open.
+
+| Member | Bytes | SHA-256 |
+|---|---:|---|
+| `BIN/TR.COM` | 11680 | `2c8f60ee5288377fd1cb34fa2be185850c94641a4009e801194265774e8e5f06` |
+| `BIN/FAM.COM` | 17696 | `e9ed7b9c215e50dd58549953258dea84bc07b7f01b3cd4f2b27a4a0b19372529` |
+| `BIN/PRINTF.COM` | 11160 | `05006447037c2885dfadf732c9cf89c98c392c86edf3aa453e95dc93711c00bd` |
+| `BIN/XGREP.COM` | 3380 | `f67e4785ba34b676716aab8e1ea30d1057bab9c62bb979cd9d7d50239b86ae08` |
+
+## Follow-up inputs
+
+For useful field extraction, change each space in the 29-byte example to
+a comma and use `FAM.COM /C, \F1`. The reference gives `12\r\n34\r\n56\r\n`.
+Use `PRINTF.COM Report` for a heading with no line ending. It writes the
+same six bytes on both tested inputs and serves as a startup control.
+
+| Utility | Second input | DOS stdout | Exit |
+|---|---|---|---:|
+| XGREP | `Gamma 78\r\n` | empty | 1 |
+| TR | `Gamma 78\r\n` | `GAmmA 78\r\r\n` | 0 |
+| FAM | `Gamma,78\r\n` | `78\r\n` | 0 |
+| PRINTF | `Gamma,78\r\n` | `Report` | 0 |
+
+The two follow-up sets reuse the original XGREP and TR three-line captures.
+The six additional host launches stopped at the same respective locations
+with status 10 and empty stdout. XGREP's expected empty output on a miss
+shows why the status matters.

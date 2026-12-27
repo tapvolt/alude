@@ -547,6 +547,17 @@ IP to the escape. A preceding WAIT stays retired. Preserve registers other
 than the advancing IP, flags and memory. Code that assumes an attached
 coprocessor can produce incorrect results without an explicit fault.
 
+## DS word register store
+
+`3E 89 /r` writes one word from any general register to DS memory. Decode
+the complete effective offset with the original registers. DS replaces
+the BP-based SS default for this instruction. The checked `guest_write16`
+requires both RAM bytes even under a synthetic read policy. Odd offsets
+and FFFEh work when mapped. FFFFh fails without writing the low byte.
+Truncated addresses and failed stores roll IP back to the prefix, preserving
+memory, FLAGS and registers. Success costs one unit and advances IP by the
+complete encoding. Register destinations and prefix chains are unsupported.
+
 ## Saving and restoring DS
 
 `PUSH DS` (`1E`) writes the current DS as a little-endian word at SS:(SP−2), then commits the decremented SP. `POP DS` (`1F`) reads the word at SS:SP into DS and advances SP by two. Neither instruction uses DS to address the stack. As with [MOV DS](#loading-data-segments), any 16-bit value is valid; only a later access through it can fault. FLAGS and unrelated registers are preserved.

@@ -500,6 +500,8 @@
 
 - [x] Enter [installed guest software handlers](docs/decisions/0038-software-interrupt-entry.md) on `CD nn` outside the intercepted services. Check the three-word stack frame before transfer.
 
+- [x] Store [a register word through DS](docs/architecture/runtime.md#ds-word-register-store) for BWK awk at 5708h (`3E 89 56 68`).
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.

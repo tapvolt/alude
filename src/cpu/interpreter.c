@@ -963,10 +963,19 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                     goto fault;
                 continue;
             }
-            if (next != 0xc7)
+            if (next != 0xc7 && next != 0x89)
                 goto unsupported;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
                 goto fetch_fault;
+            if (next == 0x89) { /* MOV DS:m16,r16 */
+                if (!modrm.is_memory)
+                    goto unsupported;
+                if (!guest_write16(memory, cpu->ds, modrm.offset, cpu->reg[modrm.reg])) {
+                    stop = CPU_MEMORY;
+                    goto fault;
+                }
+                continue;
+            }
             stop = store_immediate_word(cpu, memory, cpu->ds, &modrm);
             if (stop == CPU_UNSUPPORTED)
                 goto unsupported;

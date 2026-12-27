@@ -687,3 +687,17 @@ and 0FEF:135Dh for 3Dh. At the stop a lookup on a copy of the CPU resolved
 but never entered it. The next experiment needs a checked interrupt frame
 and a way to return to the caller. An unconditional successful interrupt
 would leave the guest's inline operands in the instruction stream.
+
+### Entering the guest handler
+
+At `b89486d`, both host cases passed their launch and input controls and
+advanced beyond the INT 37h stop. Both stopped with unsupported prefix
+`3E` at IP 5708h, empty stdout and status 10. The result remains 0 of 2.
+
+A separate COUNT trace confirmed entry at 0FEF:4A5Ah with SP=90E0h.
+Before an IRET, the handler reached `MOV DS:[BP+68h],DX` at 0FEF:5708h.
+The mapped word at 1EA3:7E5Eh held zero and DX held 4BB1h. DS and SS
+were equal, so this run alone cannot distinguish correct override handling
+from a store through the default stack segment. The
+[synthetic store probe](../../tests/fixtures/test-ds-store-word.asm)
+uses distinct segments and checks the adjacent bytes.

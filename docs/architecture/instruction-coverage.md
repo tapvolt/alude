@@ -22,7 +22,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Segment loads](runtime.md#loading-data-segments) | Unprefixed `MOV Sreg,r/m16` (`8E /r`), destination ES (`/0`), [SS](runtime.md#loading-the-stack-segment) (`/2`) or DS (`/3`) only |
 | [LES and LDS](runtime.md#loading-an-offset-and-a-data-segment) | Unprefixed `LES r16,m16:16` (`C4 /r`) and `LDS r16,m16:16` (`C5 /r`), memory only. Load any word register and ES or DS together from four mapped bytes starting at `0000h`–`FFFCh` in the original DS or BP-based SS. `36 C4 /r` and `36 C5 /r` select SS for LES and LDS. `26 C4 /r` selects the original ES for LES only. |
 | [Absent coprocessor](runtime.md#absent-coprocessor) | Bare WAIT (`9B`) and ESC (`D8`–`DF`, all ModR/M forms). Memory forms read one checked word. No floating-point results. |
-| DS override | `3E E8 cw` calls a relative near target using SS for the return word. `3E C7 /0` writes a checked memory word through DS including BP-based forms |
+| DS override | [MOV DS:m16,r16](runtime.md#ds-word-register-store) (`3E 89 /r`, memory only). `3E E8 cw` calls a relative near target using SS for the return word. `3E C7 /0` writes a checked memory word through DS including BP-based forms |
 | [CS memory overrides](runtime.md#cs-word-stores) | For explicit operands `2E` requires memory. The separate [CS byte load](runtime.md#directional-loads) uses SI. Explicit forms include SUB byte immediate (80 /5), MOV byte immediate (C6 /0), store r8 or r16, store DS, load r16 (`8B /r`), ES or DS, POP a word or JMP near indirect. Also CMP r8,m8 (3A), [CMP r16,CS:m16](runtime.md#cs-word-comparison) (3B), ADD and SUB r16,m16 (03 and 2B), ADD and CMP m16 with sign-extended imm8 (83 /0 and /7) and DEC m16 (FF /1). Includes BP-based addresses |
 | Sign extension | `CBW` (`98`) copies AL bit 7 into every bit of AH, preserving AL. `CWD` (`99`) fills DX with AX bit 15, preserving AX. Both preserve all flags. |
 | Register exchange | `XCHG r8,r8` (`86 /r`) and `XCHG r16,r16` (`87 /r`) with `mod=11b`; `XCHG AX,r16` (`90`–`97`, including `90` NOP) |
@@ -269,6 +269,11 @@ The [segment probe](../../tests/fixtures/test-segments.asm) starts with `MOV DX,
 The [absent coprocessor probe](../../tests/fixtures/test-escape.asm) brackets
 register and BP-relative memory escapes with WAIT. It checks carry, the
 unchanged zero stack word, the absence branch and restored SP.
+
+The [DS store probe](../../tests/fixtures/test-ds-store-word.asm) executes
+`3E 89 56 68` at 010Fh. DX supplies 4BB1h at odd DS:014Dh. The probe checks
+carry, the adjacent guard bytes and distinct SS and ES words at the same
+offset before printing `DS STORE OK` plus CRLF.
 
 The [DS CALL probe](../../tests/fixtures/test-ds-call.asm) selects a distinct
 DS, reads the return word through BP and returns with carry set. It checks

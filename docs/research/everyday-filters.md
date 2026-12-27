@@ -1020,3 +1020,17 @@ and a displacement of two. The explicit DS override matters because BP
 normally selects SS. The [word load probe](../../tests/fixtures/test-ds-load-word.asm)
 puts 3800h in DS, 1234h in SS and 5678h in ES at offset 7DF8h. It also
 checks a load into BP that uses the original BP to calculate the address.
+
+### Combining a register with a code-segment byte
+
+At `707cc38`, both host cases passed the tail and stdin controls at
+256 KiB. COUNT and BLANK stopped at 4BCAh with unsupported prefix 2Eh,
+empty output and status 10. The score stayed at 0 of 2.
+
+One separate BLANK trace saw DX change from 3FFFh to 3800h on the load
+through DS at 4BC0h. FLAGS remained 0202h across that instruction. Before
+reading stdin or writing stdout, the program reached 0FEF:4BCAh. BX=1
+selected CS:49F5h, where the byte was 40h. DS, SS and ES each held zero
+at that offset. OR into DH should produce DX=7800h. The
+[byte OR fixture](../../tests/fixtures/test-cs-or-byte.asm) also uses BH
+as a destination while BX supplies the address.

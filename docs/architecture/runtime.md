@@ -808,6 +808,25 @@ Fetching `8F` costs one unit in total. Decode ModR/M and any displacement throug
 
 Both words may be odd. A word at `FFFEh` fits (SP wraps to zero if popped there); `FFFFh` or either missing byte gives `CPU_MEMORY`. Faults leave IP at the instruction start, with no SP advance or partial write. Spending the last unit on success stops past the pop before the next fetch. A later fetch or instruction fault does not undo the store or SP change.
 
+## CS byte OR
+
+`2E 0A /r` combines the original byte register with a byte read through CS.
+All 24 memory forms use CS even for BP-based offsets. Form the 16-bit
+offset before changing the destination, so BL and BH can use the original
+BX. Offset FFFFh is a valid byte. The same checked data read as CS CMP
+uses the active display and DOS data policy. Instruction fetch remains
+strict. Only the destination byte and arithmetic flags change besides IP.
+
+Clear CF, OF and AF under the existing logic policy. SF and ZF describe
+the byte result and PF reports even parity. Preserve the sibling byte,
+other flags and memory. At BX=1, `2E 0A B7 F4 49` reads CS:49F5h. With
+DX=3800h and a byte of 40h the result is DX=7800h with PF set.
+
+A missing opcode, ModR/M or displacement gives `CPU_FETCH`. A register
+source gives `CPU_UNSUPPORTED` and an unavailable operand gives `CPU_MEMORY`.
+All three restore IP to the prefix without changing registers, memory or
+FLAGS. One unit advances IP by 3–5 bytes on success.
+
 ## CS word comparison
 
 `2E 3B /r` compares a word register against a memory word read through CS.

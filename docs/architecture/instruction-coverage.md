@@ -23,7 +23,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [LES and LDS](runtime.md#loading-an-offset-and-a-data-segment) | Unprefixed `LES r16,m16:16` (`C4 /r`) and `LDS r16,m16:16` (`C5 /r`), memory only. Load any word register and ES or DS together from four mapped bytes starting at `0000h`–`FFFCh` in the original DS or BP-based SS. `36 C4 /r` and `36 C5 /r` select SS for LES and LDS. `26 C4 /r` selects the original ES for LES only. |
 | [Absent coprocessor](runtime.md#absent-coprocessor) | Bare WAIT (`9B`) and ESC (`D8`–`DF`, all ModR/M forms). Memory forms read one checked word. No floating-point results. |
 | DS override | [AND DS:m16,imm16 and register-source AND and OR](runtime.md#ds-word-logic) (`3E 81 /4`, `3E 21 /r` and `3E 09 /r`, memory only). [MOV r16,DS:m16](runtime.md#ds-word-register-load) (`3E 8B /r`, memory only). [MOV DS:m16,r16](runtime.md#ds-word-register-store) (`3E 89 /r`, memory only). `3E E8 cw` calls a relative near target using SS for the return word. `3E C7 /0` writes a checked memory word through DS including BP-based forms |
-| [CS memory overrides](runtime.md#cs-word-stores) | For explicit operands `2E` requires memory. The separate [CS byte load](runtime.md#directional-loads) uses SI. Explicit forms include SUB byte immediate (80 /5), MOV byte immediate (C6 /0), store r8 or r16, store DS, load r16 (`8B /r`), ES or DS, PUSH or POP a word, CALL or JMP near indirect. Also CMP r8,m8 (3A), [CMP r16,CS:m16](runtime.md#cs-word-comparison) (3B), ADD and SUB r16,m16 (03 and 2B), ADD and CMP m16 with sign-extended imm8 (83 /0 and /7) and DEC m16 (FF /1). Includes BP-based addresses |
+| [CS memory overrides](runtime.md#cs-word-stores) | For explicit operands `2E` requires memory. The separate [CS byte load](runtime.md#directional-loads) uses SI. Explicit forms include SUB byte immediate (80 /5), MOV byte immediate (C6 /0), store r8 or r16, store DS, load r16 (`8B /r`), ES or DS, PUSH or POP a word, CALL or JMP near indirect. Also [OR r8,CS:m8](runtime.md#cs-byte-or) (`2E 0A /r`), CMP r8,m8 (3A), [CMP r16,CS:m16](runtime.md#cs-word-comparison) (3B), ADD and SUB r16,m16 (03 and 2B), ADD and CMP m16 with sign-extended imm8 (83 /0 and /7) and DEC m16 (FF /1). Includes BP-based addresses |
 | Sign extension | `CBW` (`98`) copies AL bit 7 into every bit of AH, preserving AL. `CWD` (`99`) fills DX with AX bit 15, preserving AX. Both preserve all flags. |
 | Register exchange | `XCHG r8,r8` (`86 /r`) and `XCHG r16,r16` (`87 /r`) with `mod=11b`; `XCHG AX,r16` (`90`–`97`, including `90` NOP) |
 | [Memory exchange](runtime.md#exchanging-a-register-and-memory) | Unprefixed `XCHG m16,r16` (`87 /r`, all 24 memory forms × 8 registers). No byte memory exchange or `LOCK`. |
@@ -409,6 +409,12 @@ offset before printing `DS STORE OK` plus CRLF.
 The [DS CALL probe](../../tests/fixtures/test-ds-call.asm) selects a distinct
 DS, reads the return word through BP and returns with carry set. It checks
 the resume address and restored SP before printing `DS CALL OK` plus CRLF.
+
+The [CS byte OR probe](../../tests/fixtures/test-cs-or-byte.asm) executes
+`2E 0A B7 F4 49` at 0115h. With BX=1 the byte at CS:49F5h is 40h,
+and DX changes from 3800h to 7800h. It checks parity, carry, overflow,
+sign and zero, distinct DS, ES and SS decoys, BP addressing and BH
+using the old BX. It prints `CS OR OK` and CRLF.
 
 The [CS word comparison probe](../../tests/fixtures/test-cs-word-cmp.asm)
 compares AX with the odd word at CS:015D via BX (`2E 3B 07` at 0113h)

@@ -473,6 +473,7 @@
 - [x] [Byte ADC with a register destination](docs/architecture/runtime.md#add-with-carry) covers XGREP’s match path at IP `08E9h` (`12 FB`, `ADC BH,BL`). The [probe](tests/fixtures/test-adc-byte-source.asm) checks sibling reads, overflow, carry and an odd SS byte through BP.
 
 - [x] Measure a [fifth utility](docs/research/everyday-filters.md#first-run-of-a-fifth-utility) after the four CPU changes. TAIL stopped on both redirected log inputs before output. Keep these results separate from the original four.
+- [x] [CS:LODSB](docs/architecture/runtime.md#directional-loads) handles the first TAIL stop at `0958:004C` (`2E AC`). The checked source was CS:01EEh with DF clear. The [synthetic probe](tests/fixtures/test-cs-lodsb.asm) distinguishes CS, DS and ES across consecutive loads.
 - [ ] Verify extraction of the last lines from redirected input against the two captured DOS results.
 
 ## Later, not implemented

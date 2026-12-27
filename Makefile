@@ -90,7 +90,7 @@ build/test-ownership: tests/ownership.c build/test-main.o $(CLI_CORE) $(CLI_HEAD
 # Binary probes for tests only, not part of the Amiga deployment.
 PROBES = build/test-grant.exe build/test-allocate.com build/test-ioctl.com build/test-dbcs.com build/test-date.com build/test-handles.com build/test-saved-input.com build/test-display.com build/test-psp.com build/test-write.com build/test-stdin.com build/test-seek-stdin.com build/test-copy.com \
 	build/test-relocate.com build/test-xchg.com build/test-lods.com build/test-shr-byte.com build/test-shr-one.com build/test-rol-byte.com build/test-xlat.com build/test-es-lodsb.com build/test-es-lodsw.com build/test-ds-load-al.com \
-	build/test-ss-lodsb.com build/test-ss-load.com build/test-ss-store-byte.com build/test-stosb.com build/test-rep-stosb.com build/test-repne-scasb.com \
+	build/test-ss-lodsb.com build/test-cs-lodsb.com build/test-ss-load.com build/test-ss-store-byte.com build/test-stosb.com build/test-rep-stosb.com build/test-repne-scasb.com \
 	build/test-stc.com build/test-lahf.com build/test-sahf.com build/test-cli-sti.com build/test-adc.com build/test-adc-byte-source.com build/test-adc-dest.com build/test-shift-cl.com build/test-not.com \
 	build/test-neg.com build/test-unpack.com build/test-segments.com build/test-cs-store.com \
 	build/test-version.com build/test-drive.com build/test-environment.com build/test-moffs.com \
@@ -157,6 +157,8 @@ build/test-es-lodsb.com: tests/fixtures/test-es-lodsb.asm | build
 build/test-ss-store-byte.com: tests/fixtures/test-ss-store-byte.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-ss-load.com: tests/fixtures/test-ss-load.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-cs-lodsb.com: tests/fixtures/test-cs-lodsb.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-ss-lodsb.com: tests/fixtures/test-ss-lodsb.asm | build
 	$(NASM) -f bin -o $@ $<

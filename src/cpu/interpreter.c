@@ -904,11 +904,17 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 goto unsupported;
             if (stop != CPU_OK)
                 goto fault;
-        } else if (op == 0x2e) { /* CS override, memory operands only */
+        } else if (op == 0x2e) { /* CS override */
             uint8_t next;
             CpuModRm modrm;
             if (!fetch_byte(memory, cpu->cs, &cpu->ip, &next))
                 goto fetch_fault;
+            if (next == 0xac) {
+                stop = lods(cpu, memory, cpu->cs, 1, mode);
+                if (stop != CPU_OK)
+                    goto fault;
+                continue;
+            }
             if (next != 0x03 && next != 0x2b && next != 0x3a && next != 0x83 && next != 0x88 &&
                 next != 0x80 && next != 0x89 && next != 0x8b && next != 0x8c && next != 0x8e && next != 0x8f &&
                 next != 0xc6 && next != 0xff)

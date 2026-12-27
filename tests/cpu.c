@@ -7133,7 +7133,7 @@ static void es_lodsw(void)
 
 static void lodsb_scope(uint8_t prefix, uint16_t first_ax)
 {
-    /* ES:0301 is 'E', SS:0301 is 'S'. The next load reads 'd' or '[D' through DS. */
+    /* CS:0301 is 'C', ES:0301 is 'E', SS:0301 is 'S'. The next load reads 'd' or '[D' through DS. */
     static const struct { uint8_t next; uint16_t flags, cx, si, final_si, ax; } cases[] = {
         {0xac, 0x0ad7, 0,      0x302, 0x303, 0x1264},
         {0xad, 0xf602, 0x1234, 0x300, 0x2fe, 0x445b}
@@ -7168,6 +7168,82 @@ static void lodsb_scope(uint8_t prefix, uint16_t first_ax)
         assert(!memcmp(segment, code, sizeof code));
         check_windows("[Dd]", "[Ee]", "[Ss]");
     }
+}
+
+static void cs_lodsb(void)
+{
+    uint8_t value;
+    for (unsigned reverse = 0; reverse < 2; ++reverse) {
+        Cpu cpu = split_cpu;
+        cpu.reg[SI] = reverse ? 0 : 0xffff;
+        cpu.flags = reverse ? 0xffff : 0x0202;
+        Cpu expected = cpu;
+        memcpy(segment + COM_ENTRY, "\x2e\xac", 2);
+        segment[0xffff] = 0x91;
+        segment[0] = 0x27;
+        size_t budget = 1;
+        assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.reg[AX] = reverse ? 0x1227 : 0x1291;
+        expected.reg[SI] = reverse ? 0xffff : 0;
+        expected.ip += 2;
+        check_cpu(&cpu, &expected);
+        assert(segment[0] == 0x27 && segment[0xffff] == 0x91);
+    }
+
+    Cpu cpu = split_cpu;
+    cpu.ip = 0xffff;
+    segment[0xffff] = 0x2e;
+    segment[0] = 0xac;
+    segment[0x301] = 0xda;
+    Cpu expected = cpu;
+    GuestMemory last = {segment + 0xffff, 1, 0x1ffff, 1};
+    size_t budget = 2;
+    assert(cpu_run(&cpu, &last, &budget, &value) == CPU_FETCH && budget == 1);
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip = 1;
+    expected.reg[SI]++;
+    expected.reg[AX] = 0x12da;
+    check_cpu(&cpu, &expected);
+
+    /* Both instruction bytes map. DS:SI is valid but CS:SI falls just outside. */
+    GuestMemory map = {segment, sizeof segment, 0x10000, 0x303};
+    cpu = split_cpu;
+    cpu.ds = cpu.cs;
+    cpu.cs++;
+    cpu.reg[SI] = 0x2f3;
+    segment[0x2f3] = 0x57;
+    memcpy(segment + 0x110, "\x2e\xac", 2);
+    expected = cpu;
+    budget = 2;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_MEMORY && budget == 1);
+    check_cpu(&cpu, &expected);
+    assert(segment[0x2f3] == 0x57 && !memcmp(segment + 0x110, "\x2e\xac", 2));
+
+    /* A data-only display byte is visible to LODSB but cannot supply AC. */
+    map = (GuestMemory){segment, sizeof segment, 0x500, 2};
+    cpu = split_cpu;
+    cpu.cs = 0x40;
+    cpu.reg[SI] = 0x4a;
+    memcpy(segment, "\x2e\xac", 2);
+    expected = cpu;
+    assert(step(&cpu, map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    budget = 1;
+    assert(cpu_run_with_data(&cpu, &map, &budget, &value, GUEST_DISPLAY_UNAVAILABLE)
+           == CPU_BUDGET && !budget);
+    expected.ip += 2;
+    expected.reg[AX] = 0x1200;
+    expected.reg[SI]++;
+    check_cpu(&cpu, &expected);
+    cpu.ip = 0x49;
+    expected = cpu;
+    map.base = 0x449;
+    map.length = 1;
+    budget = 1;
+    assert(cpu_run_with_data(&cpu, &map, &budget, &value, GUEST_DISPLAY_UNAVAILABLE)
+           == CPU_FETCH && !budget);
+    check_cpu(&cpu, &expected);
 }
 
 static void loaded_es_lodsb(void)
@@ -8988,7 +9064,7 @@ static void repeat_faults(void)
         {0xf3, 0xf3}, {0xf3, 0xfc}, {0xf3, 0x40},
         {0xf2, 0xa4}, {0x26, 0xa4},
         {0xf3, 0xac}, {0xf3, 0xad}, {0xf2, 0xac}, {0xf2, 0xad},
-        {0x26, 0x26}, {0x2e, 0xad}, {0x2e, 0xac}, {0x36, 0xad}, {0x3e, 0xac},
+        {0x26, 0x26}, {0x2e, 0xad}, {0x2e, 0xa4}, {0x2e, 0x26, 0xac}, {0xf3, 0x2e, 0xac}, {0x36, 0xad}, {0x3e, 0xac},
         {0xf3, 0x26}, {0xf0, 0xac}, {0xf0, 0x26}
     };
     Cpu initial = copy_cpu;
@@ -10093,8 +10169,10 @@ int main(void)
     load_wrap();
     load_faults();
     es_lodsw();
+    lodsb_scope(0x2e, 0x1243);
     lodsb_scope(0x26, 0x1245);
     lodsb_scope(0x36, 0x1253);
+    cs_lodsb();
     loaded_es_lodsb();
     lodsb_override_wrap(0x26);
     lodsb_override_wrap(0x36);

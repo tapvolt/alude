@@ -814,3 +814,16 @@ unsigned word DIV through SS:[BX]. DX:AX held 1 and SS:8FB0h held 10.
 The expected quotient and remainder are 0 and 1. The
 [division fixture](../../tests/fixtures/test-ss-div-word.asm) also checks
 the maximum representable quotient and distinct segment values.
+
+### Saving the code segment
+
+At `ed6b356`, both frozen 256 KiB host cases passed PSP and input controls.
+Both stopped with unsupported prefix 36h at IP 2550h, status 10 and empty
+stdout. Neither matched the reference.
+
+A separate COUNT run verified AX=0, DX=1 and unchanged FLAGS=0297h after
+the unsigned division at D2CFh. At 0210:2550h the next blocker was PUSH CS
+with an SS override. The two-byte instruction has no ModR/M byte. It should
+save 0210h at SS:90ECh and resume at 2552h. The
+[stack probe](../../tests/fixtures/test-ss-push-cs.asm) checks the pushed
+value, carry and SP with an odd stack address.

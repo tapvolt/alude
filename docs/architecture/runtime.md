@@ -257,7 +257,7 @@ For `CS:LODSB` (`2E AC`), fetch both instruction bytes through the strict CS:IP 
 
 Only after a successful read, add the width to SI if DF is clear or subtract it if set, wrapping to 16 bits. Every load executes once, even with CX=0. Apart from IP, AL/AX and SI, all registers, FLAGS and memory are unchanged.
 
-Fetch `26`, `2E` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts `AC`, [unsigned word division](#unsigned-word-division) (`F7 /6`, memory only), [word comparisons](#ss-word-comparison) (`3B /r` and `83 /7`, memory only), memory forms of `89 /r`, `8C /2` and `8C /3` and [direct AX transfers](#direct-ax-moves) (`A1`, `A3`); `26` also accepts `AD`, [ES comparisons](#es-comparisons), [word addition](#es-word-addition), [word addition with carry](#add-with-carry), [word subtraction](#es-word-subtraction), [byte increment](#es-byte-increment), [word adjustment](#es-word-adjustment), [word shift by one](#es-word-shift-by-one), [immediate byte TEST](#register-immediate-test) and [byte masks](#es-byte-masks). Other followers, including `2E AD`, `36 AD`, any of these overrides on `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
+Fetch `26`, `2E` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts [PUSH CS](#saving-cs) (`0E`), `AC`, [unsigned word division](#unsigned-word-division) (`F7 /6`, memory only), [word comparisons](#ss-word-comparison) (`3B /r` and `83 /7`, memory only), memory forms of `89 /r`, `8C /2` and `8C /3` and [direct AX transfers](#direct-ax-moves) (`A1`, `A3`); `26` also accepts `AD`, [ES comparisons](#es-comparisons), [word addition](#es-word-addition), [word addition with carry](#add-with-carry), [word subtraction](#es-word-subtraction), [byte increment](#es-byte-increment), [word adjustment](#es-word-adjustment), [word shift by one](#es-word-shift-by-one), [immediate byte TEST](#register-immediate-test) and [byte masks](#es-byte-masks). Other followers, including `2E AD`, `36 AD`, any of these overrides on `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
 
 A missing source byte, including the high byte of a word starting at `FFFFh`, gives `CPU_MEMORY`. Never fall back to DS if CS:SI, ES:SI or SS:SI is unmapped. All faults preserve state at the original IP (the prefix for `26 AC`, `26 AD`, `2E AC` or `36 AC`). Fetching the first byte pays for the entire instruction, even on a later fault. An unmapped first byte gives `CPU_FETCH` without a charge.
 
@@ -622,6 +622,16 @@ PUSH SS (16h) uses the same checked push with the original SS as its source.
 Unprefixed `PUSH CS` (`0E`) saves the current 16-bit CS value, not its linear base or the IP. After the one-byte fetch, check both bytes at SS:(SP−2), write the word little-endian, then commit SP. As for `PUSH DS`, odd words work and SP wraps, but the word cannot: SP=0 writes at `FFFEh`; SP=1 or a missing byte gives `CPU_MEMORY` at `0E` with no partial write or SP change. All segment registers, other general registers and every FLAGS bit are preserved.
 
 The opcode costs one unit even on failure. There is no operand fetch or target check. On success IP advances by one modulo 65,536. Exact exhaustion stops there before fetching again. The next fetch sees any code overwritten through an alias.
+
+`36 0E` performs the same checked PUSH CS. The CPU still saves CS
+and addresses the stack through SS.
+Fetch only the prefix and opcode. There is no ModR/M byte. One unit
+advances IP by two modulo 65536. With CS=0210h and SP=90EEh, the word
+at SS:90ECh becomes 10h 02h. A missing opcode gives `CPU_FETCH` and an
+incomplete stack word gives `CPU_MEMORY`. Both restore IP to the prefix
+and preserve SP, FLAGS and every memory byte. An overlapping push can
+overwrite its own encoding after both bytes have been fetched. Prefix
+chains and other SS-prefixed segment pushes remain unsupported.
 
 `PUSH CS; CALL r/m16` is two instructions. The [near call](#near-indirect-calls) pushes only the return IP, leaving the saved CS at SS:(SP+2). A fault in the call leaves the first push intact. Near `RET` consumes only the IP. [Same-CS `RETF`](#same-cs-returns) consumes both words. `POP CS`, other CS loads and SS stack forms remain unsupported.
 

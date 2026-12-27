@@ -650,6 +650,8 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
     CpuModRm modrm;
     if (!fetch_byte(memory, cpu->cs, &cpu->ip, &next))
         return CPU_FETCH;
+    if (prefix == 0x36 && next == 0x0e) /* Redundant SS override on PUSH CS */
+        return push_word(cpu, memory, cpu->cs);
     if (prefix == 0x26 && next == 0xad)
         return lods(cpu, memory, cpu->es, 2, mode);
     if (next == 0xac)

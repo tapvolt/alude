@@ -4498,6 +4498,78 @@ static void ds_stack_wrap(void)
     check_cpu(&cpu, &expected);
 }
 
+static void ss_push_cs(void)
+{
+    GuestMemory map = {segment, sizeof segment, 0x2100, 0x10000};
+    Cpu cpu = split_cpu;
+    cpu.cs = 0x0210;
+    cpu.ds = 0x0310;
+    cpu.es = 0x0410;
+    cpu.ss = 0x0510;
+    cpu.ip = 0x2550;
+    cpu.reg[SP] = 0x90ee;
+    cpu.flags = 0xfad7;
+    Cpu expected = cpu;
+    memcpy(segment + 0x2550, "\x36\x0e\x58", 3);
+    memcpy(segment + 0xa0eb, "[Dd]", 4);
+    memcpy(segment + 0xb0eb, "[Ee]", 4);
+    memcpy(segment + 0xc0eb, "[Ss]", 4);
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    map.length = 0x2551;
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_FETCH && !budget);
+    check_cpu(&cpu, &expected);
+    map.length = 0xc0ee;
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip += 2;
+    expected.reg[SP] -= 2;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0xa0eb, "[Dd]", 4));
+    assert(!memcmp(segment + 0xb0eb, "[Ee]", 4));
+    assert(!memcmp(segment + 0xc0eb, "[\x10\x02]", 4));
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip++;
+    expected.reg[SP] += 2;
+    expected.reg[AX] = expected.cs;
+    check_cpu(&cpu, &expected);
+
+    map = split_map();
+    cpu = split_cpu;
+    memcpy(segment, "\x36\x0e", 2);
+    expected = cpu;
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 2;
+    expected.reg[SP] -= 2;
+    check_cpu(&cpu, &expected);
+    check_windows("[Dd]", "[Ee]", "[\x00\x10]");
+
+    cpu = copy_cpu;
+    cpu.reg[SP] = COM_ENTRY + 2;
+    expected = cpu;
+    memcpy(segment + COM_ENTRY, "\x36\x0e!", 3);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip += 2;
+    expected.reg[SP] -= 2;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + COM_ENTRY, "\x00\x10!", 3));
+
+    cpu = copy_cpu;
+    cpu.ip = 0xffff;
+    cpu.reg[SP] = 0;
+    expected = cpu;
+    wide[0xffff] = 0x36;
+    wide[0] = 0x0e;
+    assert(step(&cpu, wide_map) == CPU_BUDGET);
+    expected.ip = 1;
+    expected.reg[SP] = 0xfffe;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0xfffe, "\0\x10", 2) && wide[0] == 0x0e);
+}
+
 static void push_cs(void)
 {
     GuestMemory map = split_map();
@@ -5223,7 +5295,7 @@ static void unsupported_word_prefixes(uint8_t op, uint8_t modrm)
         cpu.reg[SP] = 0x301;
         Cpu expected = cpu;
         const uint8_t code[] = {prefixes[i], op, modrm, 1, 3};
-        if (prefixes[i] == 0x3e && op == 0xc7)
+        if ((prefixes[i] == 0x3e && op == 0xc7) || (prefixes[i] == 0x36 && op == 0x0e))
             continue;
         if (prefixes[i] == 0x2e && (op == 0x8f || (op == 0xff && (modrm == 0x26 || modrm == 0x16 || modrm == 0x36 || modrm == 0x0e))))
             continue; /* POP, DEC, PUSH, near CALL and JMP support CS memory. */
@@ -6694,6 +6766,13 @@ static void split_faults(void)
         {{0x26, 0x2e}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x26, 0x29}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x36, 0x39}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x36, 0x0e}, 2, 0x303, 0x3202, CPU_MEMORY},
+        {{0x36, 0x0e}, 2, 0x303, 0x3201, CPU_MEMORY},
+        {{0x36, 0x0e}, 2, 1, 0x3203, CPU_MEMORY},
+        {{0x36, 0x0f}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x36, 0x1e}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x36, 0x16}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x26, 0x0e}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x36, 0xf7, 0x37}, 3, 0x303, 0x2f05, CPU_MEMORY},
         {{0x36, 0xf7, 0x76, 0}, 4, 0x303, 0x3202, CPU_MEMORY},
         {{0x36, 0xf7, 0x36, 1, 3}, 5, 0x303, 0x3201, CPU_MEMORY},
@@ -8315,7 +8394,7 @@ static void lodsb_prefix_faults(uint8_t prefix)
     map = limited(split_map(), 2);
     segment[0] = prefix;
     for (unsigned next = 0; next < 256; ++next) {
-        if (next == 0xac || next == 0xc4 || (prefix == 0x36 && (next == 0xf7 || next == 0x3b || next == 0x83 || next == 0xc5 || next == 0xa1 || next == 0xa3 || next == 0x88 || next == 0x8b || next == 0x8c || next == 0x8e || next == 0x89)) || (prefix == 0x26 &&
+        if (next == 0xac || next == 0xc4 || (prefix == 0x36 && (next == 0x0e || next == 0xf7 || next == 0x3b || next == 0x83 || next == 0xc5 || next == 0xa1 || next == 0xa3 || next == 0x88 || next == 0x8b || next == 0x8c || next == 0x8e || next == 0x89)) || (prefix == 0x26 &&
             (next == 0xad || next == 0x01 || next == 0x02 || next == 0x03 || next == 0x13 || next == 0x89 || next == 0x8a || next == 0xc7 ||
              next == 0x80 || next == 0x81 || next == 0x83 || next == 0x38 || next == 0x3a || next == 0x8b || next == 0x8e ||
              next == 0x0b || next == 0x2b || next == 0x39 || next == 0x3b || next == 0xc6 || next == 0x88 || next == 0xd1 || next == 0xf6 || next == 0xfe || next == 0xff ||
@@ -11082,6 +11161,7 @@ int main(void)
     split_stack();
     ds_stack();
     ds_stack_wrap();
+    ss_push_cs();
     push_cs();
     {
         Cpu push = split_cpu;

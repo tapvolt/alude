@@ -35,7 +35,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) through DS:SI; `ES:LODSB` (`26 AC`, AL) and `ES:LODSW` (`26 AD`, AX) through ES:SI, `CS:LODSB` (`2E AC`, AL) through CS:SI and `SS:LODSB` (`36 AC`, AL) through SS:SI |
 | [Word pushes](runtime.md#pushing-a-register-or-memory-word) | Unprefixed `PUSH imm8` (`6A ib`, sign-extended word, 80186+), `PUSH r16` (`50`–`57`) and `PUSH r/m16` (`FF /6`), all eight registers and all 24 memory forms |
 | [ES and FLAGS stack operations](runtime.md#es-and-flags-stack-operations) | Unprefixed `PUSH ES` (`06`), `POP ES` (`07`) and `PUSHF` (`9C`) |
-| Stack and calls | `PUSH SS` (`16`), `POP r16` (`58`–`5F`), unprefixed [PUSH CS (`0E`)](runtime.md#saving-cs), [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL` (`E8`), near `RET`, `RET imm16` |
+| Stack and calls | `PUSH SS` (`16`), `POP r16` (`58`–`5F`), [PUSH CS](runtime.md#saving-cs) (`0E` or `36 0E`), [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL` (`E8`), near `RET`, `RET imm16` |
 | [Interrupt return](runtime.md#interrupt-return) | Bare `IRET` (`CF`) restores checked IP, CS and defined FLAGS from SS:SP. TF has no single-step delivery. |
 | [Far transfers](runtime.md#same-cs-returns) | `RETF` (`CB`), `RETF imm16` (`CA iw`), direct far CALL (`9A`), [memory far CALL](runtime.md#far-indirect-calls) (`FF /3` or `26 FF /3`), direct far JMP (`EA`) and [memory far JMP](runtime.md#far-indirect-jumps) (`FF /5`) accept mapped CS:IP pairs. `CA` skips an unsigned byte count after the frame. |
 | [Unsigned word division](runtime.md#unsigned-word-division) | Unprefixed `DIV r/m16` (`F7 /6`) uses DX:AX and a checked register or memory divisor. The SS override `36 F7 /6` selects a checked SS word in all 24 memory forms. Divide errors stop before writing either result. |
@@ -87,7 +87,7 @@ ignores incoming ZF. Each successful read sets the six arithmetic flags as
 for AL minus the byte, moves DI by ±1 according to DF with 16-bit wrap and
 decrements CX. Stop at CX=0 or on a match for REPNE or mismatch for REPE, retaining the last comparison flags.
 
-`F2` accepts only `AE`, `F3` only `A4`, `A5`, `A6`, `AA`, `AB`, `AE` or `AF`, `36` only `AC`, `A1`, `A3` or memory forms of `F7 /6`, `3B /r`, `83 /7`, `89 /r`, `8C /2` and `8C /3`, and `26` only `AC` or the
+`F2` accepts only `AE`, `F3` only `A4`, `A5`, `A6`, `AA`, `AB`, `AE` or `AF`, `36` only `0E`, `AC`, `A1`, `A3` or memory forms of `F7 /6`, `3B /r`, `83 /7`, `89 /r`, `8C /2` and `8C /3`, and `26` only `AC` or the
 ES memory forms listed above. A missing
 follower gives `CPU_FETCH`; any other follower gives `CPU_UNSUPPORTED` at
 the prefix before accessing data. Unsupported forms include
@@ -127,7 +127,7 @@ It can therefore produce `FFFFh`; the register-only encoding is unsupported.
 [`PUSH SP`](../decisions/0016-push-sp.md) stores SP **after** decrement for both `54` and `FF F4`. `PUSH CS`,
 `PUSH DS` and `POP DS` preserve FLAGS and use SS even when DS is unmapped.
 `PUSH CS` saves the segment value without changing CS. A following near call
-pushes only IP in a separate instruction. `POP CS` (`0F`), SS stack
+pushes only IP in a separate instruction. `POP CS` (`0F`), other SS-prefixed stack
 forms and `PUSH imm16` (`68`) remain unsupported.
 
 `CB` checks both SS words before testing CS equality and then the target
@@ -231,6 +231,11 @@ The [direct SS load probe](../../tests/fixtures/test-ss-direct-ax.asm)
 executes `36 A1 78 77` at 0109h with carry set. Its synthetic bytes B1h,
 4Bh and FEh yield 4BB1h at SS:7778h and FE4Bh at SS:7779h. It checks
 distinct DS and ES words at 7778h before printing `SS LOAD AX OK` plus CRLF.
+
+The [SS-prefixed PUSH CS probe](../../tests/fixtures/test-ss-push-cs.asm)
+selects distinct DS and ES paragraphs, sets carry and pushes CS on an odd
+stack. POP DX checks the saved value, carry and SP. Bare PUSH CS restores
+DS via POP DS before the probe prints `SS PUSH CS OK` with CRLF.
 
 The [SS division probe](../../tests/fixtures/test-ss-div-word.asm) uses
 `36 F7 37` with DX:AX=0000:0001, an odd SS word of 000Ah and DS and ES

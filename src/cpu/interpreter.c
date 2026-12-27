@@ -1,5 +1,6 @@
 #include "cpu.h"
 
+enum { DEFINED_FLAGS = 0x0fd5u }; /* Includes TF, excludes reserved image bits. */
 enum { AH_STATUS_MASK = CPU_FLAG_SF | CPU_FLAG_ZF | CPU_FLAG_AF | CPU_FLAG_PF | CPU_FLAG_CF };
 
 static int fetch_byte(const GuestMemory *memory, uint16_t cs, uint16_t *ip, uint8_t *value)
@@ -1274,7 +1275,7 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
         } else if (op == 0x9f) { /* LAHF: SF ZF 0 AF 0 PF 1 CF */
             set_reg8(cpu, 4, (uint8_t)((cpu->flags & AH_STATUS_MASK) | 0x02u));
         } else if (op == 0x9c) { /* PUSHF: 8086 reserved bits in the stack image */
-            stop = push_word(cpu, memory, (uint16_t)((cpu->flags & 0x0fd5u) | 0xf002u));
+            stop = push_word(cpu, memory, (uint16_t)((cpu->flags & DEFINED_FLAGS) | 0xf002u));
             if (stop != CPU_OK)
                 goto fault;
         } else if (op == 0x0e || op == 0x1e) { /* PUSH CS / PUSH DS */
@@ -1440,13 +1441,14 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
             if (!set_target(memory, cpu, target))
                 goto fetch_fault;
             cpu->reg[SP] = (uint16_t)(cpu->reg[SP] + 2u + adjustment);
-        } else if (op == 0xcb || op == 0xca) { /* RETF or RETF imm16 */
-            uint16_t sp = cpu->reg[SP], target, saved_cs, adjustment = 0;
+        } else if (op == 0xcb || op == 0xca || op == 0xcf) { /* RETF, RETF imm16, IRET */
+            uint16_t sp = cpu->reg[SP], target, saved_cs, saved_flags = 0, adjustment = 0;
             if (op == 0xca && !fetch_word(memory, cpu->cs, &cpu->ip, &adjustment))
                 goto fetch_fault;
             /* SP can wrap between stack words, never within one. */
             if (!guest_read16(memory, cpu->ss, sp, &target) ||
-                !guest_read16(memory, cpu->ss, (uint16_t)(sp + 2u), &saved_cs)) {
+                !guest_read16(memory, cpu->ss, (uint16_t)(sp + 2u), &saved_cs) ||
+                (op == 0xcf && !guest_read16(memory, cpu->ss, (uint16_t)(sp + 4u), &saved_flags))) {
                 stop = CPU_MEMORY;
                 goto fault;
             }
@@ -1454,6 +1456,10 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 goto fetch_fault;
             cpu->cs = saved_cs;
             cpu->ip = target;
+            if (op == 0xcf) {
+                cpu->flags = (saved_flags & DEFINED_FLAGS) | 2u;
+                adjustment = 2;
+            }
             cpu->reg[SP] = (uint16_t)(sp + 4u + adjustment);
         } else if (op == 0xcd) {
             if (!fetch_byte(memory, cpu->cs, &cpu->ip, value))

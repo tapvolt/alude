@@ -4287,6 +4287,57 @@ static void immediate_far_call(void)
     assert(!memcmp(segment + COM_ENTRY, "\x9a\x05\x01\x00\x10", 5));
 }
 
+static void interrupt_return(void)
+{
+    static const uint16_t offsets[] = {1, 0xfffa, 0xfffb, 0xfffc, 0xfffd, 0xfffe, 0xffff};
+    for (size_t i = 0; i < sizeof offsets / sizeof offsets[0]; ++i) {
+        uint16_t sp = offsets[i];
+        Cpu cpu = copy_cpu;
+        cpu.reg[SP] = sp;
+        Cpu expected = cpu;
+        wide[COM_ENTRY] = 0xcf;
+        const uint16_t frame[] = {0x11, 0x1010, i & 1 ? 0 : 0xffff};
+        for (unsigned j = 0; j < 3; ++j) {
+            uint16_t offset = (uint16_t)(sp + 2 * j);
+            if (offset != 0xffff)
+                assert(guest_write16(&wide_map, cpu.ss, offset, frame[j]));
+        }
+        size_t budget = 0;
+        uint8_t value;
+        assert(cpu_run(&cpu, &wide_map, &budget, &value) == CPU_BUDGET && !budget);
+        check_cpu(&cpu, &expected);
+        budget = 1;
+        int fault = sp >= 0xfffb && (sp & 1);
+        assert(cpu_run(&cpu, &wide_map, &budget, &value) == (fault ? CPU_MEMORY : CPU_BUDGET));
+        assert(!budget);
+        if (!fault) {
+            expected.ip = 0x11;
+            expected.cs = 0x1010;
+            expected.reg[SP] = (uint16_t)(sp + 6);
+            expected.flags = i & 1 ? 2 : 0x0fd7;
+        }
+        check_cpu(&cpu, &expected);
+        for (unsigned j = 0; j < 3; ++j) {
+            uint16_t offset = (uint16_t)(sp + 2 * j), word;
+            if (offset != 0xffff)
+                assert(guest_read16(&wide_map, cpu.ss, offset, &word) && word == frame[j]);
+        }
+    }
+
+    GuestMemory map = split_map();
+    memcpy(segment, "\xcf", 1);
+    memcpy(segment + 0x3201, "\xff\xff\xff\xff\x00\x01", 6);
+    for (unsigned n = 0; n <= 6; ++n) {
+        Cpu cpu = split_cpu;
+        cpu.reg[SP] = 0x301;
+        Cpu expected = cpu;
+        map.length = 0x3201 + n;
+        assert(step(&cpu, map) == (n == 6 ? CPU_FETCH : CPU_MEMORY));
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment + 0x3201, "\xff\xff\xff\xff\x00\x01", 6));
+    }
+}
+
 static void retf_alias(void)
 {
     /* STOSB through ES:0009 replaces HLT at CS:0109. DS is unmapped.
@@ -10337,6 +10388,7 @@ int main(void)
     push_cs_call();
     retf_adjustment();
     immediate_far_call();
+    interrupt_return();
     retf_alias();
     retf_faults();
     retf_segments();
@@ -10364,6 +10416,7 @@ int main(void)
     unsupported_word_prefixes(0xc7, 0x06);
     pop_mem_bounds();
     unsupported_word_prefixes(0x0e, 0xf4); /* PUSH CS followed by a trap */
+    unsupported_word_prefixes(0xcf, 0xf4); /* IRET */
     unsupported_word_prefixes(0xcb, 0xf4); /* RETF with incomplete stack frame */
     unsupported_word_prefixes(0x8f, 0x06);
     unsupported_word_prefixes(0xff, 0x0e);

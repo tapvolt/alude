@@ -36,6 +36,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Word pushes](runtime.md#pushing-a-register-or-memory-word) | Unprefixed `PUSH imm8` (`6A ib`, sign-extended word, 80186+), `PUSH r16` (`50`–`57`) and `PUSH r/m16` (`FF /6`), all eight registers and all 24 memory forms |
 | [ES and FLAGS stack operations](runtime.md#es-and-flags-stack-operations) | Unprefixed `PUSH ES` (`06`), `POP ES` (`07`) and `PUSHF` (`9C`) |
 | Stack and calls | `PUSH SS` (`16`), `POP r16` (`58`–`5F`), unprefixed [PUSH CS (`0E`)](runtime.md#saving-cs), [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL` (`E8`), near `RET`, `RET imm16` |
+| [Interrupt return](runtime.md#interrupt-return) | Bare `IRET` (`CF`) restores checked IP, CS and defined FLAGS from SS:SP. TF has no single-step delivery. |
 | [Far transfers](runtime.md#same-cs-returns) | `RETF` (`CB`), `RETF imm16` (`CA iw`), direct far CALL (`9A`), [memory far CALL](runtime.md#far-indirect-calls) (`FF /3` or `26 FF /3`), direct far JMP (`EA`) and [memory far JMP](runtime.md#far-indirect-jumps) (`FF /5`) accept mapped CS:IP pairs. `CA` skips an unsigned byte count after the frame. |
 | [Unsigned word division](runtime.md#unsigned-word-division) | Unprefixed `DIV r/m16` (`F7 /6`) uses DX:AX and a checked register or memory divisor. Divide errors stop before writing either result. |
 | [SORT arithmetic](runtime.md#sort-startup-arithmetic) | Register ADC byte (`10`), NOT byte (`F6 /2`), unsigned MUL AX by r/m16 (`F7 /4`, register or memory), SBB r/m16,imm8 (`83 /3`), SBB r16,r/m16 (`1B /r`) and SBB r/m16,r16 (`19 /r`) |
@@ -156,7 +157,7 @@ odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
 byte to `0000h`; this is an intentional safety difference from an 8086.
 
 Unsupported: segment overrides other than the CS memory forms and DS forms listed above, ES word ADC, ES indirect far CALL, ES comparisons, byte and word addition, word subtraction, byte and word increments, word decrement, word shift by one, immediate byte TEST and byte masks, `26 AC`, `26 AD`, `2E AC`, `36 AC`, `36 A3`, `36 C4 /r`, `36 C5 /r`, `36 88 /r`, `36 89 /r`, `36 8B /r`, `36 8C /2`, `36 8C /3` and `36 8E /3`, prefix chains,
-MOV to CS, `POP SS`, `POPF`, `IRET`, `HLT`, guest free (AH=49h), 80186+ instructions,
+MOV to CS, `POP SS`, `POPF`, `HLT`, guest free (AH=49h), 80186+ instructions,
 guest handler dispatch, other BIOS calls, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
 except repeats cost [one per byte attempted](../decisions/0006-repeat-budget.md)
@@ -421,6 +422,10 @@ The [indirect jump probe](../../tests/fixtures/test-jmp-indirect.asm) jumps thro
 The [indirect call probe](../../tests/fixtures/test-call-indirect.asm) calls through AX (`FF D0` at `0108h`), DS:01A3 (`FF 16 A3 01` at `0113h`) and SS:01B6 (`FF 56 00` at `0129h`). The first callee tests CF and ZF before comparing AX. For the last call DS:BP points to a failure offset. The callees check the return words `010Ah`, `0117h` and `012Ch` respectively before returning with distinct markers. The caller checks the markers, SP and guarded slots, prints `CALL INDIRECT OK` plus CRLF and returns via the PSP.
 
 The [PUSH CS probe](../../tests/fixtures/test-push-cs.asm) loads DS from PSP:002Ch, then executes `0E` at `0110h` and `FF D0` at `0111h`. The callee checks CF and ZF before comparing SS:[BP] with the return IP `0113h` and SS:[BP+2] with CS saved in DX. Near `RET` leaves the saved CS for `POP AX`. The caller checks AX, the callee marker and SP, restores DS, prints `PUSH CS OK` plus CRLF and returns via the PSP.
+
+The [IRET probe](../../tests/fixtures/test-iret.asm) pushes FLAGS, CS and
+a resume address, clears carry and direction, then returns through the
+frame. It checks both restored flags and SP before printing `IRET OK`.
 
 The [RETF probe](../../tests/fixtures/test-retf.asm) changes DS, then executes `PUSH CS` at `010Fh` and `CALL AX` at `0110h`. The callee checks the return IP `0112h` and saved CS through SS:BP, sets a marker, ZF and CF, then executes `CB` at `015Bh`. The caller tests both flags before comparing the marker and entry SP. It restores DS and reaches `0201:0151` twice, first by `9A` at `0121h` and then by `FF 1E 71 01` at `0132h` through DS:0171. Both return with `CB` at linear alias `0200:016B` and preserve entry SP. It prints `RETF OK` plus CRLF and returns via the PSP with near `RET`.
 

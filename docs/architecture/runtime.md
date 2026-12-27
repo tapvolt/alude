@@ -687,6 +687,23 @@ the stack. Missing immediate bytes give `CPU_FETCH`.
 
 Fetching either opcode costs one unit, even on failure. Faults leave IP at the opcode and the frame unconsumed. Exact exhaustion on success gives `CPU_BUDGET` at the target. Only the next unit decodes the current bytes there; a later fault does not undo the return.
 
+## Interrupt return
+
+Bare `IRET` (`CF`) consumes one unit. Read IP, CS and FLAGS at SS:SP,
+SS:(SP+2) and SS:(SP+4) before validating the target. A missing frame byte
+gives `CPU_MEMORY` even if the saved target is unmapped. Each checked word
+must fit its segment. The next word can start at zero. Require a mapped byte
+at the exact saved CS:IP, preserving segment aliases. A missing target gives
+`CPU_FETCH`. Either failure leaves IP at CF and preserves the entire frame,
+registers and FLAGS.
+
+On success advance SP by six modulo 65536. Restore CF, PF, AF, ZF, SF, TF,
+IF, DF and OF. Live bit 1 is set and other reserved bits clear. PUSHF still
+sets the upper nibble in its stack image. TF survives for readback without
+single-step delivery. The next instruction needs its own budget unit.
+This return accepts a guest-built frame. Software interrupt dispatch still
+uses the existing runtime boundary.
+
 ## Amiga Shell break
 
 The Amiga CLI supplies `host_take_break`. Exec `SetSignal(0, SIGBREAKF_CTRL_C)` returns the old task signals and clears only Ctrl+C. The portable DOS runner checks before the first guest fetch and after each 1,024 charged units while credit remains. POSIX supplies NULL and runs with the original one-million-unit budget. Guest IF, DOS vectors and stdin byte 03h do not control this host signal.

@@ -496,6 +496,8 @@
 - [x] Accept a redundant DS override on relative near CALL (`3E E8 cw`) for BWK awk startup at 11FAh.
 - [x] Model [WAIT and ESC without a coprocessor](docs/architecture/runtime.md#absent-coprocessor) for the startup probe at 4910h. Unchecked floating-point assumptions can silently yield wrong results.
 
+- [x] Restore a checked [interrupt return frame](docs/architecture/runtime.md#interrupt-return) with bare `CF` for guest-built frames. TF is retained without single-step delivery.
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.

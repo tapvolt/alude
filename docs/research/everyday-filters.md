@@ -664,3 +664,26 @@ Only COUNT received an additional diagnostic run at each revision.
 The matching BLANK stop reports IP and opcode only. The trace proves
 arrival at the probe. Whether these workloads require floating-point
 arithmetic after detection remains open.
+
+### Software interrupt after detection
+
+At `83dceb8`, COUNT and BLANK each passed the PSP and input controls,
+then stopped on unsupported INT 37h at IP 73A5h. Each isolated 256 KiB
+host run produced zero stdout bytes and status 10. FreeDOS returned 0
+with 3 bytes for COUNT and 27 for BLANK. **The score stays 0 of 2.**
+
+One separate COUNT trace located the interrupt at 0FEF:73A5h, file
+offset 165F5h, with AX=1. The encoding is consistent with a software
+floating-point initialisation request followed by a control-word load.
+See the [DOS emulator encoding explanation](https://www.os2museum.com/wp/learn-something-old-every-day-part-xx-8087-emulation-on-8086-systems/).
+The run stopped before either operation completed. [TAIL](#what-a-dos-environment-changed) also
+reported interrupt 37h, but its diagnostic captured less context.
+
+A second isolated COUNT diagnostic at the same revision inspected vector
+ownership. INT 21h/AH=35h first returned the defaults for 34h through 3Dh.
+AH=25h then installed 0FEF:4A5Ah for 34h through 3Bh, 0FEF:4A97h for 3Ch
+and 0FEF:135Dh for 3Dh. At the stop a lookup on a copy of the CPU resolved
+37h to the mapped guest entry 0FEF:4A5Ah. ALUDE had recorded the handler
+but never entered it. The next experiment needs a checked interrupt frame
+and a way to return to the caller. An unconditional successful interrupt
+would leave the guest's inline operands in the instruction stream.

@@ -46,6 +46,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Memory POP](runtime.md#popping-a-word-into-memory) | Unprefixed `POP m16` (`8F /0`, `mod` ≠ `11b`), DS or BP-based SS destination only |
 | Arithmetic and logic | `ADD`, `SUB`, `CMP`, `AND`, `OR`, `XOR`: accumulator-immediate, register/memory and groups `80`, `81`, `83`; `TEST`: accumulator-immediate and register/memory; `INC`/`DEC` r16 (`40`–`4F`) and r/m8 (`FE /0`, `/1`) |
 | [ES word shift by one](runtime.md#es-word-shift-by-one) | `SHL ES:m16,1` (`26 D1 /4`), all 24 memory forms, independent of CL. |
+| [SS word increment](runtime.md#ss-word-increment) | `INC SS:m16` (`36 FF /0`), 24 memory forms, CF preserved. |
 | [SS word decrement](runtime.md#ss-word-decrement) | `DEC SS:m16` (`36 FF /1`), 24 memory forms, CF preserved. |
 | [ES word adjustment](runtime.md#es-word-adjustment) | `INC ES:m16` (`26 FF /0`) and `DEC ES:m16` (`26 FF /1`), 24 memory forms each, CF preserved. |
 | [ES byte increment](runtime.md#es-byte-increment) | `INC ES:m8` (`26 FE /0`), 24 memory forms, CF preserved. |
@@ -90,7 +91,7 @@ ignores incoming ZF. Each successful read sets the six arithmetic flags as
 for AL minus the byte, moves DI by ±1 according to DF with 16-bit wrap and
 decrements CX. Stop at CX=0 or on a match for REPNE or mismatch for REPE, retaining the last comparison flags.
 
-`F2` accepts only `AE`, `F3` only `A4`, `A5`, `A6`, `AA`, `AB`, `AE` or `AF`, `36` only `0E`, `AC`, `A1`, `A3` or memory forms of `C7 /0`, `FF /1`, `FF /6`, `F6 /0`, `F7 /6`, `3B /r`, `81 /7`, `83 /7`, `89 /r`, `8C /2` and `8C /3`, and `26` only `AC` or the
+`F2` accepts only `AE`, `F3` only `A4`, `A5`, `A6`, `AA`, `AB`, `AE` or `AF`, `36` only `0E`, `AC`, `A1`, `A3` or memory forms of `C7 /0`, `FF /0`, `FF /1`, `FF /6`, `F6 /0`, `F7 /6`, `3B /r`, `81 /7`, `83 /7`, `89 /r`, `8C /2` and `8C /3`, and `26` only `AC` or the
 ES memory forms listed above. A missing
 follower gives `CPU_FETCH`; any other follower gives `CPU_UNSUPPORTED` at
 the prefix before accessing data. Unsupported forms include
@@ -355,6 +356,12 @@ indices and CX=12 before printing `CMPSB OK` with CRLF.
 The [ES direct store probe](../../tests/fixtures/test-es-store-ax.asm) writes
 AX=9148h using `26 A3 E2 85`. It checks carry, AX, both adjacent guards
 and independent DS and SS words at 85E2h before printing `ES STORE AX OK`.
+
+The [SS INC probe](../../tests/fixtures/test-ss-inc.asm) runs
+`36 FF 06 12 7A` at 0109h. It checks SS:7A12h changes from zero to one
+with CF clear and preserves distinct DS and ES words. Odd BP increments
+7FFFh to 8000h with OF and CF set. BX+5 takes FFFFh to zero while keeping
+CF set. Success prints `SS INC OK` followed by CRLF.
 
 The [SS DEC probe](../../tests/fixtures/test-ss-dec.asm) runs
 `36 FF 0E 8C 7B` at 0109h. SS:7B8Ch changes from 8422h to 8421h

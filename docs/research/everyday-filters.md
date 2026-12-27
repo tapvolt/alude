@@ -992,3 +992,18 @@ write, the program reached 0210:CB49h. Here F7h selected word NEG through
 SS:[BP−0Eh]. SS:90DAh held FFE3h, so the expected result is 001Dh with
 carry set. The [memory negation fixture](../../tests/fixtures/test-neg-memory.asm)
 also covers zero, the signed minimum and distinct DS and ES values.
+
+### Incrementing a word in COUNT
+
+At `3d3d7ae`, the two 256 KiB host cases passed PSP and stdin controls.
+COUNT stopped on 36h at BF3Eh. BLANK stopped on 3Eh at 4BC0h. Each
+returned 10 with no stdout. The score remained 0 of 2.
+
+A separate run of each case saw the stack word change from FFE3h to
+001Dh at CB49h with FLAGS=0217h. Neither reached stdin or wrote stdout.
+COUNT then needed INC word through SS:7A12h with an initial value of
+zero. The [word increment probe](../../tests/fixtures/test-ss-inc.asm)
+also checks signed overflow, wrap to zero and preserved carry.
+BLANK needed MOV DX through DS:[BP+2]. The source held 3800h. In that run
+DS and SS were equal, so a distinct-segment control is needed to verify
+that override independently.

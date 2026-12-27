@@ -819,9 +819,9 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         *target = increment_byte(cpu, *target);
         return CPU_OK;
     }
-    if (next == 0xff) { /* ES group 5 or SS memory DEC/PUSH */
+    if (next == 0xff) { /* ES group 5 or SS memory INC/DEC/PUSH */
         uint16_t word;
-        if (!modrm.is_memory || (prefix == 0x36 && modrm.reg != 1 && modrm.reg != 6))
+        if (!modrm.is_memory || (prefix == 0x36 && modrm.reg > 1 && modrm.reg != 6))
             return CPU_UNSUPPORTED;
         uint16_t source = prefix == 0x36 ? cpu->ss : cpu->es;
         if (modrm.reg <= 1)

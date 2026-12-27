@@ -345,3 +345,56 @@ stopped before executing either a probe or a utility because the runner
 expected its manifest under a different filename. A fresh private
 directory with separate archive and runner pins resolved that mismatch
 without changing the cases, program, host executable or containment rules.
+
+### Why the exit code changed
+
+On the tab case a separate checked host trace stopped at 0210:0180h
+after all 31 bytes had been written. The full instruction was `26 02 04`,
+which adds the byte at ES:SI to AL. AL, SI and the addressed byte were zero.
+ES, DS and SS had the same value in this run. The [original assembly
+probe](../../tests/fixtures/test-es-add-byte.asm) puts different bytes at
+the same offset in each segment so choosing the wrong segment fails the test.
+
+At `a18b514`, [ES byte addition](../architecture/runtime.md#es-byte-addition)
+brought the host result to **2 of 2**. Output stayed byte-identical and
+both runs returned 0 with empty stderr. The original ten distinct cases
+still matched in a separate 128 KiB host replay. The original TRCH score
+remains 0 of 2. TAIL remains 0 of 2.
+
+### Convert a tab-separated table on an A500
+
+Place the external TRCH.EXE and ALUDE on a disposable drive. Use the two
+inputs from the table as `0.in` and `1.in` respectively, with literal tab
+bytes in the first file and DOS CRLF in both. Set MinRAM and MaxRAM to
+72 in `S:ALUDE.cfg`. These are the exact commands run from the drive root.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out TRCH.EXE \t ",  "
+ALUDE <DH0:1.in >DH0:m1.out TRCH.EXE w "W  "
+```
+
+Type a literal backslash and t for the first argument. The two spaces
+inside each closing quote reproduce the DOS reference tail. The first
+output is a comma-separated table. The second changes both occurrences
+of lowercase w to uppercase W and leaves the info row intact. Use this
+for simple byte replacement. It does not quote existing commas or apply
+CSV escaping.
+
+| Target at `a18b514` | Guest RAM | Table bytes / status | Log bytes / status |
+|---|---:|---:|---:|
+| POSIX host | 128 KiB | 31 / 0 | 27 / 0 |
+| 68000 vamos, 2 MiB | 72 KiB | 31 / 0 | 27 / 0 |
+| FS-UAE 68000, Kickstart 1.3, 512 KiB Chip only | 72 KiB | 31 / 0 | 27 / 0 |
+
+All six raw outputs matched the DOS captures, including every CRLF.
+The host and vamos had empty stderr. The private vamos launcher opened a
+real AmigaDOS file for stdin and ran the production executable. The ROM
+trial used Amiga CLI redirection. A checksum manifest with one separator
+space stopped a preflight before emulator startup. Reformatting it with
+two spaces retained every digest and path. A control boot checked both PSP
+tails and both redirected inputs, then a fresh utility boot captured each
+return code immediately and finished with an empty-tail PSP marker.
+The ROM run had no separate stderr capture. The Hunk SHA-256 was
+`0e0d30bb6f2765f2a717cee12455a7176a7ca608d62560a838ae89b046cbe75e`.
+The host synthetic tests and the 68000 vamos CLI suite exercised the
+instruction separately. Physical A500 performance remains unmeasured.

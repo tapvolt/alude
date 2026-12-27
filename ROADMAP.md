@@ -481,7 +481,7 @@
 
 - [x] [Compare TRCH](docs/research/everyday-filters.md#tab-and-letter-conversion) on a tab-separated table and a two-level log. Both first outputs matched exactly but both statuses were wrong. Keep this separate from the original four.
 - [x] Support [ADD r8,ES:m8](docs/architecture/runtime.md#es-byte-addition) for TRCH at 0180h (`26 02 04`, ADD AL,ES:[SI]) after output.
-- [ ] Verify that the converted text and the return code agree on both inputs.
+- [x] [Verify both conversions and exit codes](docs/research/everyday-filters.md#convert-a-tab-separated-table-on-an-a500) on host, 68000 vamos and a stock emulated A500 at 72 KiB guest RAM on the Amiga targets. Keep first-run results visible.
 
 ## Later, not implemented
 

@@ -217,12 +217,17 @@ void dos_set_vector(DosVectors *vectors, const Cpu *cpu)
     vectors->present[number / 8] |= 1u << (number % 8);
 }
 
-void dos_get_vector(Cpu *cpu, const DosVectors *vectors)
+static DosVector lookup_vector(const DosVectors *vectors, uint8_t number)
 {
-    uint8_t number = (uint8_t)cpu->reg[AX];
     DosVector pair = {0xf000, number};
     if (vectors->present[number / 8] & (1u << (number % 8)))
         pair = vectors->pairs[number];
+    return pair;
+}
+
+void dos_get_vector(Cpu *cpu, const DosVectors *vectors)
+{
+    DosVector pair = lookup_vector(vectors, (uint8_t)cpu->reg[AX]);
     cpu->es = pair.segment;
     cpu->reg[BX] = pair.offset;
 }
@@ -384,6 +389,16 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
             return result;
         }
         if (vector != 0x1a && vector != 0x21) {
+            DosVector handler = lookup_vector(&vectors, vector);
+            if (handler.segment != 0xf000 || handler.offset != vector) {
+                stop = cpu_enter_interrupt(&cpu, memory, handler.segment, handler.offset);
+                if (stop == CPU_OK)
+                    continue;
+                if (stop == CPU_MEMORY) {
+                    result.error = "invalid guest memory access";
+                    return result;
+                }
+            }
             result.error = "unsupported interrupt";
             return result;
         }

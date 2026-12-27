@@ -67,7 +67,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Near indirect jump](runtime.md#near-indirect-jumps) | Unprefixed `JMP r/m16` (`FF /4`), absolute offset from a register or a DS or BP-based SS word. Only IP changes. |
 | [Relative input position](runtime.md#relative-input-position) | DOS INT 21h AX=4201h, signed CX:DX through an open stdin alias. Other AH=42h origins return a guest error. |
 | [Switch character](runtime.md#dos-switch-character) | INT 21h AX=3700h queries the fixed DOS option prefix. |
-| Interrupt boundary | `INT imm8`; runtime handles `1Ah/AH=00h` ([fixed BIOS ticks](runtime.md#fixed-bios-ticks)), `20h`, `21h/AH=02h`, `09h`, `19h`/`47h` ([current drive and directory](runtime.md#current-drive-and-directory)), `25h`/`35h` ([set/get interrupt vector](runtime.md#guest-interrupt-vectors)), `30h` ([DOS version](runtime.md#dos-version)), `3Eh`/`45h`/`46h` ([close, duplicate and force duplicate](runtime.md#redirected-stream-handles)), `3Fh` ([stdin aliases](runtime.md#counted-stdin)), `40h` ([stdout aliases](runtime.md#counted-stdout)), `48h` ([paragraph allocation](runtime.md#paragraph-allocation)), `4Ah` ([program block resize](runtime.md#program-block-resize)) and `4Ch` |
+| Interrupt boundary | `INT imm8` supports [installed guest handlers](runtime.md#guest-interrupt-vectors) outside 1Ah/20h/21h. The runtime handles `1Ah/AH=00h` ([fixed BIOS ticks](runtime.md#fixed-bios-ticks)), `20h`, `21h/AH=02h`, `09h`, `19h`/`47h` ([current drive and directory](runtime.md#current-drive-and-directory)), `25h`/`35h` ([set/get interrupt vector](runtime.md#guest-interrupt-vectors)), `30h` ([DOS version](runtime.md#dos-version)), `3Eh`/`45h`/`46h` ([close, duplicate and force duplicate](runtime.md#redirected-stream-handles)), `3Fh` ([stdin aliases](runtime.md#counted-stdin)), `40h` ([stdout aliases](runtime.md#counted-stdout)), `48h` ([paragraph allocation](runtime.md#paragraph-allocation)), `4Ah` ([program block resize](runtime.md#program-block-resize)) and `4Ch` |
 
 The model implements CF, PF, AF, ZF, SF and OF with reference-style eager
 updates. `MOV`, `LEA`, `LES`, `LDS`, `XCHG` and `NOT` preserve all flags; `INC` and `DEC` preserve CF.
@@ -158,7 +158,7 @@ byte to `0000h`; this is an intentional safety difference from an 8086.
 
 Unsupported: segment overrides other than the CS memory forms and DS forms listed above, ES word ADC, ES indirect far CALL, ES comparisons, byte and word addition, word subtraction, byte and word increments, word decrement, word shift by one, immediate byte TEST and byte masks, `26 AC`, `26 AD`, `2E AC`, `36 AC`, `36 A3`, `36 C4 /r`, `36 C5 /r`, `36 88 /r`, `36 89 /r`, `36 8B /r`, `36 8C /2`, `36 8C /3` and `36 8E /3`, prefix chains,
 MOV to CS, `POP SS`, `POPF`, `HLT`, guest free (AH=49h), 80186+ instructions,
-guest handler dispatch, other BIOS calls, DOS files and all PC devices. Each run has a fixed
+hardware interrupt delivery, other BIOS calls, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
 except repeats cost [one per byte attempted](../decisions/0006-repeat-budget.md)
 (minimum one). Exhaustion is a runtime failure. A mid-repeat stop keeps
@@ -422,6 +422,10 @@ The [indirect jump probe](../../tests/fixtures/test-jmp-indirect.asm) jumps thro
 The [indirect call probe](../../tests/fixtures/test-call-indirect.asm) calls through AX (`FF D0` at `0108h`), DS:01A3 (`FF 16 A3 01` at `0113h`) and SS:01B6 (`FF 56 00` at `0129h`). The first callee tests CF and ZF before comparing AX. For the last call DS:BP points to a failure offset. The callees check the return words `010Ah`, `0117h` and `012Ch` respectively before returning with distinct markers. The caller checks the markers, SP and guarded slots, prints `CALL INDIRECT OK` plus CRLF and returns via the PSP.
 
 The [PUSH CS probe](../../tests/fixtures/test-push-cs.asm) loads DS from PSP:002Ch, then executes `0E` at `0110h` and `FF D0` at `0111h`. The callee checks CF and ZF before comparing SS:[BP] with the return IP `0113h` and SS:[BP+2] with CS saved in DX. Near `RET` leaves the saved CS for `POP AX`. The caller checks AX, the callee marker and SP, restores DS, prints `PUSH CS OK` plus CRLF and returns via the PSP.
+
+The [nested interrupt probe](../../tests/fixtures/test-guest-int.asm)
+installs vectors 60h and 61h, checks the saved return IP and cleared IF,
+then uses two IRETs to restore SP, IF and carry before printing `GUEST INT OK`.
 
 The [IRET probe](../../tests/fixtures/test-iret.asm) pushes FLAGS, CS and
 a resume address, clears carry and direction, then returns through the

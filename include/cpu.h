@@ -55,6 +55,10 @@ CpuStop cpu_decode_modrm(const Cpu *cpu, const GuestMemory *memory,
  * CPU_DIVIDE_ERROR preserves the dividend, flags and fault IP.
  * Invalid taken targets return CPU_FETCH at the transferring instruction
  * without committing stack or loop-counter changes. */
+/* Complete a decoded CD nn. IP already points past its vector byte.
+ * The caller has charged the instruction and selected an installed pair. */
+CpuStop cpu_enter_interrupt(Cpu *cpu, GuestMemory *memory, uint16_t cs, uint16_t ip);
+
 CpuStop cpu_run(Cpu *cpu, GuestMemory *memory, size_t *budget, uint8_t *value);
 
 /* Explicit data-read policy for callers that supply a guest environment. */

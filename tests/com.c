@@ -976,6 +976,56 @@ static ComResult run_sliced(DosVector *pairs, const uint8_t *image, size_t size,
     return com_run(&memory, SEGMENT_SIZE, size, NULL, 0, pairs, take_break);
 }
 
+static void installed_interrupts(DosVector *pairs)
+{
+    /* All three runtime services still intercept with an unusable stack. */
+    const uint8_t priority[] = {
+        0xbc, 1, 0, 0xba, 0, 1,
+        0xb8, 0x21, 0x25, 0xcd, 0x21,
+        0xb8, 0x1a, 0x25, 0xcd, 0x21,
+        0xb8, 0x20, 0x25, 0xcd, 0x21,
+        0xb4, 0, 0xcd, 0x1a, 0xcd, 0x20
+    };
+    ComResult intercepted = readonly_run(pairs, priority, sizeof priority);
+    assert(!intercepted.error && intercepted.ip == COM_ENTRY + sizeof priority - 2);
+    static const uint8_t roundtrip[] = {
+        0xba, 0x0b, 1, 0xb8, 0x60, 0x25, 0xcd, 0x21,
+        0xcd, 0x60, 0xc3, 0x40, 0xcf
+    };
+    ComResult result = run_sliced(pairs, roundtrip, sizeof roundtrip, 0);
+    assert(!result.error && !result.value);
+    uint16_t word;
+    assert(guest_read16(&memory, PSP_SEGMENT, 0xfff8, &word) && word == 0x10a);
+    assert(guest_read16(&memory, PSP_SEGMENT, 0xfffa, &word) && word == PSP_SEGMENT);
+    assert(guest_read16(&memory, PSP_SEGMENT, 0xfffc, &word) && word == 0xf202);
+    const uint8_t unset[] = {0xcd, 0x60};
+    result = readonly_run(pairs, unset, sizeof unset);
+    assert(result.error && !strcmp(result.error, "unsupported interrupt") && result.value == 0x60);
+
+    const uint8_t restore[] = {
+        0xba, 0, 1, 0xb8, 0x60, 0x25, 0xcd, 0x21,
+        0xba, 0, 0xf0, 0x8e, 0xda, 0xba, 0x60, 0, 0xcd, 0x21, 0xcd, 0x60
+    };
+    result = readonly_run(pairs, restore, sizeof restore);
+    assert(result.error && !strcmp(result.error, "unsupported interrupt") && result.ip == 0x112);
+
+    const uint8_t bad_stack[] = {
+        0xba, 0, 1, 0xb8, 0x60, 0x25, 0xcd, 0x21, 0xbc, 5, 0, 0xcd, 0x60
+    };
+    result = readonly_run(pairs, bad_stack, sizeof bad_stack);
+    assert(result.error && !strcmp(result.error, "invalid guest memory access") && result.ip == 0x10b);
+
+    /* Three setup instructions, then INT, IRET and JMP, one unit each. */
+    const uint8_t loop[] = {
+        0xba, 0x0c, 1, 0xb8, 0x60, 0x25, 0xcd, 0x21,
+        0xcd, 0x60, 0xeb, 0xfc, 0xcf
+    };
+    result = run_sliced(pairs, loop, sizeof loop, 2);
+    assert(result.interrupted && polls == 2 && result.ip == 0x10c);
+    result = run_sliced(pairs, loop, sizeof loop, 0);
+    assert(result.error && !strcmp(result.error, "execution budget exhausted") && result.ip == 0x10c);
+}
+
 static void execution_breaks(DosVector *pairs)
 {
     static const uint8_t loop[] = {0xeb, 0xfe};
@@ -1702,6 +1752,7 @@ int main(void)
     assert(pairs);
     vector_services(pairs);
     vector_runs(pairs);
+    installed_interrupts(pairs);
     execution_breaks(pairs);
     dbcs_query(pairs);
     collation_query(pairs);

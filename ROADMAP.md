@@ -498,6 +498,8 @@
 
 - [x] Restore a checked [interrupt return frame](docs/architecture/runtime.md#interrupt-return) with bare `CF` for guest-built frames. TF is retained without single-step delivery.
 
+- [x] Enter [installed guest software handlers](docs/decisions/0038-software-interrupt-entry.md) on `CD nn` outside the intercepted services. Check the three-word stack frame before transfer.
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.

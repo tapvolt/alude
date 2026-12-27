@@ -408,6 +408,35 @@ static CpuStop push_word(Cpu *cpu, GuestMemory *memory, uint16_t value)
     return CPU_OK;
 }
 
+CpuStop cpu_enter_interrupt(Cpu *cpu, GuestMemory *memory, uint16_t cs, uint16_t ip)
+{
+    uint16_t sp = cpu->reg[SP];
+    uint16_t flags = (cpu->flags & DEFINED_FLAGS) | 0xf002u;
+    uint8_t *flags_word, *cs_word, *ip_word;
+    /* Validate the target before any overlapping stack writes. */
+    if (!guest_mapped(memory, cs, ip)) {
+        cpu->ip = (uint16_t)(cpu->ip - 2u);
+        return CPU_FETCH;
+    }
+    if (!guest_borrow_mut(memory, cpu->ss, (uint16_t)(sp - 2u), 2, &flags_word) ||
+        !guest_borrow_mut(memory, cpu->ss, (uint16_t)(sp - 4u), 2, &cs_word) ||
+        !guest_borrow_mut(memory, cpu->ss, (uint16_t)(sp - 6u), 2, &ip_word)) {
+        cpu->ip = (uint16_t)(cpu->ip - 2u);
+        return CPU_MEMORY;
+    }
+    flags_word[0] = (uint8_t)flags;
+    flags_word[1] = (uint8_t)(flags >> 8);
+    cs_word[0] = (uint8_t)cpu->cs;
+    cs_word[1] = (uint8_t)(cpu->cs >> 8);
+    ip_word[0] = (uint8_t)cpu->ip;
+    ip_word[1] = (uint8_t)(cpu->ip >> 8);
+    cpu->reg[SP] = (uint16_t)(sp - 6u);
+    cpu->flags &= ~(CPU_FLAG_IF | CPU_FLAG_TF);
+    cpu->cs = cs;
+    cpu->ip = ip;
+    return CPU_OK;
+}
+
 static CpuStop call_near(Cpu *cpu, GuestMemory *memory, uint16_t target)
 {
     uint16_t return_ip = cpu->ip;

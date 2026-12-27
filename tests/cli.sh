@@ -342,6 +342,7 @@ check_probe_line build/test-cs-lodsb.com 'CS LODSB OK'
 check_probe_line build/test-ss-lodsb.com 'SS LODSB OK'
 check_probe_line build/test-mov-imm-mem.com 'MOV IMM MEM OK'
 check_probe_line build/test-es-cmp.com 'ES CMP OK'
+check_probe_line build/test-guest-int.com 'GUEST INT OK'
 check_probe_line build/test-iret.com 'IRET OK'
 check_probe_line build/test-escape.com 'ESC OK'
 check_probe_line build/test-ds-call.com 'DS CALL OK'
@@ -443,6 +444,7 @@ check_probe_line build/test-cs-lodsb.com 'CS LODSB OK'
 check_probe_line build/test-ss-lodsb.com 'SS LODSB OK'
 check_probe_line build/test-mov-imm-mem.com 'MOV IMM MEM OK'
 check_probe_line build/test-es-cmp.com 'ES CMP OK'
+check_probe_line build/test-guest-int.com 'GUEST INT OK'
 check_probe_line build/test-iret.com 'IRET OK'
 check_probe_line build/test-escape.com 'ESC OK'
 check_probe_line build/test-ds-call.com 'DS CALL OK'
@@ -915,11 +917,11 @@ test ! -s "$tmp/out"
 # A second INT uses the returned minor version as AH, not the original 30h.
 printf '\270\001\060\315\041\315\041' > "$image"
 reject 'unsupported INT 21h function (IP=0105, value=1E)'
-# Neither querying nor setting vector 06h enables dispatch.
+# Querying vector 06h leaves it unset. Installing DS:0000 enters the PSP INT 20h.
 printf '\270\006\065\315\041\315\006' > "$image"
 reject 'unsupported interrupt (IP=0105, value=06)'
 printf '\270\006\045\315\041\315\006' > "$image"
-reject 'unsupported interrupt (IP=0105, value=06)'
+check_output '' "$image"
 # Set 21h to DS:002A, read it back and exit with BL through the same INT.
 printf '\262\052\270\041\045\315\041\264\065\315\041\210\330\264\114\315\041' > "$image"
 check 42 "$image"

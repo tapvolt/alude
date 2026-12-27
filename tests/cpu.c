@@ -4287,6 +4287,79 @@ static void immediate_far_call(void)
     assert(!memcmp(segment + COM_ENTRY, "\x9a\x05\x01\x00\x10", 5));
 }
 
+static void interrupt_entry(void)
+{
+    /* The frame may replace the instruction and even the target byte. */
+    Cpu cpu = copy_cpu;
+    cpu.reg[SP] = 0x107;
+    cpu.flags = 0xffff;
+    Cpu expected = cpu;
+    memcpy(segment + COM_ENTRY, "\xcd\x60......", 8);
+    size_t budget = 1;
+    uint8_t vector;
+    assert(cpu_run(&cpu, &com_map, &budget, &vector) == CPU_INT && !budget && vector == 0x60);
+    assert(cpu_enter_interrupt(&cpu, &com_map, 0x1010, 1) == CPU_OK);
+    expected.cs = 0x1010;
+    expected.ip = 1;
+    expected.reg[SP] = 0x101;
+    expected.flags = 0xfcff;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + COM_ENTRY, "\xcd\x02\x01\x00\x10\xd7\xff.", 8));
+    assert(cpu_run(&cpu, &com_map, &budget, &vector) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+
+    /* An INT ending at FFFFh returns to zero. */
+    cpu = copy_cpu;
+    cpu.ip = 0xfffe;
+    wide[0xfffe] = 0xcd;
+    wide[0xffff] = 0xff;
+    wide[1] = 0xcf;
+    budget = 1;
+    assert(cpu_run(&cpu, &wide_map, &budget, &vector) == CPU_INT && !budget && vector == 0xff);
+    assert(cpu_enter_interrupt(&cpu, &wide_map, cpu.cs, 1) == CPU_OK);
+    assert(step(&cpu, wide_map) == CPU_BUDGET);
+    expected = copy_cpu;
+    expected.ip = 0;
+    check_cpu(&cpu, &expected);
+
+    for (unsigned sp = 0; sp <= 5; ++sp) {
+        cpu = copy_cpu;
+        cpu.ip = 0;
+        cpu.reg[SP] = sp;
+        expected = cpu;
+        memset(wide, 0x5a, 6);
+        memset(wide + 0xfffa, 0x5a, 8);
+        if (sp & 1) {
+            assert(cpu_enter_interrupt(&cpu, &wide_map, cpu.cs, 1) == CPU_MEMORY);
+            expected.ip = 0xfffe;
+            assert(!memcmp(wide, "ZZZZZZ", 6) && !memcmp(wide + 0xfffa, "ZZZZZZZZ", 8));
+        } else {
+            assert(cpu_enter_interrupt(&cpu, &wide_map, cpu.cs, 1) == CPU_OK);
+            expected.ip = 1;
+            expected.reg[SP] = (uint16_t)(sp - 6);
+            expected.flags &= ~(CPU_FLAG_IF | CPU_FLAG_TF);
+            uint16_t word;
+            assert(guest_read16(&wide_map, cpu.ss, (uint16_t)(sp - 2), &word) && word == 0xfad7);
+            assert(guest_read16(&wide_map, cpu.ss, (uint16_t)(sp - 4), &word) && word == cpu.cs);
+            assert(guest_read16(&wide_map, cpu.ss, (uint16_t)(sp - 6), &word) && !word);
+        }
+        check_cpu(&cpu, &expected);
+    }
+
+    GuestMemory map = split_map();
+    cpu = split_cpu;
+    cpu.ip += 2;
+    expected = split_cpu;
+    assert(cpu_enter_interrupt(&cpu, &map, 0xffff, 0xffff) == CPU_FETCH);
+    check_cpu(&cpu, &expected);
+    check_windows("[Dd]", "[Ee]", "[Ss]");
+    map.length = 0x3202;
+    assert(cpu_enter_interrupt(&cpu, &map, cpu.cs, 0x100) == CPU_MEMORY);
+    expected.ip -= 2;
+    check_cpu(&cpu, &expected);
+    check_windows("[Dd]", "[Ee]", "[Ss]");
+}
+
 static void interrupt_return(void)
 {
     static const uint16_t offsets[] = {1, 0xfffa, 0xfffb, 0xfffc, 0xfffd, 0xfffe, 0xffff};
@@ -10388,6 +10461,7 @@ int main(void)
     push_cs_call();
     retf_adjustment();
     immediate_far_call();
+    interrupt_entry();
     interrupt_return();
     retf_alias();
     retf_faults();

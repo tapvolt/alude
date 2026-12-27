@@ -932,3 +932,23 @@ plus 7275h selected offset 72BAh. SS held 58h there while DS and ES held
 zero. Testing 58h with E0h should clear ZF and take JNE to B0FEh. The
 [byte mask fixture](../../tests/fixtures/test-ss-test.asm) also verifies
 that the source byte survives and a zero mask sets ZF and even parity.
+
+### Two stops before input
+
+At `58c2022`, both frozen host runs passed the 256 KiB tail and input
+controls. Both returned 10 with empty output and unsupported prefix 36h,
+but COUNT stopped at C8A6h and BLANK at B44Ah. Neither matched FreeDOS.
+
+One isolated diagnostic per case observed a taken JNE to B0FEh. The SS
+bytes 58h and 48h both gave 40h after masking with E0h. Neither execution
+had read stdin or written stdout at the stop. The argument tails differed
+before either input stream was consumed.
+
+| Case | Instruction at the stop | Checked operand |
+|---|---|---|
+| COUNT | DEC word SS:[7B8Ch] | 8422h |
+| BLANK | MOV AL,SS:[BX+7275h] | BX=0061h, SS:72D6h held 98h, ES held zero at that offset |
+
+The [SS byte load probe](../../tests/fixtures/test-ss-byte-load.asm)
+uses three distinct bytes and tests a destination that also supplies part
+of the source address. COUNT provides an unchanged-stop control for this load.

@@ -524,6 +524,19 @@ Both `F7` operations are unprefixed and use only the selected register, even for
 
 ## Reading segment registers
 
+## SS byte register loads
+
+`36 8A /r` loads one checked SS byte into AL, CL, DL, BL, AH, CH, DH or BH.
+Compute the effective offset before replacing either half of BX, even when
+BX supplies the address. All memory forms select SS under the active data
+policy. A byte at FFFFh fits. Preserve the sibling byte, remaining registers,
+FLAGS and memory. A missing ModR/M or displacement gives `CPU_FETCH`, a
+register source gives `CPU_UNSUPPORTED` and an unavailable byte gives
+`CPU_MEMORY`. All three restore the prefix IP and leave the CPU intact.
+One unit covers the prefix and instruction. Success advances IP by 3–5 bytes.
+
+## SS word register loads
+
 `36 8B /r` loads a word register through live SS. Decode the displacement and effective offset using the original registers, including when DI or BP is also the destination. The checked data read uses SS even for a direct offset or a non-BP base. Only after both bytes are available does the register change. FLAGS and memory stay intact. Truncation gives `CPU_FETCH`, a register source gives `CPU_UNSUPPORTED` and a partial word gives `CPU_MEMORY` at the prefix. The prefix and load use one budget unit together.
 
 The memory forms of `36 88 /r` and `26 88 /r` store the selected byte register through SS and ES respectively. Decode the complete address using the original registers before taking the low or high byte from the ModR/M register field. The checked write accepts a mapped byte at FFFFh. Synthetic display or date reads grant no write access. A missing displacement gives `CPU_FETCH`, a register destination gives `CPU_UNSUPPORTED` and an unmapped byte gives `CPU_MEMORY`. Each fault leaves IP at the prefix with memory, registers and flags intact. Success costs one unit and changes only the addressed byte and IP.

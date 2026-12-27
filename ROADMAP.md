@@ -520,6 +520,7 @@
 - [x] [Shift a word register right arithmetically by one](docs/architecture/runtime.md#word-shifts-by-cl) for BWK awk at 64BEh (`D1 FF`, DI=8800h in COUNT).
 - [x] [Compare an SS word with a full immediate](docs/architecture/runtime.md#ss-word-comparison) at BWK awk C7D3h (`36 81 3E 90 7B 4A 85`, COUNT on 5a8bb3c).
 - [x] [Test an SS byte with an immediate mask](docs/architecture/runtime.md#register-immediate-test) for BWK awk COUNT at B0ECh (`36 F6 87 75 72 E0`, BX=0045h).
+- [x] [Load a byte register through SS](docs/architecture/runtime.md#ss-byte-register-loads) for BWK awk BLANK at B44Ah (`36 8A 87 75 72`, BX=0061h).
 
 ## Later, not implemented
 

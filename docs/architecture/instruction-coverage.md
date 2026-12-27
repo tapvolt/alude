@@ -17,7 +17,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 |---|---|
 | Data movement | `MOV r8/r16, imm`, `MOV r/m8/r16, r8/r16`, `MOV r8/r16, r/m8/r16`, `LEA r16,m` |
 | [Immediate memory stores](runtime.md#immediate-word-stores) | Unprefixed `MOV m8,imm8` (`C6 /0`) and `MOV m16,imm16` (`C7 /0`), all 24 memory forms. `36 C7 /0` selects SS for all 24 word destinations. |
-| [Direct AX moves](runtime.md#direct-ax-moves) | Unprefixed `MOV moffs16,AX` (`A3`) and `MOV AX,moffs16` (`A1`) through DS. `36 A1 iw` loads AX through SS. `26 A3 iw` and `36 A3 iw` store AX through ES and SS respectively. `36 8E /3` loads DS through SS memory. `36 8B /r` loads a word register through SS (memory only). `36 88 /r` stores a byte register through SS (memory only). `36 8C /2` stores SS, `36 8C /3` stores DS and `36 89 /r` stores a word register through SS (memory only). Unprefixed `MOV moffs8,AL` (`A2 iw`) writes one DS byte. Bare `MOV AL,DS:moffs8` (`A0 iw`) loads one byte and preserves AH and FLAGS. |
+| [Direct AX moves](runtime.md#direct-ax-moves) | Unprefixed `MOV moffs16,AX` (`A3`) and `MOV AX,moffs16` (`A1`) through DS. `36 A1 iw` loads AX through SS. `26 A3 iw` and `36 A3 iw` store AX through ES and SS respectively. `36 8E /3` loads DS through SS memory. `36 8A /r` and `36 8B /r` load byte and word registers through SS respectively (memory only). `36 88 /r` stores a byte register through SS (memory only). `36 8C /2` stores SS, `36 8C /3` stores DS and `36 89 /r` stores a word register through SS (memory only). Unprefixed `MOV moffs8,AL` (`A2 iw`) writes one DS byte. Bare `MOV AL,DS:moffs8` (`A0 iw`) loads one byte and preserves AH and FLAGS. |
 | [Segment reads](runtime.md#reading-segment-registers) | `MOV r/m16,Sreg` (`8C /r`), source ES, CS, SS or DS only |
 | [Segment loads](runtime.md#loading-data-segments) | Unprefixed `MOV Sreg,r/m16` (`8E /r`), destination ES (`/0`), [SS](runtime.md#loading-the-stack-segment) (`/2`) or DS (`/3`) only |
 | [LES and LDS](runtime.md#loading-an-offset-and-a-data-segment) | Unprefixed `LES r16,m16:16` (`C4 /r`) and `LDS r16,m16:16` (`C5 /r`), memory only. Load any word register and ES or DS together from four mapped bytes starting at `0000h`–`FFFCh` in the original DS or BP-based SS. `36 C4 /r` and `36 C5 /r` select SS for LES and LDS. `26 C4 /r` selects the original ES for LES only. |
@@ -158,7 +158,7 @@ code and zero-filled space past EOF. A byte fetch at `FFFFh` advances IP to
 odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
 byte to `0000h`; this is an intentional safety difference from an 8086.
 
-Unsupported: segment overrides other than the CS memory forms and DS forms listed above, ES word ADC, ES indirect far CALL, ES comparisons, byte and word addition, word subtraction, byte and word increments, word decrement, word shift by one, immediate byte TEST and byte masks, `26 AC`, `26 AD`, `2E AC`, `36 AC`, `36 A3`, `36 C4 /r`, `36 C5 /r`, `36 88 /r`, `36 89 /r`, `36 8B /r`, `36 8C /2`, `36 8C /3` and `36 8E /3`, prefix chains,
+Unsupported: segment overrides other than the CS memory forms and DS forms listed above, ES word ADC, ES indirect far CALL, ES comparisons, byte and word addition, word subtraction, byte and word increments, word decrement, word shift by one, immediate byte TEST and byte masks, `26 AC`, `26 AD`, `2E AC`, `36 AC`, `36 A3`, `36 C4 /r`, `36 C5 /r`, `36 88 /r`, `36 89 /r`, `36 8A /r`, `36 8B /r`, `36 8C /2`, `36 8C /3` and `36 8E /3`, prefix chains,
 MOV to CS, `POP SS`, `POPF`, `HLT`, guest free (AH=49h), 80186+ instructions,
 hardware interrupt delivery, other BIOS calls, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
@@ -197,6 +197,12 @@ The [ES:LODSW probe](../../tests/fixtures/test-es-lodsw.asm) reads `0019h` and `
 The [ES:LODSB probe](../../tests/fixtures/test-es-lodsb.asm) loads ES through the original ES from PSP:002Ch (`26 8E 06 2C 00`). With CX=0, `26 AC` at `010Fh` reads `C` from ES:0004, then `AC` at `011Bh` reads zero from DS:0005 rather than `:` from the environment. The probe checks AX and SI after each load, writes `ES LODSB OK` plus CRLF and returns via the PSP.
 
 The [SS byte store probe](../../tests/fixtures/test-ss-store-byte.asm) writes AL to an odd field at SS:014Dh (`36 88 05` at `010Bh`) and AH to its neighbour through BP−2 (`36 88 66 FE` at `0113h`). It checks carry, the resulting word 4258h, the DS decoy 1234h and the original AX and DI before printing `SS BYTE OK` plus CRLF.
+
+The [SS byte load probe](../../tests/fixtures/test-ss-byte-load.asm) runs
+`36 8A 87 75 72` at 010Fh with BX=0061h. SS:72D6h holds 98h, DS holds 00h
+and ES holds 45h. AX becomes AB98h and carry stays set. Odd BP plus one
+loads AH and BX supplies its own address for a BH load. Success prints
+`SS BYTE LOAD OK` and CRLF.
 
 The [SS word load probe](../../tests/fixtures/test-ss-load.asm) executes `36 8B 3D` at `0108h` with DI pointing at an odd word. It reads 4567h through SS, preserves carry and loads the same value using BP−2 at `0116h`. The following BX load reads the DS decoy 1234h. Success prints `SS LOAD OK` plus CRLF.
 

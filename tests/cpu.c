@@ -7049,6 +7049,12 @@ static void split_faults(void)
         {{0x36, 0x26}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x26, 0x36}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x36, 0x36}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x36, 0x8a, 0x87, 0x75, 0x72}, 5, 0x303, 0x3203, CPU_MEMORY},
+        {{0x36, 0x8a, 0x66, 0}, 4, 0x303, 0x3201, CPU_MEMORY},
+        {{0x36, 0x8a, 0x06, 1, 3}, 5, 0x303, 0x3201, CPU_MEMORY},
+        {{0x36, 0x8a, 0x3f}, 3, 0x303, 0x2f04, CPU_MEMORY},
+        {{0x36, 0x8a, 0xc0}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x36, 0x8a, 0xff}, 3, 0x303, 3, CPU_UNSUPPORTED},
         {{0x36, 0x8b, 0x3d}, 3, 0x303, 0x3202, CPU_MEMORY},
         {{0x36, 0x8b, 0x46, 0}, 4, 0x303, 0x3201, CPU_MEMORY},
         {{0x36, 0x8b, 6, 1, 3}, 5, 0x303, 0x3202, CPU_MEMORY},
@@ -8747,7 +8753,7 @@ static void lodsb_prefix_faults(uint8_t prefix)
     map = limited(split_map(), 2);
     segment[0] = prefix;
     for (unsigned next = 0; next < 256; ++next) {
-        if (next == 0xac || next == 0xc4 || (prefix == 0x36 && (next == 0xf6 || next == 0xc7 || next == 0xff || next == 0x0e || next == 0xf7 || next == 0x3b || next == 0x81 || next == 0x83 || next == 0xc5 || next == 0xa1 || next == 0xa3 || next == 0x88 || next == 0x8b || next == 0x8c || next == 0x8e || next == 0x89)) || (prefix == 0x26 &&
+        if (next == 0xac || next == 0xc4 || (prefix == 0x36 && (next == 0x8a || next == 0xf6 || next == 0xc7 || next == 0xff || next == 0x0e || next == 0xf7 || next == 0x3b || next == 0x81 || next == 0x83 || next == 0xc5 || next == 0xa1 || next == 0xa3 || next == 0x88 || next == 0x8b || next == 0x8c || next == 0x8e || next == 0x89)) || (prefix == 0x26 &&
             (next == 0xad || next == 0x01 || next == 0x02 || next == 0x03 || next == 0x13 || next == 0x89 || next == 0x8a || next == 0xc7 ||
              next == 0x80 || next == 0x81 || next == 0x83 || next == 0x38 || next == 0x3a || next == 0x8b || next == 0x8e ||
              next == 0x0b || next == 0x2b || next == 0x39 || next == 0x3b || next == 0xc6 || next == 0x88 || next == 0xd1 || next == 0xf6 || next == 0xfe || next == 0xff ||
@@ -10867,6 +10873,91 @@ static void les_es_source(void)
     check_cpu(&load, &expected);
 }
 
+static void ss_byte_load(void)
+{
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu;
+    cpu.ip = 0xb44a;
+    cpu.reg[AX] = 0xab61;
+    cpu.reg[BX] = 0x61;
+    cpu.flags = 0x0246;
+    Cpu expected = cpu;
+    memcpy(segment + 0xb34a, "\x36\x8a\x87\x75\x72", 5);
+    map.length = 0xb34f;
+    memcpy(segment + 0x81d5, "[\0]", 3);
+    memcpy(segment + 0x91d5, "[E]", 3);
+    memcpy(segment + 0xa1d5, "[\x98]", 3);
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.reg[AX] = 0xab98;
+    expected.ip += 5;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0x81d5, "[\0]", 3));
+    assert(!memcmp(segment + 0x91d5, "[E]", 3));
+    assert(!memcmp(segment + 0xa1d5, "[\x98]", 3));
+
+    for (unsigned dest = 0; dest < 8; ++dest) {
+        map = split_map();
+        cpu = split_cpu;
+        cpu.reg[BX] = 0x301;
+        expected = cpu;
+        memcpy(segment, "\x36\x8a\x07", 3);
+        segment[2] |= dest << 3;
+        unsigned reg = dest & 3u;
+        unsigned shift = dest < 4 ? 0 : 8;
+        expected.reg[reg] = (cpu.reg[reg] & ~(0xffu << shift)) | (0x53u << shift);
+        expected.ip += 3;
+        assert(step(&cpu, map) == CPU_BUDGET);
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", "[Ee]", "[Ss]");
+    }
+
+    cpu = split_cpu;
+    expected = cpu;
+    memcpy(segment, "\x36\x8a\x66\0\x8a\x05\x26\x8a\x05", 9);
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 4;
+    expected.reg[AX] = 0x5334;
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 2;
+    expected.reg[AX] = 0x5344;
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 3;
+    expected.reg[AX] = 0x5345;
+    check_cpu(&cpu, &expected);
+    check_windows("[Dd]", "[Ee]", "[Ss]");
+
+    cpu = copy_cpu;
+    cpu.reg[BP] = 0;
+    expected = cpu;
+    memcpy(segment + COM_ENTRY, "\x36\x8a\x7e\xff", 4);
+    segment[0xffff] = 0x98;
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip += 4;
+    expected.reg[BX] = 0x9804;
+    check_cpu(&cpu, &expected);
+    assert(segment[0xffff] == 0x98);
+
+    cpu = copy_cpu;
+    cpu.ss = 0x40;
+    expected = cpu;
+    memcpy(segment + COM_ENTRY, "\x36\x8a\x06\x4a\0", 5);
+    assert(step(&cpu, com_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    budget = 1;
+    assert(cpu_run_with_data(&cpu, &com_map, &budget, &value, GUEST_DISPLAY_UNAVAILABLE)
+           == CPU_BUDGET && !budget);
+    expected.ip += 5;
+    expected.reg[AX] = 0;
+    check_cpu(&cpu, &expected);
+}
+
 static void es_byte_load(void)
 {
     GuestMemory map = split_map();
@@ -11827,6 +11918,7 @@ int main(void)
     ss_far_load(0xc5);
     lds_ss_then_ds();
     les_es_source();
+    ss_byte_load();
     es_byte_load();
     es_immediate_store();
     mul_dx();

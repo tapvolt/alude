@@ -840,3 +840,16 @@ requested a push from SS:83D2h. That word held 2EA3h, while both DS and ES
 gave zero at the same offset. The
 [SS word push probe](../../tests/fixtures/test-ss-push-word.asm) checks
 the segment choice with distinct data and checks SP after popping the word.
+
+### Back at the caller
+
+At `8823b43` the two 256 KiB host runs passed the tail and stdin probes.
+Both stopped at 2556h with prefix 36h, status 10 and empty stdout. Both
+still differed from the independent FreeDOS results.
+
+A separate COUNT trace observed the two pushes at 2DFFh and 2E04h. They
+left 2EA3h at SS:90E0h and 0018h at SS:90DEh. Execution resumed at
+0210:2556h, where the guest requested a store of 0001h to SS:7476h.
+The mapped word held 0002h before the instruction. DS and ES both gave
+zero at the same offset. The [immediate store fixture](../../tests/fixtures/test-ss-store-imm.asm)
+checks the SS store and guards both other segments.

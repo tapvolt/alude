@@ -737,7 +737,7 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         flags_sub(cpu, word, immediate, word - immediate, 16, 0);
         return CPU_OK;
     }
-    if ((prefix != 0x26 && next != 0xff) || (next != 0x01 && next != 0x02 && next != 0x03 && next != 0x13 && next != 0x8a && next != 0xc7 &&
+    if ((prefix != 0x26 && next != 0xff && next != 0xc7) || (next != 0x01 && next != 0x02 && next != 0x03 && next != 0x13 && next != 0x8a && next != 0xc7 &&
                            next != 0x80 &&
                            next != 0x38 && next != 0x39 && next != 0x3a &&
                            next != 0x0b && next != 0x2b &&
@@ -822,7 +822,7 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
             ? CPU_OK : CPU_MEMORY;
     }
     if (next == 0xc7)
-        return store_immediate_word(cpu, memory, cpu->es, &modrm);
+        return store_immediate_word(cpu, memory, prefix == 0x36 ? cpu->ss : cpu->es, &modrm);
     if (next == 0x01) { /* ADD ES:m16,r16 */
         uint16_t word;
         if (!modrm.is_memory)

@@ -16,7 +16,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | Family | Supported forms |
 |---|---|
 | Data movement | `MOV r8/r16, imm`, `MOV r/m8/r16, r8/r16`, `MOV r8/r16, r/m8/r16`, `LEA r16,m` |
-| [Immediate memory stores](runtime.md#immediate-word-stores) | Unprefixed `MOV m8,imm8` (`C6 /0`) and `MOV m16,imm16` (`C7 /0`), all 24 memory forms. |
+| [Immediate memory stores](runtime.md#immediate-word-stores) | Unprefixed `MOV m8,imm8` (`C6 /0`) and `MOV m16,imm16` (`C7 /0`), all 24 memory forms. `36 C7 /0` selects SS for all 24 word destinations. |
 | [Direct AX moves](runtime.md#direct-ax-moves) | Unprefixed `MOV moffs16,AX` (`A3`) and `MOV AX,moffs16` (`A1`) through DS. `36 A1 iw` loads AX through SS. `26 A3 iw` and `36 A3 iw` store AX through ES and SS respectively. `36 8E /3` loads DS through SS memory. `36 8B /r` loads a word register through SS (memory only). `36 88 /r` stores a byte register through SS (memory only). `36 8C /2` stores SS, `36 8C /3` stores DS and `36 89 /r` stores a word register through SS (memory only). Unprefixed `MOV moffs8,AL` (`A2 iw`) writes one DS byte. Bare `MOV AL,DS:moffs8` (`A0 iw`) loads one byte and preserves AH and FLAGS. |
 | [Segment reads](runtime.md#reading-segment-registers) | `MOV r/m16,Sreg` (`8C /r`), source ES, CS, SS or DS only |
 | [Segment loads](runtime.md#loading-data-segments) | Unprefixed `MOV Sreg,r/m16` (`8E /r`), destination ES (`/0`), [SS](runtime.md#loading-the-stack-segment) (`/2`) or DS (`/3`) only |
@@ -87,7 +87,7 @@ ignores incoming ZF. Each successful read sets the six arithmetic flags as
 for AL minus the byte, moves DI by ±1 according to DF with 16-bit wrap and
 decrements CX. Stop at CX=0 or on a match for REPNE or mismatch for REPE, retaining the last comparison flags.
 
-`F2` accepts only `AE`, `F3` only `A4`, `A5`, `A6`, `AA`, `AB`, `AE` or `AF`, `36` only `0E`, `AC`, `A1`, `A3` or memory forms of `FF /6`, `F7 /6`, `3B /r`, `83 /7`, `89 /r`, `8C /2` and `8C /3`, and `26` only `AC` or the
+`F2` accepts only `AE`, `F3` only `A4`, `A5`, `A6`, `AA`, `AB`, `AE` or `AF`, `36` only `0E`, `AC`, `A1`, `A3` or memory forms of `C7 /0`, `FF /6`, `F7 /6`, `3B /r`, `83 /7`, `89 /r`, `8C /2` and `8C /3`, and `26` only `AC` or the
 ES memory forms listed above. A missing
 follower gives `CPU_FETCH`; any other follower gives `CPU_UNSUPPORTED` at
 the prefix before accessing data. Unsupported forms include
@@ -468,6 +468,12 @@ With DL=2 and DI=`02B2h`, the probe loads and validates each start (`02A3h`, `02
 The [environment probe](../../tests/fixtures/test-environment.asm) reads PSP:002Ch into DX, executes `MOV DS,DX` (`8E DA`), checks the empty list and terminator, and writes ten bytes from DS:0004 via AH=40h. It checks the string count after the call, restores DS and prints a local CRLF via AH=09h. CPU tests cover all 256 `8E` ModR/M bytes (24 register and 72 memory forms supported, 160 rejected), odd memory sources and a `MOVSB` through newly loaded segments that patches the next opcode via an alias.
 
 The [MOV SS probe](../../tests/fixtures/test-mov-ss.asm) switches to SS=`01FFh` with `8E D2` at `0112h`, sets SP=0 and pushes `A55Ah`. It checks CF and ZF, verifies the marker through DS:`FFEEh` and the untouched return word at DS:`FFFEh`, then pops back to SP=0. `8E 16 63 01` at `013Fh` restores SS from DS:`0163h`. After restoring SP it prints `MOV SS OK` plus CRLF and returns via the PSP. These are synthetic offsets, not FIND sites or hardware captures.
+
+The [SS immediate store probe](../../tests/fixtures/test-ss-store-imm.asm)
+executes `36 C7 06 76 74 01 00` at 0109h, changing SS:7476h from 2 to 1.
+It checks carry, verifies the word through BX and checks DS and ES decoys.
+Overlapping odd BP and BX-based stores leave DCCDh at SS:7475h.
+Success prints `SS STORE IMM OK` plus CRLF.
 
 The [immediate word store probe](../../tests/fixtures/test-mov-imm-mem.asm) writes `B45Ah` to DS:016B (`C7 06 6B 01 5A B4` at `0103h`). With DS one paragraph below SS, `C7 46 FE E7 39` at `0119h` writes `39E7h` to SS:017B via `[BP-2]`. Using DS would overwrite the first word. The probe checks CF and ZF after each store, then checks individual bytes and guards after restoring DS.
 

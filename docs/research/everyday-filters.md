@@ -273,3 +273,49 @@ at 0958:004Ch. Checked instruction fetch identified CS-prefixed LODSB.
 SI was 01EEh with DF clear. The byte at CS:SI was zero, as was the DS byte,
 so a regression probe needs deliberately different segments and byte values.
 The diagnostic does not count as another first run.
+
+### Where the startup tests stopped
+
+The two DOS results above remain the acceptance criteria. The host used the
+same protected 128 KiB setup, command tails and input files on each build.
+Each row below represents one run of each input. Both controls passed for
+each launch. Both inputs gave status 10 and zero output bytes at each step.
+
+| Host revision | First reported stop on both inputs | Checked on a separate two-line trace |
+|---|---|---|
+| `5afeae3` | IP 004Ch, opcode 2Eh | `0958:004C` LODSB through CS |
+| `1fc2eb2` | IP 04FAh, opcode 36h | `0958:04FA` LES DI through SS at BX+8 |
+| `ecb9e52` | IP 04FEh, opcode 36h | `0958:04FE` LDS SI through SS at BX+4 |
+| `41f6ba8` | IP 3C4Dh, opcode E6h | `0958:3C4D` OUT F0h,AL with AL zero |
+
+The three checked CPU extensions work with ordinary segment overrides
+and synthetic fixtures. At the fourth stop ALUDE rejected a direct port
+write. The trace identified the instruction before execution at image offset B0CDh. The bytes
+following it decode as a floating-point initialisation and control-word
+probe. That sequence is static evidence only.
+
+### What a DOS environment changed
+
+The pinned startup code scans the environment via PSP:002Ch for a variable
+named `87` and compares its first value byte with Y after case folding. To test the software path, a
+private loader experiment used `87=N`, a double NUL, the following-string
+count and the same synthetic EXE path. This took two paragraphs below the
+PSP. The PSP, image address and program block end stayed fixed. The
+[production environment](../decisions/0011-dos-environment.md) retains
+its empty variable list. No host variables were inherited.
+
+The first preflight stopped on extra diagnostic text from the temporary
+loader during the PSP control. It launched no TAIL program. Removing the
+startup log allowed the same command-tail and echo probes to pass. One
+isolated two-line trial of the unmodified utility then returned status 10
+with empty stdout and unsupported INT 37h at IP 3CC1h. There was no live CS
+capture at that interrupt. Assuming the same CS as the earlier trace, image offset B141h
+decodes as a Borland floating-point software interrupt. The experiment
+covered only the two-line case.
+DOS vector storage in ALUDE preserves set/get pairs and does not dispatch
+guest handlers. Neither interrupt success nor arithmetic was simulated.
+
+**TAIL remains at 0 of 2.** A guest variable alone did not complete even
+the two-line example. Port access, coprocessor execution and guest vector
+dispatch remain outside this comparison. Neither diagnostic counts as a
+new utility or a passing case. No Amiga result is claimed for TAIL.

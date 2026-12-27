@@ -94,6 +94,13 @@ printf 'Amiga\r\n' | ./build/alude build/test-stdin.com
 
 `build/alude` runs on the development machine. Only `build/amiga/ALUDE` runs on the Amiga.
 
+### Count records or drop blank lines
+
+Use [AWK with redirected input](docs/research/everyday-filters.md#count-rows-and-remove-blank-lines-on-an-a500)
+to count log records or remove empty and whitespace-only rows from a
+table. Both examples matched FreeDOS in stock A500 emulation under
+Kickstart 1.3 with 208 KiB of guest memory.
+
 ### Edit a log or remove a row
 
 Use [CSed with redirected input](docs/research/everyday-filters.md#replaying-both-edits)

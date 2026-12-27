@@ -532,6 +532,7 @@
 - [x] [Read a direct SS byte into AL](docs/architecture/runtime.md#direct-ax-moves) for BWK awk BLANK at 4DB1h (`36 A0 7C 77`, SS:777Ch).
 - [x] [Rotate word registers left and right by one](docs/architecture/runtime.md#word-register-rotates-by-one). BWK awk BLANK stopped at 5B1Fh on `D1 C7` (ROL DI,1). The following `D1 CF` (ROR DI,1) came from static lookahead.
 - [x] [Multiply signed AX by a register or memory word](docs/architecture/runtime.md#signed-word-multiplication) for BWK awk COUNT at A552h (`F7 EA`, AX=0 and DX=10).
+- [x] [Count records and filter blank rows](docs/research/everyday-filters.md#count-rows-and-remove-blank-lines-on-an-a500) with the original BWK awk binary using redirected input. Both frozen cases match on the native host, 68000 vamos and a stock 512 KiB A500 under Kickstart 1.3 emulation. Keep the initial 0 of 2.
 
 ## Later, not implemented
 

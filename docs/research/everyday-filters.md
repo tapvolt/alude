@@ -1109,3 +1109,71 @@ had made two stdin calls totalling 28 bytes, with no stdout writes. The
 next instruction was one-operand IMUL DX with AX=0 and DX=10. The
 [signed multiplication fixture](../../tests/fixtures/test-imul.asm)
 also checks nonzero products, register aliases and signed overflow.
+
+### Count rows and remove blank lines on an A500
+
+At `8828210` **both frozen cases matched FreeDOS**. This is the first 2 of 2
+in 36 stored 256 KiB native comparisons, including the first 0 of 2.
+COUNT wrote three bytes (`3\r\n`). BLANK retained the header and both item
+rows with CRLF, dropping the empty and whitespace-only records. Its output
+was 27 bytes. Both programs returned zero.
+
+To reproduce the two examples use the [pinned DOS build](engines.md#bwk-awk-for-dos-20100523)
+and the [two inputs](#count-records-and-drop-blank-rows) as DH0:0.in and
+DH0:1.in. For the stock profile set MinRAM and MaxRAM to 208 in
+`S:ALUDE.cfg`, leaving the system reserve at its default 128 KiB.
+Use fresh output files. Keep both spaces before each closing quote.
+The argument tail probes recorded those spaces in the DOS reference.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out AWK.EXE "END{print(NR)}  "
+ALUDE <DH0:1.in >DH0:m1.out AWK.EXE "NF  "
+```
+
+Run each command separately. The Amiga shell opens the redirected files.
+No guest drive mapping, patch or special handling of the AWK program is
+required. These cases cover only short redirected inputs.
+
+| Environment | Guest KiB | COUNT | BLANK |
+|---|---:|---|---|
+| Native host | 256 | 3 bytes, exit 0 | 27 bytes, exit 0 |
+| Native host | 208 | 3 bytes, exit 0 | 27 bytes, exit 0 |
+| 68000 vamos, 2 MiB | 256 | 3 bytes, exit 0 | 27 bytes, exit 0 |
+| 68000 vamos, 2 MiB | 208 | 3 bytes, exit 0 | 27 bytes, exit 0 |
+| FS-UAE stock A500, 512 KiB Chip only | 208 | 3 bytes, RC 00 | 27 bytes, RC 00 |
+| FS-UAE expanded A500, 1 MiB Chip + 8 MiB Fast | 256 | 3 bytes, RC 00 | 27 bytes, RC 00 |
+
+All rows used fresh output files, exact byte comparisons and status 0.
+The host and vamos captured empty stderr separately. The ROM tests captured
+only stdout and the CLI return-code low byte. They provide no separate DOS
+stderr comparison. The host ELF and production Amiga Hunk were built from
+the same revision. The Hunk SHA-256 was
+`40a6e3e89d2d2007b0eca6183643e76b00b087a90903890d65891f9a2f8668d3`.
+
+For each memory setting the PSP controls checked the whole argument tail
+including the braces and both spaces. The three bytes after the tail were
+31 00 34 at 208 KiB and 31 00 40 at 256 KiB. The stdin echoes matched 28
+and 33 bytes. An initial vamos control still expected 31 00 12 from a
+72 KiB template. It rejected a correct 31 00 40 before launching AWK.
+The corrected harness checked the expected paragraph values offline and
+used fresh controls for both configurations.
+
+The production Hunk passed verification and both synthetic Kickstart 1.3
+profiles. The 68000 vamos runs used 2 MiB and a RunCommand wrapper to retain
+the command tails. In COUNT and BLANK order they took 0.921 and 1.125
+seconds at 256 KiB and 0.921 and 1.121 seconds at 208 KiB. These are
+emulator process times.
+
+FS-UAE used a cycle-exact 68000, Kickstart 1.3 revision 34.5 and private
+drives. Each profile started with a controls-only boot. Each case then
+used a fresh boot with FAILHIGH first, an immediate binary return-code
+capture and a final PSP marker. Missing status files never count as zero.
+On the 512 KiB Chip-only machine the three boots took 15.58, 58.67 and
+73.13 seconds in control, COUNT and BLANK order. Those wall times include
+boot and capture overhead. 208 KiB is a tested setting. It does not
+establish the minimum or physical A500 speed.
+
+On the expanded profile the corresponding boot times were 16.59, 58.13
+and 72.18 seconds. Both configurations ran without slow RAM, JIT, MMU or
+FPU. The captures establish results under emulation only. Named files,
+arbitrary programs, large inputs and physical hardware are unverified.

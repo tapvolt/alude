@@ -94,7 +94,7 @@ PROBES = build/test-grant.exe build/test-allocate.com build/test-ioctl.com build
 	build/test-stc.com build/test-lahf.com build/test-sahf.com build/test-cli-sti.com build/test-adc.com build/test-adc-byte-source.com build/test-adc-dest.com build/test-shift-cl.com build/test-not.com \
 	build/test-neg.com build/test-unpack.com build/test-segments.com build/test-cs-store.com \
 	build/test-version.com build/test-drive.com build/test-environment.com build/test-moffs.com \
-	build/test-mov-imm-mem.com build/test-es-cmp.com build/test-es-inc.com build/test-word-mask.com build/test-es-test.com build/test-es-shl.com build/test-cs-arithmetic.com build/test-cs-word-cmp.com build/test-ds-call.com build/test-escape.com build/test-iret.com build/test-guest-int.com build/test-cs-call-word.com build/test-ds-store-word.com build/test-es-add-byte.com build/test-es-add-source.com build/test-es-adc.com build/test-es-imm-cmp.com build/test-es-word-cmp.com build/test-ds-stack.com \
+	build/test-mov-imm-mem.com build/test-es-cmp.com build/test-es-inc.com build/test-word-mask.com build/test-es-test.com build/test-es-shl.com build/test-cs-arithmetic.com build/test-cs-word-cmp.com build/test-ds-call.com build/test-escape.com build/test-iret.com build/test-guest-int.com build/test-cs-call-word.com build/test-cs-push-word.com build/test-ds-store-word.com build/test-es-add-byte.com build/test-es-add-source.com build/test-es-adc.com build/test-es-imm-cmp.com build/test-es-word-cmp.com build/test-ds-stack.com \
 	build/test-pop-mem.com build/test-jmp-indirect.com build/test-call-indirect.com build/test-es-far-call.com build/test-push-cs.com \
 	build/test-retf.com build/test-push-rm.com build/test-dec-mem.com build/test-xchg-mem.com \
 	build/test-bios-ticks.com build/test-resize.com build/test-vectors.com build/test-set-vectors.com \
@@ -217,6 +217,8 @@ build/test-es-inc.com: tests/fixtures/test-es-inc.asm | build
 build/test-es-adc.com: tests/fixtures/test-es-adc.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-ds-store-word.com: tests/fixtures/test-ds-store-word.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-cs-push-word.com: tests/fixtures/test-cs-push-word.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-cs-call-word.com: tests/fixtures/test-cs-call-word.asm | build
 	$(NASM) -f bin -o $@ $<

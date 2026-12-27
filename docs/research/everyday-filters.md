@@ -714,3 +714,16 @@ the guest issued a near call through CS:[BX+4C7Ch]. With BX=000Ch,
 CS:4C88h contained 4CD4h. The next IP was 4B09h. The
 [synthetic near call](../../tests/fixtures/test-cs-call-word.asm)
 uses independent DS and SS decoys to check the segment selection.
+
+### Returning from the near call
+
+At `0f85a5c`, each frozen host case passed the 256 KiB launch and stdin
+controls. Both stopped at IP 4B1Ch on prefix 2Eh with empty stdout and
+status 10. Neither matched the DOS reference.
+
+An additional COUNT trace observed a near RET from 0FEF:4CDAh to
+0FEF:4B09h, restoring SP to 90CAh. Still inside the first INT 37h handler,
+the program reached a word push through CS:[BX+4D9Bh]. The source word
+was 51E3h at odd offset 4DEDh. The stop preceded the write to SS:90CAh.
+The [CS push fixture](../../tests/fixtures/test-cs-push-word.asm) checks
+both the word and the stack balance.

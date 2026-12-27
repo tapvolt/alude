@@ -1058,24 +1058,25 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 flags_sub(cpu, *target, immediate, result, 8, 0);
                 *target = (uint8_t)result;
             } else if (next == 0xff) {
-                uint16_t target;
+                uint16_t word;
                 if (modrm.reg == 1) {
                     stop = adjust_memory_word(cpu, memory, cpu->cs, modrm.offset, 1);
                     if (stop != CPU_OK)
                         goto fault;
                     continue;
                 }
-                if (modrm.reg != 2 && modrm.reg != 4)
+                if (modrm.reg != 2 && modrm.reg != 4 && modrm.reg != 6)
                     goto unsupported;
-                if (!guest_read16(memory, cpu->cs, modrm.offset, &target)) {
+                if (!guest_read16(memory, cpu->cs, modrm.offset, &word)) {
                     stop = CPU_MEMORY;
                     goto fault;
                 }
-                if (modrm.reg == 2) {
-                    stop = call_near(cpu, memory, target);
+                if (modrm.reg == 2 || modrm.reg == 6) {
+                    stop = modrm.reg == 2 ? call_near(cpu, memory, word)
+                                          : push_word(cpu, memory, word);
                     if (stop != CPU_OK)
                         goto fault;
-                } else if (!set_target(memory, cpu, target))
+                } else if (!set_target(memory, cpu, word))
                     goto fetch_fault;
             } else if (next == 0x8f) {
                 if (modrm.reg != 0)

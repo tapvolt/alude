@@ -503,6 +503,7 @@
 - [x] Store [a register word through DS](docs/architecture/runtime.md#ds-word-register-store) for BWK awk at 5708h (`3E 89 56 68`).
 
 - [x] Read [near CALL targets through CS](docs/architecture/runtime.md#near-indirect-calls) for BWK awk's installed handler at 4B04h (`2E FF /2`).
+- [x] [Push a checked CS word](docs/architecture/runtime.md#pushing-a-register-or-memory-word) in BWK awk's handler at 4B1Ch (`2E FF /6`).
 
 ## Later, not implemented
 

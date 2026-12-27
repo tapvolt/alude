@@ -594,7 +594,12 @@ Unprefixed `6A ib` (80186+ guest extension) fetches the immediate before accessi
 
 Unprefixed `PUSH r/m16` (`FF /6`) saves **data**, not a return IP. There is no CS target check, even for `FFFFh`. `FF F0`–`FF F7` act like `50`–`57`: save the original register except for [`PUSH SP`](../decisions/0016-push-sp.md), where both `FF F4` and `54` save the decremented SP. `FF 34` reads `[SI]`, not SP.
 
-The ES override (`26 FF /6`) accepts only memory sources. It reads through ES even for BP forms and always pushes through SS. Fetch, unsupported-form and memory faults report the prefix IP. A successful prefixed push consumes one unit and advances IP by 3–5 bytes.
+The CS and ES overrides (`2E FF /6` and `26 FF /6`) accept only memory sources.
+Read the complete word through the selected segment even for BP forms,
+then push it through SS. The CS form shares the pointer read with near CALL
+and JMP, but the word is data. It needs no target fetch. Overlapping source
+and stack words use the pre-push value. A partial source or stack word
+leaves SP and both bytes intact. Fetch, unsupported-form and memory faults report the prefix IP. A successful prefixed push consumes one unit and advances IP by 3–5 bytes.
 
 For unprefixed memory, compute the 16-bit effective offset using the original registers. Read the whole word through SS for BP-based addresses or DS otherwise, including direct disp16. Only then write it little-endian at SS:(SP−2) and commit SP. Exact and one-byte overlaps through aliases use the original word. Odd words work. SP=0 pushes at `FFFEh`; SP=1 fails. Either word starting at `FFFFh` or missing a mapped byte gives `CPU_MEMORY` at `FF` with no state change.
 

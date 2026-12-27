@@ -906,3 +906,16 @@ the next unsupported instruction was SAR DI,1 with DI=8800h. Preserving
 the high bit should give C400h. The
 [arithmetic shift fixture](../../tests/fixtures/test-sar-one.asm)
 also checks an odd negative value, SP and a zero result with carry.
+
+### Comparing a full word immediate
+
+At `5a8bb3c` both 256 KiB host cases passed the PSP and echo checks.
+Both returned 10 with empty output and unsupported prefix 36h at IP C7D3h.
+Neither matched FreeDOS.
+
+A separate COUNT trace confirmed DI=C400h and FLAGS=0286h after SAR and a
+taken JL to 64EFh. At 0210:C7D3h, SS:7B90h and the immediate both held
+854Ah. Equality should take JBE to C7ECh. The
+[word comparison probe](../../tests/fixtures/test-ss-cmp-iw.asm) uses
+different words in DS and ES. It also distinguishes a full immediate
+0080h from a sign-extended byte 80h.

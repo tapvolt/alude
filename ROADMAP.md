@@ -518,6 +518,7 @@
 - [x] Support [AND of a DS word with a register](docs/architecture/runtime.md#ds-word-logic) at BWK awk 505Dh (`3E 21 5E 04`, BP+4 with BX).
 - [x] [Shift a byte register left by one](docs/architecture/runtime.md#byte-register-shift-left-by-one) for BWK awk at 4AD9h (`D0 E3`, BL=40h in the COUNT interrupt handler).
 - [x] [Shift a word register right arithmetically by one](docs/architecture/runtime.md#word-shifts-by-cl) for BWK awk at 64BEh (`D1 FF`, DI=8800h in COUNT).
+- [x] [Compare an SS word with a full immediate](docs/architecture/runtime.md#ss-word-comparison) at BWK awk C7D3h (`36 81 3E 90 7B 4A 85`, COUNT on 5a8bb3c).
 
 ## Later, not implemented
 

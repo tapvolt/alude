@@ -741,7 +741,7 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         return direct_move(cpu, memory, mode, cpu->ss, next);
     if (prefix == 0x26 && next >= 0xa0 && next <= 0xa3)
         return direct_move(cpu, memory, mode, cpu->es, next);
-    if (next == 0x83 || (prefix == 0x26 && next == 0x81)) { /* CMP memory word */
+    if (next == 0x83 || next == 0x81) { /* CMP memory word */
         if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
             return CPU_FETCH;
         uint16_t word, immediate;

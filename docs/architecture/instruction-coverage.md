@@ -60,7 +60,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Byte shift left by one](runtime.md#byte-register-shift-left-by-one) | Register `SHL r8,1` (`D0 E0`–`D0 E7`). |
 | [Byte shift right by one](runtime.md#byte-register-shift-right-by-one) | Register `SHR r8,1` (`D0 E8`–`D0 EF`). |
 | [Byte shifts by CL](runtime.md#byte-shifts-by-cl) | Register `SHL r8,CL` (`D2 E0`–`D2 E7`) and `SHR r8,CL` (`D2 E8`–`D2 EF`). |
-| [Word shifts](runtime.md#word-shifts-by-cl) | Register `SHL r16,imm8` (`C1 E0`–`C1 E7`, 80186+), unprefixed `SHL`/`SAL r16,CL` (`D3 E0`–`D3 E7`) and `SHR r16,CL` (`D3 E8`–`D3 EF`), plus `RCR r16,1` (`D1 D8`–`D1 DF`), `SHL r16,1` (`D1 E0`–`D1 E7`) and `SHR r16,1` (`D1 E8`–`D1 EF`) |
+| [Word shifts](runtime.md#word-shifts-by-cl) | Register `SHL r16,imm8` (`C1 E0`–`C1 E7`, 80186+), unprefixed `SHL`/`SAL r16,CL` (`D3 E0`–`D3 E7`) and `SHR r16,CL` (`D3 E8`–`D3 EF`), plus `RCR r16,1` (`D1 D8`–`D1 DF`), `SHL r16,1` (`D1 E0`–`D1 E7`), `SHR r16,1` (`D1 E8`–`D1 EF`) and `SAR r16,1` (`D1 F8`–`D1 FF`) |
 | [Immediate TEST](runtime.md#register-immediate-test) | `TEST ES:m8,imm8` (`26 F6 /0`, memory only), unprefixed `TEST r/m8,imm8` (`F6 /0`) and `TEST r/m16,imm16` (`F7 /0`, unprefixed) |
 | [Register complement](runtime.md#register-complement) | Unprefixed `NOT r16` (`F7 /2` with `mod=11b`, `F7 D0`–`F7 D7`) |
 | [Register negation](runtime.md#register-negation) | Unprefixed `NEG r16` (`F7 /3` with `mod=11b`, `F7 D8`–`F7 DF`) |
@@ -115,8 +115,8 @@ an invalid data word gives `CPU_MEMORY` rather than `CPU_UNSUPPORTED`.
 
 `D2` and `D3` use the full original CL, not just five bits. Zero preserves all flags;
 nonzero counts use the [shift flag policy](../decisions/0019-word-shifts-by-cl.md).
-Except for `26 D1 /4`, reject memory forms, rotates other than register `D0 /0` and `D1 /3`, `/6` and `SAR` after decoding the complete
-ModR/M and displacement but before data access. Byte shifts and rotates outside register `D0 /0`, `D0 /4`, `D0 /5`, `D2 /4` and `D2 /5`, implicit-one word forms other than register `D1 /3`, `D1 /4` and `D1 /5`, immediate counts outside register `C1 /4` and shift prefixes other than the ES word SHL above remain unsupported.
+Except for `26 D1 /4`, reject memory forms, rotates other than register `D0 /0` and `D1 /3`, `/6` and `SAR` outside register `D1 /7` after decoding the complete
+ModR/M and displacement but before data access. Byte shifts and rotates outside register `D0 /0`, `D0 /4`, `D0 /5`, `D2 /4` and `D2 /5`, implicit-one word forms other than register `D1 /3`, `D1 /4`, `D1 /5` and `D1 /7`, immediate counts outside register `C1 /4` and shift prefixes other than the ES word SHL above remain unsupported.
 
 `8E` decodes the complete displacement before rejecting CS and fields 4–7.
 `MOV SS` accepts `8E D0`–`8E D7` (including SP) and 24 memory forms.
@@ -281,6 +281,12 @@ The [CLI/STI probe](../../tests/fixtures/test-cli-sti.asm) executes `CLI` at `01
 With CF set and CX=1, `ADC CX,CX` (`13 C9`) sets CX to 3. The following `REP MOVSB` (`F3 A4`) copies the three letters of `ADC` and leaves the fourth destination byte untouched. The [test-only ADC probe](../../tests/fixtures/test-adc.asm) carries through an odd `LODSW`, `ADC AX,AX` (`11 C0`), `ADC CX,CX` (`11 C9`) and `ADC CX,+1` (`83 D1 01`). It checks CF clear, AX=1 and CX=3 and executes `ADC AH,0` (`80 D4 00`) with carry set and clear, preserving AL=5Ah, before writing `ADC OK` plus CRLF. CPU tests cover all 64 register pairs and eight immediate destinations with both carry inputs, flag edges, sign extension, fetch wrap, budgets and fault ordering.
 
 The [byte rotate probe](../../tests/fixtures/test-rol-byte.asm) executes `D0 C3` at `0105h` with CL zero. BL changes from 80h to 01h, CF and OF set, ZF stays set and BH remains 5Ah. At `0117h` BH rotates from C0h to 81h with CF set and OF clear. At `0126h` CL rotates from 40h to 80h with CF clear and OF set. Success prints `ROL BYTE OK` and CRLF.
+
+The [word SAR probe](../../tests/fixtures/test-sar-one.asm) executes
+`D1 FF` at 0105h with CX zero and checks DI=8800h becomes C400h.
+It checks carry, overflow, sign, zero and parity, then shifts CX=8001h,
+SP=FFFFh and DX=1. It restores SP before using DOS and prints
+`SAR ONE OK` plus CRLF.
 
 The [byte SHL probe](../../tests/fixtures/test-shl-one.asm) executes
 `D0 E3` at 0107h with CL zero and BX=7E40h. JZ falls through and JNC

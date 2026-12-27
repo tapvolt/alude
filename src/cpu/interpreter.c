@@ -1247,6 +1247,13 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 rcr_word_one(cpu, modrm.rm);
                 continue;
             }
+            if (op == 0xd1 && modrm.reg == 7 && !modrm.is_memory) { /* SAR r16,1 */
+                unsigned word = cpu->reg[modrm.rm];
+                unsigned result = (word >> 1) | (word & 0x8000u);
+                cpu->reg[modrm.rm] = (uint16_t)result;
+                set_flags(cpu, result, 16, word & 1u, 0, 0);
+                continue;
+            }
             int left = modrm.reg == 4;
             if (modrm.is_memory || (!left && !right))
                 goto unsupported;

@@ -893,3 +893,16 @@ a one-bit left shift of BL with BX=7E40h. The
 [byte shift fixture](../../tests/fixtures/test-shl-one.asm) checks that
 BX becomes 7E80h with sign and overflow set and carry clear. It also shifts
 CL when CL holds 80h and checks AH independently of AL.
+
+### Arithmetic right shift by one
+
+At `3d0c636`, the two frozen 256 KiB host comparisons passed the launch
+and input checks. COUNT and BLANK both stopped on D1h at IP 64BEh with
+status 10 and empty stdout. Both still differed from FreeDOS.
+
+A separate COUNT run showed BX changing from 7E40h to 7E80h with FLAGS
+0A82h after SHL. JZ fell through and JNC branched to 4AE4h. At 0FEF:64BEh
+the next unsupported instruction was SAR DI,1 with DI=8800h. Preserving
+the high bit should give C400h. The
+[arithmetic shift fixture](../../tests/fixtures/test-sar-one.asm)
+also checks an odd negative value, SP and a zero result with carry.

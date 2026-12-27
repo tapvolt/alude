@@ -478,6 +478,16 @@ Unprefixed `D3 /4` (`SHL`, also `SAL`) and `D3 /5` (`SHR`) require `mod=11b`. Re
 
 Fetch `D3`, ModR/M and any displacement through CS before testing the form, even with CL=0. Missing bytes give `CPU_FETCH`. Memory forms and other extensions give `CPU_UNSUPPORTED` reporting `D3` without operand access. Both faults preserve guest state at the opcode. Fetching `D3` pays one unit regardless of count or later decode failure. Success advances IP by two with 16-bit wrap; exact exhaustion stops there before another fetch.
 
+Unprefixed `SAR r16,1` (`D1 /7`, register only) copies the original sign bit
+back to bit 15 after an unsigned right shift. CF receives old bit 0. Clear
+OF and AF, set SF and ZF from the result and PF from even low-byte parity.
+Preserve all other flags. All eight destinations use a fixed count of one,
+including CX and SP. For DI=8800h with FLAGS=0246h, `D1 FF` produces
+DI=C400h with FLAGS=0286h. An odd negative word rounds toward negative
+infinity. Decode the displacement before rejecting memory forms. An
+incomplete encoding returns `CPU_FETCH`. Both faults preserve CPU and
+memory at the opcode. One unit advances IP by two with 16-bit wrap on success.
+
 Unprefixed register `SHL r16,1` (`D1 /4`) and `SHR r16,1` (`D1 /5`) use the same single-bit result and flags independently of CL. Unprefixed `RCR r16,1` (`D1 /3`, register only) shifts the original word right, inserts incoming CF at bit 15 and copies old bit 0 to CF. OF is the XOR of result bits 15 and 14. Preserve all other FLAGS bits, including AF, PF, SF and ZF. Advance IP by two for one unit independent of CL. Decode any displacement before rejecting memory forms without data access. Other `D1` forms follow the same decode and rejection order as `D3`.
 
 ## DOS firmware date reads

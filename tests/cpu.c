@@ -9911,6 +9911,66 @@ static void expect_shift(Cpu *cpu, unsigned dest, int right, unsigned count)
     cpu->reg[dest] = word;
 }
 
+static void sar_word_one(void)
+{
+    static const struct {
+        uint16_t input, result, status;
+    } cases[] = {
+        {0x8800, 0xc400, CPU_FLAG_SF | CPU_FLAG_PF},
+        {0x8001, 0xc000, CPU_FLAG_CF | CPU_FLAG_SF | CPU_FLAG_PF},
+        {0xffff, 0xffff, CPU_FLAG_CF | CPU_FLAG_SF | CPU_FLAG_PF},
+        {0x8002, 0xc001, CPU_FLAG_SF},
+        {0x7fff, 0x3fff, CPU_FLAG_CF | CPU_FLAG_PF},
+        {2, 1, 0},
+        {1, 0, CPU_FLAG_CF | CPU_FLAG_PF | CPU_FLAG_ZF},
+        {0, 0, CPU_FLAG_PF | CPU_FLAG_ZF}
+    };
+    uint8_t code[] = {0xd1, 0};
+    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    for (unsigned dest = 0; dest < 8; ++dest) {
+        code[1] = 0xf8 + dest;
+        for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+            for (unsigned carry = 0; carry < 2; ++carry) {
+                Cpu cpu = split_cpu;
+                cpu.flags = carry ? 0xffff : 0x0246;
+                cpu.reg[CX] = carry ? 0x1200 : 0x34ff;
+                cpu.reg[dest] = cases[i].input;
+                Cpu expected = cpu;
+                expected.ip += 2;
+                expected.reg[dest] = cases[i].result;
+                expected.flags = (cpu.flags & ~0x08d5u) | cases[i].status;
+                size_t budget = 1;
+                uint8_t value;
+                assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+                check_cpu(&cpu, &expected);
+                assert(code[0] == 0xd1 && code[1] == 0xf8 + dest);
+            }
+        }
+    }
+
+    Cpu cpu = copy_cpu;
+    cpu.ip = 0xffff;
+    cpu.reg[DI] = 0x8800;
+    cpu.reg[CX] = 0;
+    cpu.flags = 0x0246;
+    segment[0xffff] = 0xd1;
+    segment[0] = 0xff;
+    Cpu expected = cpu;
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    GuestMemory last = {segment + 0xffff, 1, 0x1ffff, 1};
+    assert(step(&cpu, last) == CPU_FETCH);
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip = 1;
+    expected.reg[DI] = 0xc400;
+    expected.flags = 0x0286;
+    check_cpu(&cpu, &expected);
+    assert(segment[0xffff] == 0xd1 && segment[0] == 0xff);
+}
+
 static void shr_word_one(void)
 {
     static const struct {
@@ -10291,7 +10351,7 @@ static void shift_faults(uint8_t opcode)
     for (unsigned byte = 0; byte < 256; ++byte) {
         if (opcode == 0xd0 && byte >= 0xc0 && byte <= 0xc7)
             continue;
-        if (opcode == 0xd1 && byte >= 0xd8 && byte <= 0xdf)
+        if (opcode == 0xd1 && ((byte >= 0xd8 && byte <= 0xdf) || byte >= 0xf8))
             continue;
         if (byte >= 0xe0 && byte <= (opcode == 0xc1 ? 0xe7 : 0xef))
             continue;
@@ -11629,6 +11689,7 @@ int main(void)
     neg_registers();
     neg_wrap();
     f7_faults();
+    sar_word_one();
     shr_word_one();
     shift_registers();
     immediate_shifts();

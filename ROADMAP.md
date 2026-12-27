@@ -517,6 +517,7 @@
 - [x] Add [DS word logic](docs/architecture/runtime.md#ds-word-logic) for BWK awk 504Eh (`3E 81 /4` AND). The following `3E 09 /r` OR restored 3800h in the COUNT trace on 229b782.
 - [x] Support [AND of a DS word with a register](docs/architecture/runtime.md#ds-word-logic) at BWK awk 505Dh (`3E 21 5E 04`, BP+4 with BX).
 - [x] [Shift a byte register left by one](docs/architecture/runtime.md#byte-register-shift-left-by-one) for BWK awk at 4AD9h (`D0 E3`, BL=40h in the COUNT interrupt handler).
+- [x] [Shift a word register right arithmetically by one](docs/architecture/runtime.md#word-shifts-by-cl) for BWK awk at 64BEh (`D1 FF`, DI=8800h in COUNT).
 
 ## Later, not implemented
 

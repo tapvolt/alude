@@ -257,7 +257,7 @@ For `CS:LODSB` (`2E AC`), fetch both instruction bytes through the strict CS:IP 
 
 Only after a successful read, add the width to SI if DF is clear or subtract it if set, wrapping to 16 bits. Every load executes once, even with CX=0. Apart from IP, AL/AX and SI, all registers, FLAGS and memory are unchanged.
 
-Fetch `26`, `2E` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts `AC`, [word comparisons](#ss-word-comparison) (`3B /r` and `83 /7`, memory only), memory forms of `89 /r`, `8C /2` and `8C /3` and [direct AX transfers](#direct-ax-moves) (`A1`, `A3`); `26` also accepts `AD`, [ES comparisons](#es-comparisons), [word addition](#es-word-addition), [word addition with carry](#add-with-carry), [word subtraction](#es-word-subtraction), [byte increment](#es-byte-increment), [word adjustment](#es-word-adjustment), [word shift by one](#es-word-shift-by-one), [immediate byte TEST](#register-immediate-test) and [byte masks](#es-byte-masks). Other followers, including `2E AD`, `36 AD`, any of these overrides on `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
+Fetch `26`, `2E` or `36` and its follower as separate bytes through CS, so `CS:FFFF` can be followed by `CS:0000`. A missing follower gives `CPU_FETCH`. `36` accepts `AC`, [unsigned word division](#unsigned-word-division) (`F7 /6`, memory only), [word comparisons](#ss-word-comparison) (`3B /r` and `83 /7`, memory only), memory forms of `89 /r`, `8C /2` and `8C /3` and [direct AX transfers](#direct-ax-moves) (`A1`, `A3`); `26` also accepts `AD`, [ES comparisons](#es-comparisons), [word addition](#es-word-addition), [word addition with carry](#add-with-carry), [word subtraction](#es-word-subtraction), [byte increment](#es-byte-increment), [word adjustment](#es-word-adjustment), [word shift by one](#es-word-shift-by-one), [immediate byte TEST](#register-immediate-test) and [byte masks](#es-byte-masks). Other followers, including `2E AD`, `36 AD`, any of these overrides on `A4` and another prefix, give `CPU_UNSUPPORTED` reporting the first prefix before any data access. Repeated loads remain unsupported at the first prefix.
 
 A missing source byte, including the high byte of a word starting at `FFFFh`, gives `CPU_MEMORY`. Never fall back to DS if CS:SI, ES:SI or SS:SI is unmapped. All faults preserve state at the original IP (the prefix for `26 AC`, `26 AD`, `2E AC` or `36 AC`). Fetching the first byte pays for the entire instruction, even on a later fault. An unmapped first byte gives `CPU_FETCH` without a charge.
 
@@ -869,9 +869,20 @@ Success costs one unit and advances IP by the complete instruction length.
 Truncation gives `CPU_FETCH` and an unreadable divisor gives `CPU_MEMORY`
 before arithmetic. DX greater than or equal to the divisor gives
 `CPU_DIVIDE_ERROR` before any host division. These faults consume the
-opcode unit, restore IP to `F7` and leave registers, flags and memory intact.
+opcode unit, restore IP to the instruction start and leave registers, flags and memory intact.
 The DOS runner reports `divide error` with value `F7` and status 10.
 There is no INT 0 dispatch. Byte DIV and signed IDIV remain unsupported.
+
+`36 F7 /6` accepts all 24 memory forms. Decode the full address and read
+the complete divisor through SS using the active word data policy, including
+BX forms that would normally select DS. Then apply the same unsigned guard
+and arithmetic as bare DIV. With DX:AX=0000:0001 and SS:[BX]=000Ah,
+`36 F7 37` gives AX=0000h and DX=0001h. With DX:AX=0009:FFFF the same
+divisor gives the largest valid quotient FFFFh and remainder 0009h.
+DX=000Ah would overflow even with AX zero. Fetch, memory and divide faults
+restore IP to `36`. One unit covers the prefix and opcode together. Neither
+operand memory nor FLAGS changes. Register forms, other SS group fields and
+prefix chains remain unsupported.
 
 ## SORT startup arithmetic
 

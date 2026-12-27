@@ -582,6 +582,18 @@ static CpuStop adjust_memory_word(Cpu *cpu, GuestMemory *memory, uint16_t segmen
     return CPU_OK;
 }
 
+static CpuStop divide_word(Cpu *cpu, unsigned source)
+{
+    uint16_t high = cpu->reg[DX];
+    /* DX >= divisor includes zero and every quotient over 16 bits. */
+    if (high >= source)
+        return CPU_DIVIDE_ERROR;
+    uint32_t dividend = ((uint32_t)high << 16) | cpu->reg[AX];
+    cpu->reg[AX] = (uint16_t)(dividend / source);
+    cpu->reg[DX] = (uint16_t)(dividend % source);
+    return CPU_OK;
+}
+
 static CpuStop word_source(Cpu *cpu, GuestMemory *memory, GuestDataMode mode,
                            uint16_t segment, uint8_t next, CpuModRm modrm)
 {
@@ -642,6 +654,16 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         return lods(cpu, memory, cpu->es, 2, mode);
     if (next == 0xac)
         return lods(cpu, memory, prefix == 0x36 ? cpu->ss : cpu->es, 1, mode);
+    if (prefix == 0x36 && next == 0xf7) { /* DIV SS:m16 */
+        uint16_t divisor;
+        if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
+            return CPU_FETCH;
+        if (!modrm.is_memory || modrm.reg != 6)
+            return CPU_UNSUPPORTED;
+        if (!guest_data16(memory, mode, cpu->ss, modrm.offset, &divisor))
+            return CPU_MEMORY;
+        return divide_word(cpu, divisor);
+    }
     if (next == 0x8b || next == 0x3b) { /* MOV or CMP r16 through SS or ES */
         if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
             return CPU_FETCH;
@@ -1232,15 +1254,9 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 if (stop != CPU_OK)
                     goto fault;
                 if (modrm.reg == 6) {
-                    uint16_t high = cpu->reg[DX];
-                    /* DX >= divisor includes zero and every quotient over 16 bits. */
-                    if (high >= source) {
-                        stop = CPU_DIVIDE_ERROR;
+                    stop = divide_word(cpu, source);
+                    if (stop != CPU_OK)
                         goto fault;
-                    }
-                    uint32_t dividend = ((uint32_t)high << 16) | cpu->reg[AX];
-                    cpu->reg[AX] = (uint16_t)(dividend / source);
-                    cpu->reg[DX] = (uint16_t)(dividend % source);
                     continue;
                 }
                 uint32_t product = (uint32_t)cpu->reg[AX] * source;

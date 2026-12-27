@@ -801,3 +801,16 @@ and SS:8FB0h held 000Ah. Comparing DX minus that word should set carry.
 The [SS word source fixture](../../tests/fixtures/test-ss-cmp-source.asm)
 uses different values in DS, SS and ES so a wrong segment changes the
 branch result.
+
+### Dividing by a stack-segment word
+
+At `91c42a1`, COUNT and BLANK both reached D2CFh and stopped on prefix
+36h. Both 256 KiB host comparisons passed the PSP and echo checks but
+returned 10 with no output, so the score stayed 0 of 2.
+
+A separate COUNT trace showed FLAGS changing from 0246h to 0297h and JB
+taking the branch from D2C6h to D2CFh. The next instruction there was
+unsigned word DIV through SS:[BX]. DX:AX held 1 and SS:8FB0h held 10.
+The expected quotient and remainder are 0 and 1. The
+[division fixture](../../tests/fixtures/test-ss-div-word.asm) also checks
+the maximum representable quotient and distinct segment values.

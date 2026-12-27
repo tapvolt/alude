@@ -510,6 +510,7 @@
 - [x] [Load AX directly through SS](docs/architecture/runtime.md#direct-ax-moves) for BWK awk at 2545h (`36 A1 78 77`).
 - [x] [Compare two word registers with a redundant ES prefix](docs/architecture/runtime.md#es-comparisons) for BWK awk at 2DE5h (`26 39 C2`).
 - [x] [Compare a word register against SS memory](docs/architecture/runtime.md#ss-word-comparison) for BWK awk at D2C3h (`36 3B 17`).
+- [x] [Divide DX:AX by a checked SS word](docs/architecture/runtime.md#unsigned-word-division) for BWK awk at D2CFh (`36 F7 37`).
 
 ## Later, not implemented
 

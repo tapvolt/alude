@@ -1378,13 +1378,21 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 if (stop != CPU_OK)
                     goto fault;
                 flags_logic(cpu, source & immediate, 16);
-            } else if ((modrm.is_memory && modrm.reg < 3) ||
-                       (op == 0xf6 && modrm.reg != 2)) {
-                goto unsupported;
-            } else if (modrm.reg == 2) { /* NOT preserves all flags. */
+            } else if (modrm.reg == 2 && !modrm.is_memory) { /* NOT preserves all flags. */
                 unsigned bits = op == 0xf6 ? 8u : 16u;
                 write_reg(cpu, modrm.rm, bits, ~read_reg(cpu, modrm.rm, bits));
-            } else if (modrm.reg >= 4) { /* MUL, IMUL, DIV, IDIV */
+            } else if (modrm.reg == 3) { /* NEG r/m8 or r/m16 */
+                unsigned bits = op == 0xf6 ? 8u : 16u;
+                unsigned source;
+                stop = read_rm(cpu, memory, GUEST_RAM_ONLY, &modrm, bits, &source);
+                if (stop != CPU_OK)
+                    goto fault;
+                unsigned result = 0u - source;
+                stop = write_rm(cpu, memory, &modrm, bits, result);
+                if (stop != CPU_OK)
+                    goto fault;
+                flags_sub(cpu, 0, source, result, bits, 0);
+            } else if (op == 0xf7 && modrm.reg >= 4) { /* MUL, IMUL, DIV, IDIV */
                 unsigned source;
                 stop = read_rm(cpu, memory, mode, &modrm, 16, &source);
                 if (stop != CPU_OK)
@@ -1397,16 +1405,6 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                     continue;
                 }
                 multiply_word(cpu, source, modrm.reg == 5);
-            } else if (modrm.reg == 3) { /* NEG r/m16 */
-                unsigned source;
-                stop = read_rm(cpu, memory, GUEST_RAM_ONLY, &modrm, 16, &source);
-                if (stop != CPU_OK)
-                    goto fault;
-                uint16_t result = (uint16_t)(0u - source);
-                stop = write_rm(cpu, memory, &modrm, 16, result);
-                if (stop != CPU_OK)
-                    goto fault;
-                flags_sub(cpu, 0, source, result, 16, 0);
             } else {
                 goto unsupported;
             }

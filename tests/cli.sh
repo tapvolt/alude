@@ -349,6 +349,7 @@ check_probe_line build/test-ds-jmp.com 'DS JMP OK'
 check_probe_line build/test-ds-load-word.com 'DS LOAD OK'
 check_probe_line build/test-ds-store-word.com 'DS STORE OK'
 check_probe_line build/test-ss-store-imm.com 'SS STORE IMM OK'
+check_probe_line build/test-neg-byte.com 'NEG BYTE OK'
 check_probe_line build/test-neg-memory.com 'NEG MEM OK'
 check_probe_line build/test-ss-inc.com 'SS INC OK'
 check_probe_line build/test-ss-dec.com 'SS DEC OK'
@@ -489,6 +490,7 @@ check_probe_line build/test-ds-jmp.com 'DS JMP OK'
 check_probe_line build/test-ds-load-word.com 'DS LOAD OK'
 check_probe_line build/test-ds-store-word.com 'DS STORE OK'
 check_probe_line build/test-ss-store-imm.com 'SS STORE IMM OK'
+check_probe_line build/test-neg-byte.com 'NEG BYTE OK'
 check_probe_line build/test-neg-memory.com 'NEG MEM OK'
 check_probe_line build/test-ss-inc.com 'SS INC OK'
 check_probe_line build/test-ss-dec.com 'SS DEC OK'
@@ -914,7 +916,11 @@ printf '\305\026\376\377' > "$image" # LDS DX,[FFFE]: second word cannot wrap
 reject 'invalid guest memory access (IP=0100, value=00)'
 printf '\367\036\377\377' > "$image" # NEG word [FFFFh]: complete encoding, invalid word
 reject 'invalid guest memory access (IP=0100, value=00)'
-printf '\366\330' > "$image" # NEG AL
+printf '\366\330\303' > "$image" # NEG AL; RET
+check_output '' "$image"
+printf '\366\320\303' > "$image" # NOT AL; RET
+check_output '' "$image"
+printf '\366\340' > "$image" # MUL AL
 reject 'unsupported opcode (IP=0100, value=F6)'
 printf '\323\340\303' > "$image" # SHL AX,CL with CL=0; RET via the PSP
 check_output '' "$image"

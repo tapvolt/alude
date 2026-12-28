@@ -70,7 +70,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Word shifts](runtime.md#word-shifts-by-cl) | Register `SHL r16,imm8` (`C1 E0`–`C1 E7`, 80186+), unprefixed `SHL`/`SAL r16,CL` (`D3 E0`–`D3 E7`) and `SHR r16,CL` (`D3 E8`–`D3 EF`), `SAR r16,CL` (`D3 F8`–`D3 FF`), plus `RCR r16,1` (`D1 D8`–`D1 DF`), `SHL r16,1` (`D1 E0`–`D1 E7`), `SHR r16,1` (`D1 E8`–`D1 EF`) and `SAR r16,1` (`D1 F8`–`D1 FF`) |
 | [Immediate TEST](runtime.md#register-immediate-test) | `TEST ES:m8,imm8` and `TEST SS:m8,imm8` (`26 F6 /0` and `36 F6 /0`, memory only), unprefixed `TEST r/m8,imm8` (`F6 /0`) and `TEST r/m16,imm16` (`F7 /0`, unprefixed) |
 | [Register complement](runtime.md#register-complement) | Unprefixed `NOT r16` (`F7 /2` with `mod=11b`, `F7 D0`–`F7 D7`) |
-| [Word negation](runtime.md#register-negation) | Unprefixed `NEG r/m16` (`F7 /3`), eight registers and all 24 memory forms. |
+| [Byte and word negation](runtime.md#register-negation) | Unprefixed `NEG r/m8` (`F6 /3`) and `NEG r/m16` (`F7 /3`), eight registers per width and all 24 memory forms. |
 | Relative control flow | Short and near relative `JMP` (`EB`, `E9`), all short `Jcc`, `LOOP`, `LOOPE`, `LOOPNE`, `JCXZ` |
 | [Near indirect call](runtime.md#near-indirect-calls) | Unprefixed `CALL r/m16` (`FF /2`), absolute offset from a register or a DS or BP-based SS word. The ES and CS overrides (`26 FF /2` and `2E FF /2`) read memory through the selected segment. All push only the fall-through IP. |
 | [Near indirect jump](runtime.md#near-indirect-jumps) | Unprefixed `JMP r/m16` (`FF /4`), absolute offset from a register or a DS or BP-based SS word. Only IP changes. |
@@ -80,7 +80,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 
 The model implements CF, PF, AF, ZF, SF and OF with reference-style eager
 updates. `MOV`, `LEA`, `LES`, `LDS`, `XCHG` and `NOT` preserve all flags; `INC` and `DEC` preserve CF.
-`NEG` sets all six flags as for word subtraction from zero, independent of incoming CF.
+`NEG` sets all six flags as for subtraction from zero at operand width, independent of incoming CF.
 `AND`, `OR`, `XOR` and `TEST` deterministically clear AF although Intel specifies it as
 undefined. Arithmetic preserves IF (`0200h`) and DF (`0400h`); `STD` sets and `CLD` clears only DF.
 String copies, stores and loads preserve flags. `MOVSB` wraps SI and DI
@@ -114,7 +114,7 @@ Memory forms of `86`, `10` and `F7 /2` decode the displacement and any
 immediate but never access the operand: a truncated encoding gives `CPU_FETCH`,
 a complete one `CPU_UNSUPPORTED` at the original opcode. Other `ADC` encodings
 (`14`, `15`, `81 /2`), `LOCK` and other `SBB` forms remain unsupported.
-Byte `NEG` and byte `IMUL` (`F6 /3` and `F6 /5`) are unsupported.
+Byte `IMUL` (`F6 /5`) remains unsupported.
 `F7 /1` is rejected after ModR/M and displacement decode,
 without fetching an immediate. In contrast,
 unprefixed `81 /3` fetches its immediate and reads r/m before rejecting the extension:
@@ -387,6 +387,11 @@ The [byte shift probe](../../tests/fixtures/test-shr-byte.asm) shifts AL=10h rig
 The [synthetic shift probe](../../tests/fixtures/test-shift-cl.asm) uses CL=4 for `SHR AX,CL` (`D3 E8` at `010Bh`) and `SHL BX,CL` (`D3 E3` at `011Ah`). It checks the paragraph calculation and a zero word with carry. `SHL CX,CL` (`D3 E1` at `012Eh`) shifts `8001h` to 2 with CF and OF set. These are probe offsets, not observed FIND instructions or 8088 captures.
 
 The [test-only NOT probe](../../tests/fixtures/test-not.asm) checks CF, OF, ZF and SF before comparing the complemented AX with `EDCBh`. A second `F7 D0` restores `1234h` and preserves clear carry. The CLI checks `NOT OK` plus CRLF and status 0. CPU tests cover all eight registers, full FLAGS preservation, a carry branch after wrapping fetch, budgets, truncation and rejected forms.
+
+The [byte NEG probe](../../tests/fixtures/test-neg-byte.asm) executes
+`F6 D8` at 0104h with AX=5A80h. AL remains 80h with OF and CF set.
+It checks AH independently and negates zero and FFh in adjacent bytes
+before printing `NEG BYTE OK` and CRLF.
 
 The [memory NEG probe](../../tests/fixtures/test-neg-memory.asm) executes
 `F7 5E F2` at 010Ch. With BP=90E8h, SS:90DAh changes from FFE3h to 001Dh

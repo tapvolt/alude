@@ -92,7 +92,7 @@ PROBES = build/test-grant.exe build/test-allocate.com build/test-ioctl.com build
 	build/test-relocate.com build/test-xchg.com build/test-lods.com build/test-shr-byte.com build/test-sar-cl.com build/test-sar-one.com build/test-shl-one.com build/test-shr-one.com build/test-rotate-word.com build/test-rcl-word.com build/test-rcr-byte.com build/test-rol-byte.com build/test-xlat.com build/test-es-lodsb.com build/test-es-lodsw.com build/test-ds-load-al.com \
 	build/test-ss-lodsb.com build/test-cs-lodsb.com build/test-ss-byte-load.com build/test-ss-load.com build/test-ss-store-byte.com build/test-stosb.com build/test-rep-stosb.com build/test-repne-scasb.com \
 	build/test-stc.com build/test-lahf.com build/test-sahf.com build/test-cli-sti.com build/test-adc.com build/test-adc-byte-source.com build/test-adc-dest.com build/test-shift-cl.com build/test-not.com \
-	build/test-neg.com build/test-unpack.com build/test-segments.com build/test-cs-store.com \
+	build/test-neg.com build/test-neg-byte.com build/test-unpack.com build/test-segments.com build/test-cs-store.com \
 	build/test-search.com build/test-dta.com build/test-dta.exe build/test-version.com build/test-drive.com build/test-environment.com build/test-moffs.com \
 	build/test-mov-imm-mem.com build/test-es-cmp.com build/test-es-dec.com build/test-es-inc.com build/test-word-mask.com build/test-ss-test.com build/test-es-test.com build/test-es-shl.com build/test-cs-arithmetic.com build/test-cs-or-byte.com build/test-cs-word-cmp.com build/test-ds-call.com build/test-escape.com build/test-popf.com build/test-iret.com build/test-guest-int.com build/test-cs-call-word.com build/test-cs-push-word.com build/test-es-store-ax.com build/test-cmpsb.com build/test-ss-cmp-iw.com build/test-ss-imm-cmp.com build/test-ss-direct-al.com build/test-ss-direct-ax.com build/test-es-reg-cmp.com build/test-ss-es.com build/test-ss-sub.com build/test-ss-cmp-source.com build/test-imul.com build/test-idiv.com build/test-ss-div-word.com build/test-ss-push-cs.com build/test-ss-store-imm.com build/test-neg-memory.com build/test-ss-inc.com build/test-ss-dec.com build/test-ss-push-word.com build/test-ds-and.com build/test-ds-logic.com build/test-ds-jmp.com build/test-ds-load-word.com build/test-ds-store-word.com build/test-es-add-byte.com build/test-es-add-source.com build/test-es-adc.com build/test-es-imm-cmp.com build/test-es-word-cmp.com build/test-ds-stack.com \
 	build/test-pop-mem.com build/test-jmp-indirect.com build/test-call-indirect.com build/test-es-far-call.com build/test-push-cs.com \
@@ -201,6 +201,8 @@ build/test-adc.com: tests/fixtures/test-adc.asm | build
 build/test-shift-cl.com: tests/fixtures/test-shift-cl.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-not.com: tests/fixtures/test-not.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-neg-byte.com: tests/fixtures/test-neg-byte.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-neg.com: tests/fixtures/test-neg.asm | build
 	$(NASM) -f bin -o $@ $<

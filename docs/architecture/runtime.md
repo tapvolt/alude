@@ -669,7 +669,12 @@ Fetching F7h costs one unit. Missing ModR/M or displacement bytes give
 `CPU_FETCH` before operand access. Memory NOT (`F7 /2`) still gives
 `CPU_UNSUPPORTED` after complete decode. Faults leave IP at F7h and
 preserve registers, FLAGS and memory. Success advances IP by 2–4 bytes.
-Byte NEG and prefixed NEG remain unsupported.
+Bare `F6 /3` applies the same checked operation to a single byte, including
+AH through BH. The sibling byte is preserved. The result wraps modulo 256,
+SF uses bit 7 and OF is set only for 80h. CF is set for any nonzero input,
+AF for a nonzero low nibble, ZF for zero and PF for even result parity.
+FFFFh is a valid mapped byte. Fetch, budget and rollback rules match word
+NEG. Prefixed NEG remains unsupported.
 
 ## Reading segment registers
 

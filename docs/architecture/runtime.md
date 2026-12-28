@@ -675,7 +675,14 @@ The memory forms of `36 88 /r` and `26 88 /r` store the selected byte register t
 
 `36 89 /r` stores the selected word register through SS for memory forms only. Decode the full displacement before the checked word write. Use the original registers for both the address and data. SP is stored unchanged without a stack adjustment. Success advances IP by the encoded length for one budget unit and preserves FLAGS and registers. Truncation gives `CPU_FETCH` and a short word or `FFFFh` gives `CPU_MEMORY` with both bytes intact at the prefix IP. Register forms give `CPU_UNSUPPORTED`.
 
-`36 8E /3` loads DS from a checked word through live SS for every memory addressing form. Fetch the entire displacement before rejecting register sources and other segment fields. The same data policy as `26 8E /0` applies. Commit DS only after both bytes succeed. The next DS access checks its own mapping. Preserve all flags and other registers. Charge one unit and restore the prefix IP on failure.
+`36 8E /0` loads ES and `36 8E /3` loads DS from a checked word through live SS.
+Both accept all 24 memory addressing forms. For example, `36 8E 07` uses
+SS:[BX] even though BX normally selects DS. Fetch the complete displacement
+before rejecting register operands or other segment fields. Use the same
+data policy as `26 8E /0`. Commit the destination only after both bytes
+succeed. The loaded segment is checked on its next use. Preserve FLAGS, the
+source and every other register. Charge one unit and restore the prefix IP
+on failure. The ES override still accepts only `26 8E /0`.
 
 The SS override accepts `36 8C /2` (SS) and `36 8C /3` (DS) for memory destinations only. Decode the complete address through CS, then store the selected segment value little-endian at SS:offset even for BX addressing. A missing ModR/M or displacement gives `CPU_FETCH`. Reject other fields and register forms before data access. An incomplete word or offset `FFFFh` gives `CPU_MEMORY` without writing either byte. Faults restore prefix IP. Success costs one unit and changes only IP and the destination word.
 

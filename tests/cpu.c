@@ -4748,6 +4748,51 @@ static void ss_word_load(void)
     assert(segment[0xffff] == 0x34);
 }
 
+static void ss_load_es(void)
+{
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu;
+    cpu.reg[BX] = 0x301;
+    Cpu expected = cpu;
+    memcpy(segment, "\x36\x8e\x07\x36\x8e\x46\x00", 7);
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip += 3;
+    expected.es = 0x7353; /* SS:[BX] rather than DS or the original ES. */
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 4;
+    check_cpu(&cpu, &expected);
+    check_windows("[Dd]", "[Ee]", "[Ss]");
+
+    /* Source aliases the instruction. Read the original displacement in full. */
+    cpu = split_cpu;
+    cpu.ss = cpu.cs;
+    memcpy(segment, "\x36\x8e\x06\x03\x01", 5);
+    expected = cpu;
+    expected.ip += 5;
+    expected.es = 0x0103;
+    assert(step(&cpu, map) == CPU_BUDGET);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment, "\x36\x8e\x06\x03\x01", 5));
+
+    cpu = copy_cpu;
+    expected = cpu;
+    memcpy(wide + COM_ENTRY, "\x36\x8e\x06\xfe\xff\x36\x8e\x06\xff\xff", 10);
+    memcpy(wide + 0xfffe, "\x34\x12!", 3);
+    assert(step(&cpu, wide_map) == CPU_BUDGET);
+    expected.es = 0x1234;
+    expected.ip += 5;
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, wide_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0xfffe, "\x34\x12!", 3));
+}
+
 static void ss_load_ds(void)
 {
     GuestMemory map = {segment, sizeof segment, 0x2000, sizeof segment};
@@ -7978,7 +8023,10 @@ static void split_faults(void)
         {{0x36, 0x8e, 0x1e, 1, 3}, 5, 0x303, 0x3202, CPU_MEMORY},
         {{0x36, 0x8e, 0x1e, 0xff, 0xff}, 5, 0x303, 0x3203, CPU_MEMORY},
         {{0x36, 0x8e, 0xd8}, 3, 0x303, 3, CPU_UNSUPPORTED},
-        {{0x36, 0x8e, 0x06, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
+        {{0x36, 0x8e, 0x06, 1, 3}, 5, 0x303, 0x3202, CPU_MEMORY},
+        {{0x36, 0x8e, 0x46, 0}, 4, 0x303, 0x3201, CPU_MEMORY},
+        {{0x36, 0x8e, 0x07}, 3, 0x303, 0x2f05, CPU_MEMORY},
+        {{0x36, 0x8e, 0xc0}, 3, 0x303, 3, CPU_UNSUPPORTED},
         {{0x36, 0x8e, 0x0e, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
         {{0x36, 0x8e, 0x16, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
         {{0x36, 0x8e, 0x3e, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
@@ -12974,6 +13022,7 @@ int main(void)
     mov_imm_mem_alias();
     ss_store_register();
     ss_word_load();
+    ss_load_es();
     ss_load_ds();
     ss_store_ds();
     ss_store_segment();

@@ -540,6 +540,8 @@
 
 - [x] [Restore live FLAGS from SS:SP](docs/architecture/runtime.md#es-and-flags-stack-operations) with unprefixed POPF (`9D`) at WC IP 1547h.
 
+- [x] [Load ES from checked SS memory](docs/architecture/runtime.md#ss-word-register-loads) with `36 8E /0`. The pinned SEDMOD image has `36 8E 07` at the first reported prefix (IP 281Eh). This is a static decode.
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.

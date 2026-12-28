@@ -748,16 +748,17 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
             return CPU_FETCH;
         return word_source(cpu, memory, mode, prefix == 0x36 ? cpu->ss : cpu->es, next, modrm);
     }
-    if (next == 0x8e) { /* MOV DS,SS:m16 or MOV ES,ES:m16 */
+    if (next == 0x8e) { /* MOV ES from SS or ES, or DS from SS */
         if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
             return CPU_FETCH;
-        if (!modrm.is_memory || modrm.reg != (prefix == 0x36 ? 3 : 0))
+        int load_ds = prefix == 0x36 && modrm.reg == 3;
+        if (!modrm.is_memory || (modrm.reg != 0 && !load_ds))
             return CPU_UNSUPPORTED;
         uint16_t source = prefix == 0x36 ? cpu->ss : cpu->es;
         uint16_t word;
         if (!guest_data16(memory, mode, source, modrm.offset, &word))
             return CPU_MEMORY;
-        if (prefix == 0x36)
+        if (load_ds)
             cpu->ds = word;
         else
             cpu->es = word;

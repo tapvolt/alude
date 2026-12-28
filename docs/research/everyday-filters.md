@@ -1511,3 +1511,37 @@ verified both argument tails and input echoes. Separate JOBS and ONE
 boots produced the exact FreeDOS bytes, immediate CLI return byte 00
 and a final completion marker. The emulator captured no separate stderr.
 Physical hardware and other editing commands remain untested.
+
+### Print only matching line numbers
+
+To locate errors in a redirected log, use `-n` to suppress automatic
+printing and `/ERR/=` to print each matching line number. Keep both
+spaces after the equals sign inside the quotes to reproduce the
+FreeDOS command tail.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out SEDMOD.EXE -n "/ERR/=  "
+```
+
+| Case | Exact input with CRLF escaped | Output | Exit |
+|---|---|---|---:|
+| ERRORS | `OK\r\nERR disk\r\nERR net\r\n` | `2\r\n3\r\n` | 0 |
+| CLEAN | `OK\r\n` | present empty file | 0 |
+
+Check the return code and the output file separately. A clean log gives
+the same status as a log containing errors. At `3d54e2e` the host and
+68000 vamos at 128 KiB matched the two FreeDOS captures byte for byte
+with empty stderr. Input probes echoed 23 and 4 bytes. The PSP probe
+returned `0C 20 2D 6E 20 2F 45 52 52 2F 3D 20 20 0D 31 00 20`.
+
+A post-run audit initially checked the new plan and runner against the
+earlier line-numbering experiment’s hashes. Checking each manifest in
+its original directory verified both sets of files without rerunning
+the programs.
+
+The same command passed in FS-UAE with Kickstart 1.3, a 68000, 512 KiB
+Chip RAM only and 128 KiB guest RAM. After a separate control boot,
+each case started on a fresh drive without `m0.out`. ERRORS produced six
+bytes and CLEAN created a zero-byte file. Both immediate CLI return bytes
+were 00 and both boots reached the completion marker. The ROM comparison
+had no separate stderr capture. Physical hardware remains untested.

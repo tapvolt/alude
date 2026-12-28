@@ -564,6 +564,7 @@
 - [x] Supply [C: records and an optional DOS version](README.md#supply-a-guest-directory-catalog) through both CLIs, with a synthetic redirected report.
 - [x] Keep [drive selection and missing media ID](docs/architecture/runtime.md#catalog-drive-selection-and-media-id) scoped to the synthetic catalog.
 - [x] Handle [five default-vector message address queries](docs/architecture/runtime.md#optional-message-addresses) in the 4.00 profile after the initial host stop at 1323h.
+- [x] Accept [AX=4401h on redirected streams](docs/decisions/0044-set-stream-info.md) for DH=0 or 1 after the saved stop at 13D2h.
 - [ ] Compare Microsoft TREE with an independent DOS reference once the program and required services are available.
 
 ## Later, not implemented

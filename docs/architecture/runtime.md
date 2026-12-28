@@ -258,11 +258,17 @@ expires on every normal or error exit. Guest PSP writes cannot affect it.
 | INT 21h | Operation | Success with CF clear |
 |---|---|---|
 | AX=4400h | [Query an open stream](../decisions/0032-stream-info.md) using all of BX | DX=0000h, AX preserved |
+| AX=4401h | [Set stream information](../decisions/0044-set-stream-info.md) for an open BX with DH=0 or 1 | AX=4400h, DX preserved |
 | AH=45h | Copy the open BX stream into the lowest free slot, including a closed standard slot | AX is the new handle |
 | AH=3Eh | Close only the open BX slot | AX preserved |
 | AH=46h | Copy the open BX stream onto CX, replacing an open or closed destination. A valid self-copy succeeds. | AX preserved |
 
-AX=4400h classifies redirected input, output and opaque slot 2, including aliases, as non-character streams. Zero is a synthetic capability word. It identifies no host drive. The query leaves the PSP and handle table intact and costs one interrupt unit. Closed or out-of-range BX sets CF and AX=6 with DX unchanged. Other AH=44h calls remain unsupported. Counted I/O on opaque streams still fails.
+AX=4400h classifies redirected input, output and opaque slot 2, including aliases, as non-character streams. Zero is a synthetic capability word. It identifies no host drive. The query leaves the PSP and handle table intact and costs one interrupt unit. Closed or out-of-range BX sets CF and AX=6 with DX unchanged.
+
+AX=4401h checks the full handle first, then sets CF with AX=13 decimal
+(invalid data) for DH above one. Otherwise ignore DL and accept the request
+without changing the stream or delivering critical errors. Subsequent queries
+still return DX=0. Both version profiles use this rule. Other AH=44h calls remain unsupported. Counted I/O on opaque streams still fails.
 
 Use the full unsigned 16-bit numbers. Validate the source before any change.
 An out-of-range or closed source, or an out-of-range force destination,

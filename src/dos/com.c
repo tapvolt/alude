@@ -332,6 +332,15 @@ void dos_change_handle(Cpu *cpu, DosHandles *handles)
 
     if (cpu->reg[AX] == 0x4400) {
         cpu->reg[DX] = 0; /* Redirected stream, no character-device capabilities. */
+    } else if (cpu->reg[AX] == 0x4401) {
+        /* A redirected file ignores DL. DH bit zero controls critical-error
+         * delivery, which these streams never generate or expose on GET. */
+        if (cpu->reg[DX] & 0xfe00u) {
+            cpu->reg[AX] = 13; /* invalid data */
+            cpu->flags |= CPU_FLAG_CF;
+            return;
+        }
+        cpu->reg[AX] = 0x4400; /* AL is the previous low information byte. */
     } else if (function == 0x3e) {
         handles->slots[source] = DOS_CLOSED;
     } else if (function == 0x45) {
@@ -549,7 +558,7 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
             cpu.flags |= CPU_FLAG_CF;
             continue;
         }
-        if (result.value == 0x3e || cpu.reg[AX] == 0x4400 ||
+        if (result.value == 0x3e || cpu.reg[AX] == 0x4400 || cpu.reg[AX] == 0x4401 ||
             result.value == 0x45 || result.value == 0x46) {
             dos_change_handle(&cpu, &handles);
             continue;

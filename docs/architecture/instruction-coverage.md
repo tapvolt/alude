@@ -1,5 +1,11 @@
 # 8086 instruction coverage
 
+The [set information probe](../../tests/fixtures/test-ioctl-set.asm)
+queries stdin, sets bit zero of DH, then requests zero. An opaque duplicate
+accepts DX=01FFh, rejects 0200h with AX=13 decimal and still reports zero.
+Closing it makes even FFFFh return AX=6. The C suite checks both carry
+inputs, unchanged slots, neighboring stops and exact budget exhaustion.
+
 The [stream information probe](../../tests/fixtures/ioctl.asm) checks [AX=4400h](runtime.md#redirected-stream-handles) through TEST DL,80h and JZ before duplicating, replacing and closing an alias.
 
 The [DBCS probe](../../tests/fixtures/dbcs.asm) checks the [AX=6300h response](runtime.md#unavailable-dbcs-lead-byte-table) with both carry inputs and unmapped DS:SI values.

@@ -91,7 +91,7 @@ static inline uint8_t dos_stream(const DosHandles *handles, uint16_t number)
     return number < DOS_HANDLE_COUNT ? handles->slots[number] : DOS_CLOSED;
 }
 
-/* AH=3Eh, AX=4400h, AH=45h/46h: close, query, duplicate or replace a stream. */
+/* AH=3Eh, AX=4400h/4401h, AH=45h/46h: close, query, set, copy or replace a stream. */
 void dos_change_handle(Cpu *cpu, DosHandles *handles);
 
 /* INT 21h/AH=42h: only a relative move on an existing stdin alias. */

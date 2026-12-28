@@ -1597,18 +1597,49 @@ static void stream_info(DosVector *pairs)
         check_cpu(&cpu, &expected);
         assert(!memcmp(&handles, &before, sizeof handles));
     }
-    uint8_t other[] = {0xb8, 1, 0x44, 0xcd, 0x21};
-    for (unsigned al = 1; al <= 0xff; ++al) {
+    static const uint16_t requests[] = {0, 0x80, 0xff, 0x100, 0x1ff, 0x200, 0x7fff, 0xffff};
+    handles.slots[4] = DOS_STDIN;
+    before = handles;
+    for (unsigned bx = 0; bx <= DOS_HANDLE_COUNT + 1; ++bx) {
+        for (size_t i = 0; i < sizeof requests / sizeof requests[0]; ++i) {
+            for (unsigned cf = 0; cf < 2; ++cf) {
+                Cpu cpu = sentinel;
+                cpu.reg[AX] = 0x4401;
+                cpu.reg[BX] = bx;
+                cpu.reg[DX] = requests[i];
+                cpu.flags = cf ? 0xffff : 0x0ed6;
+                Cpu expected = cpu;
+                if (bx > 4 && bx != 19) {
+                    expected.reg[AX] = 6;
+                    expected.flags |= CPU_FLAG_CF;
+                } else if (requests[i] >= 0x200) {
+                    expected.reg[AX] = 13;
+                    expected.flags |= CPU_FLAG_CF;
+                } else {
+                    expected.reg[AX] = 0x4400;
+                    expected.flags &= ~CPU_FLAG_CF;
+                }
+                dos_change_handle(&cpu, &handles);
+                check_cpu(&cpu, &expected);
+                assert(!memcmp(&handles, &before, sizeof handles));
+            }
+        }
+    }
+    uint8_t other[] = {0xb8, 2, 0x44, 0xcd, 0x21};
+    for (unsigned al = 2; al <= 0xff; ++al) {
         other[1] = (uint8_t)al;
         ComResult result = readonly_run(pairs, other, sizeof other);
         assert(result.error && !strcmp(result.error, "unsupported INT 21h function"));
         assert(result.ip == COM_ENTRY + 3 && result.value == 0x44);
     }
     /* Each pass through MOV, INT and JMP costs three units. */
-    static const uint8_t loop[] = {0xb8, 0, 0x44, 0xcd, 0x21, 0xeb, 0xf9};
-    ComResult result = readonly_run(pairs, loop, sizeof loop);
-    assert(result.error && !strcmp(result.error, "execution budget exhausted"));
-    assert(result.ip == COM_ENTRY + 3);
+    uint8_t loop[] = {0xb8, 0, 0x44, 0xcd, 0x21, 0xeb, 0xf9};
+    for (unsigned al = 0; al <= 1; ++al) {
+        loop[1] = (uint8_t)al;
+        ComResult result = readonly_run(pairs, loop, sizeof loop);
+        assert(result.error && !strcmp(result.error, "execution budget exhausted"));
+        assert(result.ip == COM_ENTRY + 3);
+    }
 }
 
 static void handle_changes(void)

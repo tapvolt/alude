@@ -486,6 +486,8 @@ check_output '' build/test-display.com
 check_output '' build/test-date.com
 check_output '' build/test-dbcs.com
 check_output '' build/test-ioctl.com
+check_output '' build/test-ioctl-set.com
+check_output '' --dos=4.00 build/test-ioctl-set.com
 check_output "\000\r1$launch_end" build/test-psp.com
 check_output "\0013 alpha beta\r1$launch_end" build/test-psp.com alpha beta
 check_output "\0001 \r1$launch_end" build/test-psp.com ''

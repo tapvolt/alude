@@ -1802,6 +1802,43 @@ before boot because it expected the previous report’s output lengths.
 The corrected harness checked for 55 and 16 bytes before accepting the
 saved results.
 
+#### Match mixed-case error codes
+
+Use `[Ee][Rr][Rr]` to allow either case at each letter in the second
+field. The two commas still matter. Try this 71-byte file with a CRLF
+after every line. Use the same 128 KiB configuration as above and save
+the file as `DH0:0.in` on a fresh drive for each case.
+
+```text
+09:01,err,disk
+09:02,OK,ERR cleared
+09:05,ERROR,net
+09:07,ErR,wire
+```
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out SEDMOD.EXE -n "*"/^[^,]**,[Ee][Rr][Rr],/p*"  "
+```
+
+Keep the two spaces before the last quote. Check the return code, then
+open `DH0:m0.out`. It keeps the second and fourth lines as written.
+The `OK` message and the longer code `ERROR` are excluded. For a 69-byte
+control, replace `,err,` and `,ErR,` with `,OK,`. This creates an empty file.
+
+In a separate FreeDOS reference, `-n -i "/^[^,]*,ERR,/p"` returned zero
+but kept only the lowercase `err` record. The comparison stopped there.
+The no-match case was skipped for that spelling. We used the explicit
+classes for the ALUDE comparisons.
+
+At `34a7ead` both outputs matched FreeDOS on the host, 68000 vamos
+and an emulated Kickstart 1.3 A500 with 512 KiB Chip RAM only. The
+output preserved `err` and `ErR` in 32 bytes including both CRLF pairs.
+Both cases returned zero. The control boot checked two 36-byte probes
+and both input echoes. Each utility boot recorded its return byte
+immediately and reached the completion marker. The first host setup
+stopped before launch because it looked for the command tail in each
+row. Reading the shared tail from the test plan fixed the setup.
+
 ### Extract event details from a log
 
 For these simple comma-separated logs, first keep the lines containing

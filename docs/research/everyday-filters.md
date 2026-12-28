@@ -1545,3 +1545,48 @@ each case started on a fresh drive without `m0.out`. ERRORS produced six
 bytes and CLEAN created a zero-byte file. Both immediate CLI return bytes
 were 00 and both boots reached the completion marker. The ROM comparison
 had no separate stderr capture. Physical hardware remains untested.
+
+### Replace repeated fields on one line
+
+Use `s/token=[^ ]*/token=REMOVED/g` to replace every occurrence in
+these space-separated examples. The final `g` makes the second replacement
+on the same line. The bracket expression stops at an ASCII space.
+A tab or a comma within a line would also be consumed by this pattern.
+
+| Case | Exact input with CRLF escaped | Expected output |
+|---|---|---|
+| TOKENS | `token=abc token=xyz\r\nOK\r\n` | `token=REMOVED token=REMOVED\r\nOK\r\n` |
+| CLEAN | `OK\r\n` | `OK\r\n` |
+
+For a POSIX shell, place the literal double quotes and both trailing
+spaces inside a single argument.
+
+```sh
+./alude SEDMOD.EXE '"s/token=[^ ]*/token=REMOVED/g"  ' <sample.in >sample.out
+```
+
+At `ebe09a0` the first host test stopped at IP 0FCDh on opcode D3h
+with status 10 and empty stdout. CLEAN was skipped. Static inspection
+at file offset 11CDh identified `SAR BX,CL`. After adding the general
+register form at `75c8389`, both host cases matched FreeDOS at 128 KiB
+with exit code zero and empty stderr. The two input echoes were 25 and
+4 bytes. The PSP probe counted 34 bytes including the leading space,
+the quote characters and the two trailing spaces.
+
+On the Amiga CLI, use `**` for one literal asterisk and `*"` for each
+quote that must reach DOS. Keep two spaces before the outer closing quote.
+Use a fresh drive per case with the input in `DH0:0.in`.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out SEDMOD.EXE "*"s/token=[^ ]**/token=REMOVED/g*"  "
+```
+
+The first vamos probe consumed the single asterisk and returned 38 bytes.
+It stopped before any SEDMOD launch. Doubling that asterisk in the launcher
+restored the full 39-byte probe. The same 68000 executable under vamos
+(2 MiB) then matched both outputs with status zero and empty stderr.
+
+In stock A500 emulation (Kickstart 1.3, 512 KiB Chip only, 128 KiB guest),
+a control boot checked both tails and echoes. Separate boots produced
+33 and 4 bytes in `m0.out`, each with immediate CLI return byte 00 and a
+completion marker. The ROM runs had no separate stderr capture.

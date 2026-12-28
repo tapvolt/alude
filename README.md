@@ -190,7 +190,9 @@ to see the default version and an empty directory. The probe prints the first
 root directory and its immediate files in catalog order.
 
 Use `ALUDE [--dos=3.30|--dos=4.00] [--catalog record ... --] program [arguments ...]`.
-The version switch changes only the INT 21h/AH=30h reply. Supply it first.
+Supply the version switch first. It selects the INT 21h/AH=30h reply.
+The 4.00 profile also preserves the caller’s fallback for five optional
+[message address queries](docs/architecture/runtime.md#optional-message-addresses).
 A catalog needs 1–64 records followed by a literal `--`. Use `D:parent:NAME`
 for a directory or `F:parent:NAME:size` for a file. Parent 0 means root.
 Count all records from 1 and refer only to earlier directories. Use up to

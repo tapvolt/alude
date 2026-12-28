@@ -18,3 +18,7 @@ same synthetic zero OEM and serial fields, ignore incoming AL, preserve
 FLAGS and leave PSP construction and the environment alone. This does not
 establish MS-DOS 4 kernel behavior, a version-specific PSP, or a successful
 run of any external application.
+
+
+[Decision 0043](0043-default-message-queries.md) adds five optional address
+queries to the 4.00 choice. The original 3.30 default remains in force.

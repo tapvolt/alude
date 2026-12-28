@@ -456,6 +456,12 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
                     result.error = "invalid guest memory access";
                     return result;
                 }
+            } else if (version == DOS_400 && vector == 0x2f && cpu.reg[AX] == 0x122e) {
+                /* No resident message provider. Keep the caller's ES:DI
+                 * fallback and accept only the five read selectors. */
+                uint8_t dl = (uint8_t)cpu.reg[DX];
+                if (dl <= 8 && !(dl & 1))
+                    continue;
             }
             result.error = "unsupported interrupt";
             return result;

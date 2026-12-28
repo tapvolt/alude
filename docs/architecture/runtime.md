@@ -170,7 +170,7 @@ flags and budget policy. A NULL configuration, zero initialization,
 `DOS_330`, `com_run`, `com_run_with_drive` and the CLI without `--dos=4.00` retain 3.30.
 Either choice works with or without a validated drive. An unknown version
 returns `invalid DOS version` before startup or the first break poll.
-The version affects only this query. The loader still zeroes PSP:0040h,
+The 4.00 choice also enables [message address queries](#optional-message-addresses). The loader still zeroes PSP:0040h,
 stores the environment segment at PSP:002Ch and supplies the same program
 path. The query never refreshes those bytes.
 
@@ -183,6 +183,21 @@ By default both queries report a [fixed guest `C:\`](../decisions/0023-guest-dri
 - For the default root, write one NUL at live DS:SI using `guest_write8`. DOS excludes the drive and initial backslash, leaving an empty string for root. No padding, SI advance or wrap. A mapped byte at `FFFFh` suffices. Success returns AX=`0100h`, CF clear. Preserve every other register and FLAGS bit on both replies.
 - An unmapped destination stops with `invalid DOS directory buffer`, status 10, the INT IP and value `47`, without writing or committing a reply.
 
+## Optional message addresses
+
+Under `--dos=4.00` or `DOS_400`, only an exact default `F000:002F` for
+INT 2Fh accepts AX=122Eh with DL=0 (extended errors), 2 (parser), 4
+(critical errors), 6 (file system) or 8 (disk procedure). Ignore DH. The
+[absent provider](../decisions/0043-default-message-queries.md) preserves
+ES:DI and all other registers and flags. Resume past CD 2F at the ordinary
+one-unit cost. No stack frame, guest data access or vector update occurs.
+The choice is independent of any catalog.
+
+A guest handler replaces that default and runs normally, even for a query.
+Restoring the exact pair restores the fallback. Unsupported default calls
+include odd setters, other selectors, AX=B700h and every 3.30 query.
+AH=2Fh on INT 21h still queries the DTA separately.
+
 ## Guest interrupt vectors
 
 AL selects one of 256 vectors. Each `com_run` starts with [implicit defaults](../decisions/0013-guest-interrupt-vectors.md): `F000:00nn` for vector `nn`. Its [private bitmap](../decisions/0014-vector-storage.md) tracks which caller-supplied slots have been written during this run only. Normal exit, faults and budget exhaustion all discard the overrides.
@@ -191,7 +206,7 @@ AL selects one of 256 vectors. Each `com_run` starts with [implicit defaults](..
 - INT 21h/AH=35h (Get Interrupt Vector) returns the current pair in ES:BX. All other registers, including AX, are unchanged.
 
 Both preserve the full FLAGS word and resume after the INT at a cost of one unit. Neither accesses guest data, the stack or host services. The two words are not translated or normalised: `0000:0000`, `FFFF:FFFF` and distinct aliases are valid. Only a later memory access checks the mapping. `INT 1Ah`, `INT 20h` and `INT 21h` remain intercepted regardless of their stored values. A tick query neither reads nor changes the pair for `1Ah` (default `F000:001A`). For any other `CD nn`, use the same lookup as AH=35h.
-An absent slot, a restored default or an unmapped target reports
+Except for the [default message query](#optional-message-addresses), an absent slot, a restored default or an unmapped target reports
 `unsupported interrupt` at the original IP with the vector number.
 
 [Guest entry](../decisions/0038-software-interrupt-entry.md) requires one

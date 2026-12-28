@@ -1838,6 +1838,56 @@ static int nested_default(void)
     return 0;
 }
 
+static ComResult multiplex_run(DosVector *pairs, const uint8_t *image, size_t size, DosVersion v)
+{
+    const ComConfig config = {NULL, v};
+    memcpy(bytes + ENV_BYTES + COM_ENTRY, image, size);
+    return com_run_configured(&memory, SEGMENT_SIZE, size, NULL, 0, pairs, NULL, &config);
+}
+
+static void message_queries(DosVector *pairs)
+{
+    /* No stack frame even at SP=1. Test the complete DL domain with a
+     * nonzero DH, including the odd setters, and repeat under 3.30. */
+    uint8_t query[] = {0xbc, 1, 0, 0xba, 0, 0xab, 0xb8, 0x2e, 0x12, 0xcd, 0x2f, 0xcd, 0x20};
+    for (unsigned i = 0; i < 256; ++i) {
+        query[4] = i;
+        ComResult r = multiplex_run(pairs, query, sizeof query, DOS_400);
+        if (i <= 8 && !(i & 1))
+            assert(!r.error && !r.value && r.ip == 0x10b);
+        else
+            assert(r.error && !strcmp(r.error, "unsupported interrupt") &&
+                   r.value == 0x2f && r.ip == 0x109);
+        r = multiplex_run(pairs, query, sizeof query, DOS_330);
+        assert(r.error && r.value == 0x2f && r.ip == 0x109);
+    }
+    query[4] = 0;
+    const uint16_t others[] = {0x122d, 0x122f, 0x112e, 0x132e, 0xb700};
+    for (size_t i = 0; i < sizeof others / sizeof others[0]; ++i) {
+        query[7] = (uint8_t)others[i];
+        query[8] = others[i] >> 8;
+        ComResult r = multiplex_run(pairs, query, sizeof query, DOS_400);
+        assert(r.error && r.value == 0x2f && r.ip == 0x109);
+    }
+
+    /* An installed unmapped vector cannot fall through to the default. */
+    static const uint8_t unmapped[] = {
+        0xb8, 0xff, 0xff, 0x8e, 0xd8, 0xba, 0, 0, 0xb8, 0x2f, 0x25, 0xcd, 0x21,
+        0xb8, 0x2e, 0x12, 0xcd, 0x2f, 0xcd, 0x20
+    };
+    ComResult r = multiplex_run(pairs, unmapped, sizeof unmapped, DOS_400);
+    assert(r.error && r.ip == 0x110 && r.value == 0x2f);
+
+    /* One setup, 16 rounds of 62494 LOOPs and six other instructions.
+     * The final INT uses unit 1000000, leaving the JNZ unexecuted. */
+    static const uint8_t budget[] = {
+        0xbd, 16, 0, 0xb9, 0x1e, 0xf4, 0xe2, 0xfe, 0xb8, 0x2e, 0x12,
+        0x4d, 0x90, 0xcd, 0x2f, 0x75, 0xf2, 0xcd, 0x20
+    };
+    r = multiplex_run(pairs, budget, sizeof budget, DOS_400);
+    assert(r.error && !strcmp(r.error, "execution budget exhausted") && r.ip == 0x10f);
+}
+
 static void version_runs(DosVector *pairs)
 {
     const DosDrive drive = {NULL, 0};
@@ -2107,6 +2157,7 @@ int main(void)
     empty_search(pairs);
     catalog_media(pairs);
     drive_search(pairs);
+    message_queries(pairs);
     version_runs(pairs);
     mapped_directory(pairs);
     dbcs_query(pairs);

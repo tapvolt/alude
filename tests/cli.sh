@@ -336,6 +336,10 @@ segments="$psp_segment$psp_segment$psp_segment$psp_segment"
 environment='\0377\0001' # FF 01: environment pointer at PSP:002C
 check_output "$segments$launch_end$environment" build/test-segments.com
 check_probe_line build/test-drive.com 'DRIVE OK'
+check_output 'QUERY OK\r\n' --dos=4.00 build/test-msg-query.com
+check_output 'QUERY OK\r\n' --dos=4.00 --catalog D:0:LOGS -- build/test-msg-query.com
+check 10 build/test-msg-query.com
+grep -F 'unsupported interrupt (IP=010B, value=2F)' "$tmp/out" >/dev/null
 check_output 'MEDIA OK\r\n' --catalog D:0:LOGS -- build/test-media.com
 check 10 build/test-media.com
 grep -F 'unsupported INT 21h function' "$tmp/out" >/dev/null

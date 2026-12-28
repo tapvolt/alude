@@ -511,6 +511,12 @@ The [CS arithmetic probe](../../tests/fixtures/test-cs-arithmetic.asm) stores DL
 
 The [CS store probe](../../tests/fixtures/test-cs-store.asm) uses `MOV DX,CS` then `MOV [CS:0109h],DX` at `0102h` to patch the immediate of the upcoming `MOV BX,imm16`. After checking BX, it writes `CS` through `[CS:BP]` to produce `CS OK` plus CRLF. The CPU tests distinguish CS from DS and SS, check that the next store uses the default again, and cover IP wrap, budget, truncation and faults without partial writes.
 
+The [message query probe](../../tests/fixtures/test-msg-query.asm) checks
+the five 4.00 read selectors, incoming carry in both states, zero and
+unmapped ES:DI, a guest IRET override and restoration. The default CLI
+stops at 010Bh. C checks all DL values in both profiles with SP=1 and an
+exact final interrupt at budget exhaustion.
+
 The [catalog media probe](../../tests/fixtures/test-media.asm) enters LOGS,
 selects C: and requests another drive, then confirms C: and LOGS survive.
 Default and explicit C: media queries return carry with AX=1 and preserve

@@ -1294,3 +1294,27 @@ diagnostic does not identify the following operation.
 The frozen rule stopped the comparison before CLEAR. Its empty FreeDOS
 result is not evidence of an ALUDE match. A read-only audit verified both
 manifests and the absence of a second host launch.
+
+### What the separate WARN trace established
+
+After the first-run comparison closed, the owner approved one isolated
+instrumented WARN launch. Two checks of the diagnostic manifest stopped
+before guest execution. The corrected diagnostic passed its isolation
+checks, hashes, 25-byte PSP probe and 89-byte input echo at 256 KiB.
+It returned 10 with empty stdout. The input echo came from the probe.
+This trace did not count AWK's stdin reads.
+
+At 0210:C6D3h the program needed `SUB AX,SS:[7B84h]`. AX and the checked
+word at 1EA3:7B84h were both 45C8h. Subtracting them should leave AX zero
+and change FLAGS from 0202h to 0246h. DS and SS were equal in this trace,
+so the test for segment selection must give them different values.
+
+The diagnostic is separate from the first-run result. CLEAR remains
+unrun on ALUDE. No post-change utility result is implied.
+
+The [synthetic SS subtraction probe](../../tests/fixtures/test-ss-sub.asm)
+uses the same offset with different words in DS and ES. It checks the
+zero result, then subtracts one from 8000h at an odd BP-based address
+to exercise signed overflow. The interpreter reads the source before
+changing the destination, including when the operand uses that register
+to calculate its own address.

@@ -52,6 +52,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [ES word adjustment](runtime.md#es-word-adjustment) | `INC ES:m16` (`26 FF /0`) and `DEC ES:m16` (`26 FF /1`), 24 memory forms each, CF preserved. |
 | [ES byte increment](runtime.md#es-byte-increment) | `INC ES:m8` (`26 FE /0`), 24 memory forms, CF preserved. |
 | [ES byte masks](runtime.md#es-byte-masks) | `AND m8,imm8` (`26 80 /4`) and `OR m8,imm8` (`26 80 /1`), each with 24 memory forms. |
+| [SS word subtraction](runtime.md#ss-word-subtraction) | `SUB r16,SS:m16` (`36 2B /r`), 24 memory addresses × 8 destinations |
 | [SS word comparison](runtime.md#ss-word-comparison) | `CMP r16,SS:m16` (`36 3B /r`, 24 addresses × 8 registers), `CMP SS:m16,imm16` (`36 81 /7 iw`, 24 memory forms) and `CMP SS:m16,sign-extended imm8` (`36 83 /7 ib`, 24 memory forms) |
 | [ES comparisons](runtime.md#es-comparisons) | `CMP m8,imm8` (`26 80 /7 ib`, 24 forms), `CMP m16,imm16` (`26 81 /7 iw`, 24 forms), `CMP m16,sign-extended imm8` (`26 83 /7 ib`, 24 forms), `CMP m8,r8` (`26 38 /r`), `CMP r/m16,r16` (`26 39 /r`, also 64 register pairs), `CMP r8,m8` (`26 3A /r`) and `CMP r16,m16` (`26 3B /r`), each with 24 addresses × 8 registers. Both operands are read-only. |
 | [Memory word increment and decrement](runtime.md#decrementing-a-memory-word) | Unprefixed `INC m16` (`FF /0`) and `DEC m16` (`FF /1`), all 24 memory forms. |
@@ -279,6 +280,11 @@ The [SS division probe](../../tests/fixtures/test-ss-div-word.asm) uses
 `36 F7 37` with DX:AX=0000:0001, an odd SS word of 000Ah and DS and ES
 decoys of zero and one. It checks carry, AX=0 and DX=1, then divides
 0009:FFFF through BP to check quotient FFFFh and remainder 9.
+
+The [SS subtraction probe](../../tests/fixtures/test-ss-sub.asm) executes
+`36 2B 06 84 7B` at 010Ch with distinct DS, ES and SS. It checks zero and
+clear carry, then subtracts one from 8000h through an odd SS:BP address,
+checks overflow and verifies the source before printing `SS SUB OK` plus CRLF.
 
 The [SS word source probe](../../tests/fixtures/test-ss-cmp-source.asm)
 executes `36 3B 17` at 010Dh. DX=0 is below the odd SS word 000Ah at

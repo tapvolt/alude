@@ -400,6 +400,7 @@ check_output 'SHR BYTE OK\r\n' build/test-shr-byte.com
 check_output 'ROTATE WORD OK\r\n' build/test-rotate-word.com
 check_output 'RCR BYTE OK\r\n' build/test-rcr-byte.com
 check_output 'ROL BYTE OK\r\n' build/test-rol-byte.com
+check_output 'SAR CL OK\r\n' build/test-sar-cl.com
 check_output 'SAR ONE OK\r\n' build/test-sar-one.com
 check_output 'SHL ONE OK\r\n' build/test-shl-one.com
 check_output 'SHR ONE OK\r\n' build/test-shr-one.com
@@ -546,6 +547,7 @@ check_output 'SHR BYTE OK\r\n' build/test-shr-byte.com
 check_output 'ROTATE WORD OK\r\n' build/test-rotate-word.com
 check_output 'RCR BYTE OK\r\n' build/test-rcr-byte.com
 check_output 'ROL BYTE OK\r\n' build/test-rol-byte.com
+check_output 'SAR CL OK\r\n' build/test-sar-cl.com
 check_output 'SAR ONE OK\r\n' build/test-sar-one.com
 check_output 'SHL ONE OK\r\n' build/test-shl-one.com
 check_output 'SHR ONE OK\r\n' build/test-shr-one.com
@@ -918,7 +920,7 @@ printf '\323' > "$image" # zero-filled ModR/M selects unsupported D3 /0
 reject 'unsupported opcode (IP=0100, value=D3)'
 printf '\323\046\377\377' > "$image" # SHL word [FFFFh],CL even with CL=0
 reject 'unsupported opcode (IP=0100, value=D3)'
-printf '\323\370' > "$image" # SAR AX,CL
+printf '\323\360' > "$image" # reserved D3 /6
 reject 'unsupported opcode (IP=0100, value=D3)'
 printf '\321\343\367\306\001\000\303' > "$image" # SHL BX,1; TEST SI,1; RET
 check_output '' "$image"

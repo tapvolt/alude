@@ -11140,16 +11140,17 @@ static void neg_wrap(void)
 }
 
 /* Independent oracle: move one bit at a time, then count low-byte ones. */
-static void expect_shift(Cpu *cpu, unsigned dest, int right, unsigned count)
+static void expect_shift(Cpu *cpu, unsigned dest, unsigned field, unsigned count)
 {
     uint16_t word = cpu->reg[dest];
     unsigned carry = 0, ones = 0;
+    unsigned fill = field == 7 ? word & 0x8000u : 0;
     cpu->ip += 2;
     if (!count)
         return;
     for (unsigned i = 0; i < count; ++i) {
-        carry = right ? word & 1u : word / 0x8000u;
-        word = right ? word / 2u : (uint16_t)(word * 2u);
+        carry = field == 4 ? word / 0x8000u : word & 1u;
+        word = field == 4 ? (uint16_t)(word * 2u) : (word / 2u) | fill;
     }
     for (unsigned byte = word & 0xffu; byte; byte /= 2)
         ones += byte & 1u;
@@ -11221,6 +11222,59 @@ static void sar_word_one(void)
     expected.flags = 0x0286;
     check_cpu(&cpu, &expected);
     assert(segment[0xffff] == 0xd1 && segment[0] == 0xff);
+}
+
+static void sar_word_count(void)
+{
+    /* The destination can contain the count itself, including its sign. */
+    Cpu cpu = copy_cpu;
+    cpu.ip = 0xffff;
+    cpu.reg[CX] = 0x8020;
+    cpu.flags = 0xffff;
+    Cpu expected = cpu;
+    segment[0xffff] = 0xd3;
+    segment[0] = 0xf9;
+    GuestMemory last = {segment + 0xffff, 1, 0x1ffff, 1};
+    uint8_t value;
+    size_t budget = 0;
+    assert(cpu_run(&cpu, &last, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    budget = 2;
+    assert(cpu_run(&cpu, &last, &budget, &value) == CPU_FETCH && budget == 1);
+    check_cpu(&cpu, &expected);
+    assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip = 1;
+    expected.reg[CX] = 0xffff;
+    expected.flags = 0xf7af;
+    check_cpu(&cpu, &expected);
+    assert(segment[0xffff] == 0xd3 && segment[0] == 0xf9);
+
+    static const struct {
+        uint16_t source, count, result, flags;
+    } cases[] = {
+        {0x8001, 0x1200, 0x8001, 0xffff},
+        {0xfffd, 1, 0xfffe, 0xf72b | CPU_FLAG_SF},
+        {0x8000, 15, 0xffff, 0xf7ae},
+        {0x8000, 16, 0xffff, 0xf7af},
+        {0x7fff, 15, 0, 0xf76f},
+        {0x7fff, 16, 0, 0xf76e},
+        {0x8000, 17, 0xffff, 0xf7af},
+        {0x0001, 32, 0, 0xf76e},
+        {0xffff, 255, 0xffff, 0xf7af}
+    };
+    memcpy(segment + COM_ENTRY, "\xd3\xfb", 2);
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        cpu = copy_cpu;
+        cpu.flags = 0xffff;
+        cpu.reg[BX] = cases[i].source;
+        cpu.reg[CX] = cases[i].count;
+        expected = cpu;
+        expected.ip += 2;
+        expected.reg[BX] = cases[i].result;
+        expected.flags = cases[i].flags;
+        assert(step(&cpu, com_map) == CPU_BUDGET);
+        check_cpu(&cpu, &expected);
+    }
 }
 
 static void shr_word_one(void)
@@ -11295,15 +11349,19 @@ static void shift_registers(void)
     };
     uint8_t code[2] = {0xd3, 0};
     GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
-    for (unsigned byte = 0xe0; byte <= 0xef; ++byte) {
+    for (unsigned byte = 0xe0; byte <= 0xff; ++byte) {
+        if (byte >= 0xf0 && byte < 0xf8)
+            continue;
         code[1] = byte;
         for (unsigned count = 0; count <= 255; ++count) {
             for (unsigned set = 0; set <= 1; ++set) {
                 Cpu cpu = initial;
+                if (byte >= 0xf8 && set)
+                    cpu.reg[byte & 7] ^= 0x8000u;
                 cpu.reg[CX] |= count;
                 cpu.flags = set ? 0xffff : 0;
                 Cpu expected = cpu;
-                expect_shift(&expected, byte & 7, byte >= 0xe8, count);
+                expect_shift(&expected, byte & 7, (byte >> 3) & 7u, count);
                 size_t budget = 1;
                 uint8_t value;
                 assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
@@ -11587,7 +11645,7 @@ static void immediate_shifts(void)
                 cpu.reg[dest] = 0x8001;
             cpu.flags = dest == CX ? 0x0203 : 0xffff;
             Cpu expected = cpu;
-            expect_shift(&expected, dest, 0, count);
+            expect_shift(&expected, dest, 4, count);
             ++expected.ip;
             size_t budget = 1;
             uint8_t value;
@@ -11602,6 +11660,8 @@ static void shift_faults(uint8_t opcode)
     /* Odd disp16, unmapped data. Reject only after the last encoding byte. */
     for (unsigned byte = 0; byte < 256; ++byte) {
         if (opcode == 0xd0 && ((byte >= 0xc0 && byte <= 0xc7) || (byte >= 0xd8 && byte <= 0xdf)))
+            continue;
+        if (opcode == 0xd3 && byte >= 0xf8)
             continue;
         if (opcode == 0xd1 && ((byte >= 0xc0 && byte <= 0xcf) ||
                                (byte >= 0xd8 && byte <= 0xdf) || byte >= 0xf8))
@@ -13343,6 +13403,7 @@ int main(void)
     neg_memory_word();
     f7_faults();
     sar_word_one();
+    sar_word_count();
     shr_word_one();
     shift_registers();
     immediate_shifts();
@@ -13361,6 +13422,7 @@ int main(void)
     shift_wrap();
     unsupported_word_prefixes(0xd3, 0xe0);
     unsupported_word_prefixes(0xd3, 0xe9);
+    unsupported_word_prefixes(0xd3, 0xfb);
     modrm_cases();
     branch_cases();
     stack_edges();

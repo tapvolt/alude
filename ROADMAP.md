@@ -546,6 +546,8 @@
 
 - [x] [Exchange a byte register with checked memory](docs/architecture/runtime.md#exchanging-a-register-and-memory) using `86 /r`. Static decoding at SEDMOD IP 47FFh gives `86 05` (AL with DS:[DI]).
 
+- [x] Bare [SAR r16,CL](docs/architecture/runtime.md#word-shifts-by-cl) shares fixed-count SAR semantics and handles all 256 counts. Static SEDMOD TOKENS decoding at IP 0FCDh identified `D3 FB` (`SAR BX,CL`).
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.

@@ -67,7 +67,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Byte shift left by one](runtime.md#byte-register-shift-left-by-one) | Register `SHL r8,1` (`D0 E0`–`D0 E7`). |
 | [Byte shift right by one](runtime.md#byte-register-shift-right-by-one) | Register `SHR r8,1` (`D0 E8`–`D0 EF`). |
 | [Byte shifts by CL](runtime.md#byte-shifts-by-cl) | Register `SHL r8,CL` (`D2 E0`–`D2 E7`) and `SHR r8,CL` (`D2 E8`–`D2 EF`). |
-| [Word shifts](runtime.md#word-shifts-by-cl) | Register `SHL r16,imm8` (`C1 E0`–`C1 E7`, 80186+), unprefixed `SHL`/`SAL r16,CL` (`D3 E0`–`D3 E7`) and `SHR r16,CL` (`D3 E8`–`D3 EF`), plus `RCR r16,1` (`D1 D8`–`D1 DF`), `SHL r16,1` (`D1 E0`–`D1 E7`), `SHR r16,1` (`D1 E8`–`D1 EF`) and `SAR r16,1` (`D1 F8`–`D1 FF`) |
+| [Word shifts](runtime.md#word-shifts-by-cl) | Register `SHL r16,imm8` (`C1 E0`–`C1 E7`, 80186+), unprefixed `SHL`/`SAL r16,CL` (`D3 E0`–`D3 E7`) and `SHR r16,CL` (`D3 E8`–`D3 EF`), `SAR r16,CL` (`D3 F8`–`D3 FF`), plus `RCR r16,1` (`D1 D8`–`D1 DF`), `SHL r16,1` (`D1 E0`–`D1 E7`), `SHR r16,1` (`D1 E8`–`D1 EF`) and `SAR r16,1` (`D1 F8`–`D1 FF`) |
 | [Immediate TEST](runtime.md#register-immediate-test) | `TEST ES:m8,imm8` and `TEST SS:m8,imm8` (`26 F6 /0` and `36 F6 /0`, memory only), unprefixed `TEST r/m8,imm8` (`F6 /0`) and `TEST r/m16,imm16` (`F7 /0`, unprefixed) |
 | [Register complement](runtime.md#register-complement) | Unprefixed `NOT r16` (`F7 /2` with `mod=11b`, `F7 D0`–`F7 D7`) |
 | [Word negation](runtime.md#register-negation) | Unprefixed `NEG r/m16` (`F7 /3`), eight registers and all 24 memory forms. |
@@ -122,7 +122,7 @@ an invalid data word gives `CPU_MEMORY` rather than `CPU_UNSUPPORTED`.
 
 `D2` and `D3` use the full original CL, not just five bits. Zero preserves all flags;
 nonzero counts use the [shift flag policy](../decisions/0019-word-shifts-by-cl.md).
-Except for `26 D1 /4`, reject memory forms, rotates other than register `D0 /0`, `D0 /3`, `D1 /0`, `D1 /1` and `D1 /3`, `/6` and `SAR` outside register `D1 /7` after decoding the complete
+Except for `26 D1 /4`, reject memory forms, rotates other than register `D0 /0`, `D0 /3`, `D1 /0`, `D1 /1` and `D1 /3`, `/6` and `SAR` outside register `D1 /7` and `D3 /7` after decoding the complete
 ModR/M and displacement but before data access. Byte shifts and rotates outside register `D0 /0`, `D0 /3`, `D0 /4`, `D0 /5`, `D2 /4` and `D2 /5`, implicit-one word forms other than register `D1 /0`, `D1 /1`, `D1 /3`, `D1 /4`, `D1 /5` and `D1 /7`, immediate counts outside register `C1 /4` and shift prefixes other than the ES word SHL above remain unsupported.
 
 `8E` decodes the complete displacement before rejecting CS and fields 4–7.
@@ -357,6 +357,11 @@ and BH=81h becomes C0h with OF clear. The final CL=80h becomes 40h
 with carry initially clear. Success prints `RCR BYTE OK` plus CRLF.
 
 The [byte rotate probe](../../tests/fixtures/test-rol-byte.asm) executes `D0 C3` at `0105h` with CL zero. BL changes from 80h to 01h, CF and OF set, ZF stays set and BH remains 5Ah. At `0117h` BH rotates from C0h to 81h with CF set and OF clear. At `0126h` CL rotates from 40h to 80h with CF clear and OF set. Success prints `ROL BYTE OK` and CRLF.
+
+The [variable SAR probe](../../tests/fixtures/test-sar-cl.asm) shifts
+FFFDh to FFFEh at 0107h (`D3 FB`), checks CX shifting itself by 32,
+restores SP after shifting by 16 and checks CF and ZF at count zero.
+Success prints `SAR CL OK` plus CRLF.
 
 The [word SAR probe](../../tests/fixtures/test-sar-one.asm) executes
 `D1 FF` at 0105h with CX zero and checks DI=8800h becomes C400h.

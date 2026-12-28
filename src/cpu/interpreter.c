@@ -252,6 +252,23 @@ static void rcr_one(Cpu *cpu, unsigned dest, unsigned bits)
         cpu->flags |= CPU_FLAG_OF;
 }
 
+static void sar_word(Cpu *cpu, unsigned dest, unsigned count)
+{
+    if (!count)
+        return;
+
+    /* After 16 shifts the word and carry both contain only the original sign. */
+    uint32_t extended = cpu->reg[dest];
+    if (extended & 0x8000u)
+        extended |= 0xffff0000u;
+    if (count > 16)
+        count = 16;
+    uint16_t result = (uint16_t)(extended >> count);
+    unsigned carry = (extended >> (count - 1u)) & 1u;
+    cpu->reg[dest] = result;
+    set_flags(cpu, result, 16, carry, 0, 0);
+}
+
 static unsigned shift_result(Cpu *cpu, uint32_t word, unsigned bits, unsigned count, int right)
 {
     unsigned result = 0, carry = 0;
@@ -1329,11 +1346,8 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 rcr_one(cpu, modrm.rm, op == 0xd0 ? 8u : 16u);
                 continue;
             }
-            if (op == 0xd1 && modrm.reg == 7 && !modrm.is_memory) { /* SAR r16,1 */
-                unsigned word = cpu->reg[modrm.rm];
-                unsigned result = (word >> 1) | (word & 0x8000u);
-                cpu->reg[modrm.rm] = (uint16_t)result;
-                set_flags(cpu, result, 16, word & 1u, 0, 0);
+            if ((op == 0xd1 || op == 0xd3) && modrm.reg == 7 && !modrm.is_memory) {
+                sar_word(cpu, modrm.rm, count);
                 continue;
             }
             int left = modrm.reg == 4;

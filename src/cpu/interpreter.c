@@ -1149,13 +1149,22 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
             if (next != 0x03 && next != 0x0a && next != 0x2b && next != 0x3a && next != 0x3b &&
                 next != 0x83 && next != 0x88 &&
                 next != 0x80 && next != 0x89 && next != 0x8b && next != 0x8c && next != 0x8e && next != 0x8f &&
-                next != 0xc6 && next != 0xff)
+                next != 0xc6 && next != 0xf7 && next != 0xff)
                 goto unsupported;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
                 goto fetch_fault;
             if (!modrm.is_memory)
                 goto unsupported;
-            if (next == 0x03 || next == 0x2b || next == 0x3b) {
+            if (next == 0xf7) { /* MUL CS:m16 */
+                uint16_t factor;
+                if (modrm.reg != 4)
+                    goto unsupported;
+                if (!guest_data16(memory, mode, cpu->cs, modrm.offset, &factor)) {
+                    stop = CPU_MEMORY;
+                    goto fault;
+                }
+                multiply_word(cpu, factor, 0);
+            } else if (next == 0x03 || next == 0x2b || next == 0x3b) {
                 stop = word_source(cpu, memory, mode, cpu->cs, next, modrm);
                 if (stop != CPU_OK)
                     goto fault;

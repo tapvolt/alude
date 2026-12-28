@@ -854,6 +854,70 @@ static void imul_word(void)
     check_cpu(&cpu, &expected);
 }
 
+static void cs_mul_word(void)
+{
+    for (unsigned form = 0; form < 24; ++form) {
+        unsigned mod = form >> 3, rm = form & 7;
+        Cpu cpu = split_cpu;
+        cpu.reg[BX] = cpu.reg[BP] = cpu.reg[SI] = cpu.reg[DI] = 0;
+        cpu.reg[AX] = form & 1 ? 0xffff : 10;
+        cpu.reg[DX] = 0x5555;
+        cpu.flags = form & 1 ? 0x0602 : 0xffff;
+        GuestMemory map = {segment, sizeof segment, 0x10000, sizeof segment};
+        uint8_t code[] = {0x2e, 0xf7, (mod << 6) | 0x20 | rm, 0, 0};
+        unsigned length = 3;
+        unsigned offset = 0;
+        if (mod == 1) {
+            code[3] = 0xff;
+            cpu.reg[SI] = cpu.reg[DI] = 2;
+            if (rm == 6 || rm == 7)
+                cpu.reg[BP] = cpu.reg[BX] = 2;
+            offset = 1;
+            length = 4;
+        } else if (mod == 2 || rm == 6) {
+            code[3] = 0xf9;
+            code[4] = 1;
+            offset = 0x1f9;
+            length = 5;
+        }
+        memcpy(segment + COM_ENTRY, code, length);
+        assert(guest_write16(&map, cpu.cs, offset, 7));
+        assert(guest_write16(&map, cpu.ds, offset, 3));
+        assert(guest_write16(&map, cpu.ss, offset, 5));
+        Cpu expected = cpu;
+        size_t budget = 0;
+        uint8_t value;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        check_cpu(&cpu, &expected);
+        budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.ip += length;
+        expected.reg[AX] = form & 1 ? 0xfff9 : 70;
+        expected.reg[DX] = form & 1 ? 6 : 0;
+        expected.flags = form & 1 ? 0x0e03 : 0xf7fe;
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment + COM_ENTRY, code, length));
+        uint16_t word;
+        assert(guest_read16(&map, cpu.cs, offset, &word) && word == 7);
+        assert(guest_read16(&map, cpu.ds, offset, &word) && word == 3);
+        assert(guest_read16(&map, cpu.ss, offset, &word) && word == 5);
+    }
+
+    Cpu cpu = copy_cpu;
+    cpu.reg[BX] = 0xfffe;
+    cpu.reg[AX] = 0xffff;
+    memcpy(segment + COM_ENTRY, "\x2e\xf7\x27", 3);
+    memcpy(segment + 0xfffe, "\xff\xff", 2);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    assert(cpu.reg[AX] == 1 && cpu.reg[DX] == 0xfffe);
+    cpu = copy_cpu;
+    cpu.reg[BX] = 0xffff;
+    Cpu expected = cpu;
+    memcpy(wide + COM_ENTRY, "\x2e\xf7\x27", 3);
+    assert(step(&cpu, wide_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+}
+
 static void mul_word_memory(void)
 {
     static const struct {
@@ -8018,6 +8082,12 @@ static void split_faults(void)
         {{0x2e, 0x83, 6, 1, 3, 2}, 6, 0x303, 0x202, CPU_MEMORY},
         {{0x2e, 0x83, 0x2e, 1, 3}, 5, 0x303, 0x303, CPU_UNSUPPORTED},
         {{0x2e, 0xff, 0x0e, 1, 3}, 5, 0x303, 0x202, CPU_MEMORY},
+        {{0x2e, 0xf7, 0x26, 1, 3}, 5, 0x303, 0x202, CPU_MEMORY},
+        {{0x2e, 0xf7, 0x66, 0}, 4, 0x303, 0x201, CPU_MEMORY},
+        {{0x2e, 0xf7, 0xe0}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x2e, 0xf7, 0x2e, 1, 3}, 5, 0x303, 5, CPU_UNSUPPORTED},
+        {{0x2e, 0xf7, 0x76, 0}, 4, 0x303, 4, CPU_UNSUPPORTED},
+        {{0x2e, 0xf7, 0x27}, 3, 0x303, 3, CPU_MEMORY},
         {{0x2e, 0x03, 6, 1, 3}, 5, 0x303, 0x202, CPU_MEMORY},
         {{0x2e, 0x2b, 6, 1, 3}, 5, 0x303, 0x202, CPU_MEMORY},
         {{0x2e, 0x8b, 0x1e, 1, 3}, 5, 0x303, 0x202, CPU_MEMORY}, /* high byte missing */
@@ -13351,6 +13421,7 @@ int main(void)
     div_word();
     idiv_word_bounds();
     imul_word();
+    cs_mul_word();
     mul_word_memory();
     cs_word_load();
     cs_byte_immediate();

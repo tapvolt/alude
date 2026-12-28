@@ -23,7 +23,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [LES and LDS](runtime.md#loading-an-offset-and-a-data-segment) | Unprefixed `LES r16,m16:16` (`C4 /r`) and `LDS r16,m16:16` (`C5 /r`), memory only. Load any word register and ES or DS together from four mapped bytes starting at `0000h`–`FFFCh` in the original DS or BP-based SS. `36 C4 /r` and `36 C5 /r` select SS for LES and LDS. `26 C4 /r` selects the original ES for LES only. |
 | [Absent coprocessor](runtime.md#absent-coprocessor) | Bare WAIT (`9B`) and ESC (`D8`–`DF`, all ModR/M forms). Memory forms read one checked word. No floating-point results. |
 | DS override | [JMP through DS memory](runtime.md#near-indirect-jumps) (`3E FF /4`, memory only). [AND DS:m16,imm16 and register-source AND and OR](runtime.md#ds-word-logic) (`3E 81 /4`, `3E 21 /r` and `3E 09 /r`, memory only). [MOV r16,DS:m16](runtime.md#ds-word-register-load) (`3E 8B /r`, memory only). [MOV DS:m16,r16](runtime.md#ds-word-register-store) (`3E 89 /r`, memory only). `3E E8 cw` calls a relative near target using SS for the return word. `3E C7 /0` writes a checked memory word through DS including BP-based forms |
-| [CS memory overrides](runtime.md#cs-word-stores) | For explicit operands `2E` requires memory. The separate [CS byte load](runtime.md#directional-loads) uses SI. Explicit forms include SUB byte immediate (80 /5), MOV byte immediate (C6 /0), store r8 or r16, store DS, load r16 (`8B /r`), ES or DS, PUSH or POP a word, CALL or JMP near indirect. Also [OR r8,CS:m8](runtime.md#cs-byte-or) (`2E 0A /r`), CMP r8,m8 (3A), [CMP r16,CS:m16](runtime.md#cs-word-comparison) (3B), ADD and SUB r16,m16 (03 and 2B), ADD and CMP m16 with sign-extended imm8 (83 /0 and /7) and DEC m16 (FF /1). Includes BP-based addresses |
+| [CS memory overrides](runtime.md#cs-word-stores) | For explicit operands `2E` requires memory. The separate [CS byte load](runtime.md#directional-loads) uses SI. Explicit forms include SUB byte immediate (80 /5), MOV byte immediate (C6 /0), store r8 or r16, store DS, load r16 (`8B /r`), ES or DS, PUSH or POP a word, unsigned MUL through CS (`2E F7 /4`), CALL or JMP near indirect. Also [OR r8,CS:m8](runtime.md#cs-byte-or) (`2E 0A /r`), CMP r8,m8 (3A), [CMP r16,CS:m16](runtime.md#cs-word-comparison) (3B), ADD and SUB r16,m16 (03 and 2B), ADD and CMP m16 with sign-extended imm8 (83 /0 and /7) and DEC m16 (FF /1). Includes BP-based addresses |
 | Sign extension | `CBW` (`98`) copies AL bit 7 into every bit of AH, preserving AL. `CWD` (`99`) fills DX with AX bit 15, preserving AX. Both preserve all flags. |
 | Register exchange | `XCHG r8,r8` (`86 /r`) and `XCHG r16,r16` (`87 /r`) with `mod=11b`; `XCHG AX,r16` (`90`–`97`, including `90` NOP) |
 | [Memory exchange](runtime.md#exchanging-a-register-and-memory) | Unprefixed `XCHG m8,r8` (`86 /r`) and `XCHG m16,r16` (`87 /r`), all 24 memory forms × 8 registers per width. No `LOCK`. |
@@ -295,6 +295,12 @@ carry preservation, AX=21 and DX=0, then exercises negative dividends,
 odd DS and BP-based divisors and the exact minimum quotient. It prints
 `IDIV OK` and CRLF. Both CLI suites also check divide-error status 10
 and opcode F7h at 0100h for zero and 0109h for −2147483648 divided by −1.
+
+The [CS multiply probe](../../tests/fixtures/test-cs-mul.asm) executes
+`2E F7 26 F9 01` at 0109h with AX=10 and CS:01F9h holding 7. It checks
+DX:AX=0000:0046h with CF and OF clear, then multiplies FFFFh through BP
+by the same word, yielding 0006:FFF9h with CF and OF set. The source
+and DS decoy remain intact. Success prints `CS MUL OK` and CRLF.
 
 The [SS division probe](../../tests/fixtures/test-ss-div-word.asm) uses
 `36 F7 37` with DX:AX=0000:0001, an odd SS word of 000Ah and DS and ES

@@ -1004,8 +1004,13 @@ The same one-instruction CS override supports these memory forms:
 - `2E 8C /3` stores DS. `2E 8E /0` and `/3` load ES and DS respectively from a checked word. Loading the segment value requires no access through it.
 - `2E 8F /0` pops from SS:SP into CS memory. Snapshot the source before writing and advance SP only after the store succeeds.
 - `2E FF /4` reads a near jump target from CS memory. A missing pointer byte gives `CPU_MEMORY`; an unmapped target gives `CPU_FETCH`. CS and SP stay intact.
+- `2E F7 /4` multiplies unsigned AX by a [checked word through CS](#sort-startup-arithmetic).
+  All 24 memory forms use live CS, including BP forms. Read both bytes under
+  the current guest data policy before writing DX:AX. Set CF and OF together
+  when DX is nonzero, clear both otherwise and preserve all other flags.
+  A missing source byte gives `CPU_MEMORY` without changing either half.
 
-Reject other extensions of these four opcodes before accessing data. The prefix also overrides BP-based SS addressing for the explicit operand.
+Reject other extensions of these five opcodes before accessing data. The prefix also overrides BP-based SS addressing for the explicit operand.
 
 Fetching `2E` pays for the whole instruction, even on failure. A missing follower gives `CPU_FETCH`. [`2E AC`](#directional-loads) reads through CS:SI without ModR/M. For the explicit memory forms listed above, fetch ModR/M and any displacement (`CPU_FETCH` if truncated). Reject any other follower immediately, including another prefix. A register operand or unsupported follower gives `CPU_UNSUPPORTED` reporting `2E`. An invalid destination word gives `CPU_MEMORY` without writing either byte. All faults leave IP at `2E` and preserve registers, FLAGS and memory.
 

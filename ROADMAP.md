@@ -550,6 +550,8 @@
 
 - [x] [Collapse adjacent lines and count runs](docs/research/everyday-filters.md#collapse-adjacent-records-and-count-runs) with UNIQ 1.2. Shared 8086 RCL, NEG and SBB support brought both redirected cases to exact FreeDOS output and exit status on the host, 68000 vamos and the emulated 512 KiB A500.
 
+- [x] [Unsigned MUL through CS](docs/architecture/runtime.md#cs-word-stores) handles all 24 memory forms of `2E F7 /4`. The original Microsoft SORT `/+7` native baseline stopped at 0065h on `2E F7 26 F9 01`. The synthetic probe checks a direct word and a BP displacement. The switch comparison remains pending.
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.

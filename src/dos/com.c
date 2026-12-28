@@ -214,6 +214,12 @@ void dos_get_dta(Cpu *cpu, const DosDta *dta)
     cpu->reg[BX] = dta->offset;
 }
 
+void dos_no_more_files(Cpu *cpu)
+{
+    cpu->reg[AX] = 0x0012; /* DOS error 18: no more files */
+    cpu->flags |= CPU_FLAG_CF;
+}
+
 void dos_version(Cpu *cpu)
 {
     /* DOS 3.30: AL is not a selector. Return the minor version in binary. */
@@ -456,6 +462,10 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
         }
         if (result.value == 0x35) {
             dos_get_vector(&cpu, &vectors);
+            continue;
+        }
+        if (result.value == 0x4e || result.value == 0x4f) {
+            dos_no_more_files(&cpu);
             continue;
         }
         if (cpu.reg[AX] == 0x6300) { /* No DBCS lead-byte table. */

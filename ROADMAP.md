@@ -535,7 +535,8 @@
 - [x] [Subtract a checked SS word from a register](docs/architecture/runtime.md#ss-word-subtraction) at BWK awk WARN C6D3h (`36 2B 06 84 7B`).
 - [x] [Count records and filter blank rows](docs/research/everyday-filters.md#count-rows-and-remove-blank-lines-on-an-a500) with the original BWK awk binary using redirected input. Both frozen cases match on the native host, 68000 vamos and a stock 512 KiB A500 under Kickstart 1.3 emulation. Keep the initial 0 of 2.
 
-- [x] [Set and query the disk transfer address](docs/architecture/runtime.md#disk-transfer-address) with INT 21h/AH=1Ah and 2Fh. Each COM or MZ run starts at PSP:0080h and retains the selected segment and offset across slices. File searches remain unsupported.
+- [x] [Set and query the disk transfer address](docs/architecture/runtime.md#disk-transfer-address) with INT 21h/AH=1Ah and 2Fh. Each COM or MZ run starts at PSP:0080h and retains the selected segment and offset across slices.
+- [x] Return [no more files](docs/architecture/runtime.md#empty-file-searches) for Find First and Find Next (INT 21h/AH=4Eh and 4Fh) without accessing names, DTA bytes or host directories.
 
 ## Later, not implemented
 

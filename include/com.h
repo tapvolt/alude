@@ -51,6 +51,9 @@ typedef struct {
 void dos_set_dta(DosDta *dta, const Cpu *cpu);
 void dos_get_dta(Cpu *cpu, const DosDta *dta);
 
+/* INT 21h/AH=4Eh and 4Fh: no matching entries in the guest namespace. */
+void dos_no_more_files(Cpu *cpu);
+
 /* INT 21h/AH=30h: report the guest DOS version in AX, BX and CX only. */
 void dos_version(Cpu *cpu);
 

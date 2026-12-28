@@ -1111,9 +1111,41 @@ static void dta_query(DosVector *pairs)
     result = readonly_run(pairs, fresh, sizeof fresh);
     assert(!result.error && !result.value);
 
+    check_output(NULL, 0);
+}
+
+static void empty_search(DosVector *pairs)
+{
     for (unsigned ah = 0x4e; ah <= 0x4f; ++ah) {
-        const uint8_t search[] = {0xb4, 0x1a, 0xcd, 0x21, 0xb4, ah, 0xcd, 0x21};
-        result = readonly_run(pairs, search, sizeof search);
+        for (unsigned al = 0; al < 256; ++al) {
+            Cpu cpu = sentinel;
+            cpu.reg[AX] = (ah << 8) | al;
+            cpu.flags = al & 1 ? 0xffff : 0x0202;
+            Cpu expected = cpu;
+            expected.reg[AX] = 0x12;
+            expected.flags |= CPU_FLAG_CF;
+            dos_no_more_files(&cpu);
+            check_cpu(&cpu, &expected);
+        }
+
+        /* Guard the entire launch image, including the default PSP DTA.
+         * Repeat with both the selected DTA and DS:DX outside the arena. */
+        const uint8_t search[] = {
+            0xba, 0x80, 0, 0xb4, ah, 0xcd, 0x21,
+            0x72, 1, 0xf4, 0x3d, 0x12, 0, 0x74, 1, 0xf4,
+            0xba, 0xff, 0xff, 0x8e, 0xda, 0xb4, 0x1a, 0xcd, 0x21,
+            0xb4, ah, 0xcd, 0x21, 0x72, 1, 0xf4, 0x3d, 0x12, 0, 0x74, 1, 0xf4,
+            0xcd, 0x20
+        };
+        ComResult result = readonly_run(pairs, search, sizeof search);
+        assert(!result.error && !result.value);
+    }
+
+    static const uint8_t rejected[] = {0x3d, 0x4d, 0x50};
+    for (size_t i = 0; i < sizeof rejected; ++i) {
+        uint8_t ah = rejected[i];
+        const uint8_t search[] = {0xb4, 0x4f, 0xcd, 0x21, 0xb4, ah, 0xcd, 0x21};
+        ComResult result = readonly_run(pairs, search, sizeof search);
         assert(result.error && !strcmp(result.error, "unsupported INT 21h function"));
         assert(result.ip == COM_ENTRY + 6 && result.value == ah);
     }
@@ -1808,6 +1840,7 @@ int main(void)
     installed_interrupts(pairs);
     execution_breaks(pairs);
     dta_query(pairs);
+    empty_search(pairs);
     dbcs_query(pairs);
     collation_query(pairs);
     interrupts_after_cli(pairs);
@@ -1834,6 +1867,8 @@ int main(void)
     handle_reset(pairs);
     read_runs(pairs);
     reread_budget(pairs);
+    interrupt_budget(pairs, 0x4e, 0x4f, 0x21);
+    interrupt_budget(pairs, 0x4f, 0x4e, 0x21);
     interrupt_budget(pairs, 0x1a, 0x2f, 0x21);
     interrupt_budget(pairs, 0x19, 0x47, 0x21);
     interrupt_budget(pairs, 0x30, 0x00, 0x1a);

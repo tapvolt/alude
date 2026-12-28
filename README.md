@@ -150,6 +150,10 @@ search status first because WC returns zero in both examples.
 with SEDMOD, FAM and UNIQ. The example groups errors across intervening
 OK records and shows how to check an empty report.
 
+For [totals across the whole log](docs/research/everyday-filters.md#count-errors-across-the-whole-log),
+sort the extracted categories with FreeDOS SORT before running UNIQ.
+This combines separate runs of the same category into one count.
+
 [Collapse adjacent duplicate lines or count each run](docs/research/everyday-filters.md#collapse-adjacent-records-and-count-runs)
 with UNIQ 1.2. For example, `A A B A` on separate lines gives `A B A`.
 Both examples matched FreeDOS in stock A500 emulation with a 128 KiB guest.

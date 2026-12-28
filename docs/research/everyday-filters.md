@@ -2169,3 +2169,52 @@ including boot and teardown. These are emulator timings.
 |---|---:|---:|---:|---:|
 | MATCH (bytes) | 78 | 64 | 24 | 33 |
 | CLEAN (bytes) | 74 | 0 | 0 | 0 |
+
+## Count errors across the whole log
+
+For one total per category, sort the fields before counting. Start with
+a copy of `m1.out` from [the error report](#count-consecutive-error-categories)
+saved as `DH0:0.in` on a fresh writable drive. The commands
+below reuse the names `m0.out` and `m1.out`, so keep the earlier files
+on a separate drive. Use a 128 KiB guest and put ALUDE on the CLI path.
+Use the 8,409-byte [FreeDOS SORT](engines.md#freedos-sort--external-research-only)
+and [UNIQ 1.2](engines.md#adjacent-duplicate-counts) in the current directory.
+Use fresh output names and check each return code immediately. Continue
+only when SORT returns zero and creates the intermediate file.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out SORT.EXE
+ALUDE <DH0:m0.out >DH0:m1.out UNIQ.EXE "-c  "
+```
+
+Keep the two spaces after `-c` inside the quotes. Sorting moves the last
+disk error beside the first two. The 24-byte file
+now ends with `wire` and CRLF. The 22-byte report `DH0:m1.out` contains these two lines
+including their leading spaces and CRLF endings.
+
+```text
+   3 disk
+   1 wire
+```
+
+For the clean log, both files exist and have zero bytes. UNIQ reads
+the file that SORT just wrote, including the empty file.
+
+The [MS-DOS 2.0 SORT](msdos-2.md#redirected-sort-comparison) behaves
+differently. In the first DOS reference run on the matching fields it
+omitted the final CRLF and returned 22, the number of bytes written.
+The comparison stopped there before UNIQ. The FreeDOS comparison used
+a separate executable and kept the final CRLF.
+
+At `97495f8` the native host, 68000 vamos with 2 MiB and the emulated
+A500 with Kickstart 1.3 and 512 KiB Chip RAM only matched the FreeDOS
+files and zero statuses for both inputs. The first input to SORT was
+a saved copy of the extracted categories. The tests covered these two
+commands together. They reuse the earlier field extraction results.
+
+Two emulator control boots checked the argument probes (5 and 10 bytes)
+and echoed each stage’s input for both logs. Two fresh boots ran the reports.
+All twelve immediate return codes were single zero bytes and all four
+completion markers matched. The matching case took 138.7 seconds and
+the clean case took 133.2 seconds including boot and teardown. These
+times describe the emulator with a 128 KiB guest.

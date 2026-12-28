@@ -1590,3 +1590,74 @@ In stock A500 emulation (Kickstart 1.3, 512 KiB Chip only, 128 KiB guest),
 a control boot checked both tails and echoes. Separate boots produced
 33 and 4 bytes in `m0.out`, each with immediate CLI return byte 00 and a
 completion marker. The ROM runs had no separate stderr capture.
+
+### Remove consecutive duplicate lines
+
+For both POSIX examples, work in a disposable directory containing a copy
+of `build/alude` named `alude`, the pinned `SEDMOD.EXE` and `sample.in`.
+
+For a log with repeated adjacent records, this command keeps one copy
+of each run. The last A survives because B separates it from the first
+three. A single line passes through unchanged.
+
+```sh
+./alude SEDMOD.EXE '"$!N;/^\(.*\)\n\1$/!P;D"  ' <sample.in >sample.out
+```
+
+| Case | Exact input with CRLF escaped | Output |
+|---|---|---|
+| RUN | `A\r\nA\r\nA\r\nB\r\nA\r\n` | `A\r\nB\r\nA\r\n` |
+| SINGLE | `B\r\n` | `B\r\n` |
+
+At `98a947b` the host and 68000 vamos with 128 KiB guest RAM matched
+both FreeDOS cases with status zero and empty stderr. The first host
+comparison script stopped on a missing Python import before any probes
+or utility runs. Adding `import json` was the only harness correction.
+
+On Kickstart 1.3 the same single expression failed the argument probe.
+A separate argument dumper received a leading quote, `$!N` and LF
+(`22 24 21 4E 0A`). ALUDE rejects a line feed in the command tail and
+returned 10. The short quoted argument `A;B` passed. The full script
+with escaped semicolons still failed. These boots ran probes only.
+
+Splitting the commands into three `-e` pairs without literal guest quotes
+also produced both expected outputs on FreeDOS. On the host, RUN passed
+the 39-byte PSP and 15-byte echo probes, then returned 10 with empty
+stdout. SINGLE and the Amiga comparisons were skipped for this spelling.
+
+A separate trace showed a null pointer in SEDMOD’s startup code. The call
+at 31F2h passed a zero segment and offset. At 0210:3332h the comparison
+through ES:BX tried to read linear address zero, outside the mapped range
+`[1FF0h,20000h)`. DOS memory resizing had succeeded. This explains the
+memory fault. The trace alone cannot establish why the caller chose that
+pointer.
+
+### Pass the pattern as a quoted expression
+
+Keep the three editing steps separate and send literal double quotes
+around the middle expression. On a POSIX shell, single quotes also
+protect the dollar signs and backslashes. Keep the two spaces after D.
+
+```sh
+./alude SEDMOD.EXE -e '$!N' -e '"/^\(.*\)\n\1$/!P"' -e 'D  ' <sample.in >sample.out
+```
+
+The DOS command tail gained two quote bytes. Its length rose from 34 to
+36 bytes, and the complete PSP probe from 39 to 41 bytes. FreeDOS produced
+the same RUN and SINGLE results as before. On the same ALUDE revision,
+both cases now matched on the host and 68000 vamos with status zero and
+empty stderr. The guest memory checks stayed in place.
+
+On the Amiga CLI use the following command with the same 128 KiB
+configuration. Put the input on a fresh drive as `DH0:0.in`. The doubled
+asterisk passes one star. Both spaces after D are inside the quotes.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out SEDMOD.EXE "-e" "$!N" "-e" "*"/^\(.**\)\n\1$/!P*"" "-e" "D  "
+```
+
+On a Kickstart 1.3 A500 in FS-UAE (68000, 512 KiB Chip only), both
+command-tail and input probes passed. Separate boots matched the FreeDOS
+outputs of 9 and 3 bytes. Both immediate CLI return bytes were 00 and
+both boots reached the end marker. The emulator had no separate stderr
+capture. These two short examples cover CRLF-terminated records only.

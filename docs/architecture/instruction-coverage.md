@@ -519,7 +519,10 @@ The [CS store probe](../../tests/fixtures/test-cs-store.asm) uses `MOV DX,CS` th
 
 The [APPEND installation probe](../../tests/fixtures/test-append-query.asm)
 checks both carry inputs, saved flags, the null AL reply, a guest handler
-returning FFh and restoration of the original vector. C checks all 256 AL
+returning FFh and restoration of the original vector. It checks B707h with
+zero BX before, during and after handler installation, including saved flags
+and intact AX on the default path. C checks each single-bit nonzero BX for
+B707h and all 256 AL
 values under both profiles with SP=1, neighboring multiplex numbers, a
 bad installed target and the final budget unit.
 

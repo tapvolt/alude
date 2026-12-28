@@ -191,7 +191,12 @@ with or without a drive table. The supplied AL is already zero. Leave all
 registers and flags alone, touch no guest data or stack and resume after
 the two-byte INT at the cost of one unit. Installed vectors take priority,
 including normal entry faults. Restoring the exact default re-enables this
-reply. B701h through B7FFh, including B702h, remain unsupported by default.
+reply.
+
+The same rules apply to [AX=B707h with BX=0000h](../decisions/0046-append-off.md).
+Turning off an absent extension leaves AX=B707h and all other registers
+and flags intact. The default handler rejects nonzero BX for B707h and
+every other B7xxh function except B700h, including B702h.
 
 ## Optional message addresses
 
@@ -216,7 +221,7 @@ AL selects one of 256 vectors. Each `com_run` starts with [implicit defaults](..
 - INT 21h/AH=35h (Get Interrupt Vector) returns the current pair in ES:BX. All other registers, including AX, are unchanged.
 
 Both preserve the full FLAGS word and resume after the INT at a cost of one unit. Neither accesses guest data, the stack or host services. The two words are not translated or normalised: `0000:0000`, `FFFF:FFFF` and distinct aliases are valid. Only a later memory access checks the mapping. `INT 1Ah`, `INT 20h` and `INT 21h` remain intercepted regardless of their stored values. A tick query neither reads nor changes the pair for `1Ah` (default `F000:001A`). For any other `CD nn`, use the same lookup as AH=35h.
-Except for the [APPEND installation query](#append-installation-query) and [default message query](#optional-message-addresses), an absent slot, a restored default or an unmapped target reports
+Except for the [APPEND query and disable request](#append-installation-query) and [default message query](#optional-message-addresses), an absent slot, a restored default or an unmapped target reports
 `unsupported interrupt` at the original IP with the vector number.
 
 [Guest entry](../decisions/0038-software-interrupt-entry.md) requires one

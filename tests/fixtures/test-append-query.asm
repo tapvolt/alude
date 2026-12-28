@@ -44,6 +44,7 @@ jne bad
 cmp di, 0ffffh
 jne bad
 
+call disable
 ; An actual guest handler wins, and restoring the saved pair removes it.
 mov dx, handler
 mov ax, 252fh
@@ -51,6 +52,11 @@ int 21h
 mov ax, 0b700h
 int 2fh
 cmp al, 0ffh
+jne bad
+mov ax, 0b707h
+xor bx, bx
+int 2fh
+cmp ax, 0b7ffh
 jne bad
 pop dx
 pop ds
@@ -64,6 +70,7 @@ int 2fh
 jc bad
 or al, al
 jnz bad
+call disable
 mov dx, msg
 mov ah, 9
 int 21h
@@ -72,7 +79,24 @@ int 21h
 bad:
 mov ax, 4c01h
 int 21h
+; Disable before and after guest ownership. Compare the full flags image.
+disable:
+mov ax, 0b707h
+xor bx, bx
+stc
+pushf
+pop si
+int 2fh
+pushf
+pop bp
+cmp si, bp
+jne bad
+cmp ax, 0b707h
+jne bad
+or bx, bx
+jnz bad
+ret
 handler:
 mov al, 0ffh
 iret
-msg db 'APPEND ABSENT',13,10,'$'
+msg db 'APPEND ABSENT OFF',13,10,'$'

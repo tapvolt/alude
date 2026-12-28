@@ -194,7 +194,7 @@ Supply the version switch first. It selects the INT 21h/AH=30h reply.
 The 4.00 profile also preserves the caller’s fallback for five optional
 [message address queries](docs/architecture/runtime.md#optional-message-addresses).
 Both profiles report [APPEND absent](docs/architecture/runtime.md#append-installation-query)
-on the default vector. Catalog searches stay within the selected directory.
+on the default vector and accept a request to turn it off with BX=0. Catalog searches stay within the selected directory.
 A catalog needs 1–64 records followed by a literal `--`. Use `D:parent:NAME`
 for a directory or `F:parent:NAME:size` for a file. Parent 0 means root.
 Count all records from 1 and refer only to earlier directories. Use up to

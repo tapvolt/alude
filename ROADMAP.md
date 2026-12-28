@@ -565,6 +565,7 @@
 - [x] Keep [drive selection and missing media ID](docs/architecture/runtime.md#catalog-drive-selection-and-media-id) scoped to the synthetic catalog.
 - [x] Handle [five default-vector message address queries](docs/architecture/runtime.md#optional-message-addresses) in the 4.00 profile after the initial host stop at 1323h.
 - [x] Accept [AX=4401h on redirected streams](docs/decisions/0044-set-stream-info.md) for DH=0 or 1 after the saved stop at 13D2h.
+- [x] Accept [APPEND off](docs/decisions/0046-append-off.md) on the default vector for B707h with zero BX under both profiles after the saved 0498h stop.
 - [x] Report [APPEND absent](docs/decisions/0045-append-installation.md) for the exact default B700h installation probe in both profiles after the saved 0447h stop.
 - [ ] Compare Microsoft TREE with an independent DOS reference once the program and required services are available.
 

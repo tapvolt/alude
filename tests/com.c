@@ -1889,12 +1889,24 @@ static void append_query(DosVector *pairs)
         for (unsigned al = 0; al <= 255; ++al) {
             query[7] = (uint8_t)al;
             ComResult r = multiplex_run(pairs, query, sizeof query, version);
-            if (!al)
+            if (!al || al == 7)
                 assert(!r.error && !r.value && r.ip == 0x10b);
             else
                 assert(r.error && !strcmp(r.error, "unsupported interrupt") &&
                        r.ip == 0x109 && r.value == 0x2f);
         }
+        /* Replace MOV DX,FFFF with MOV BX,mask for each individual bit. */
+        query[3] = 0xbb;
+        query[7] = 7;
+        for (unsigned bit = 0; bit < 16; ++bit) {
+            query[4] = (uint8_t)(1u << bit);
+            query[5] = (uint8_t)((1u << bit) >> 8);
+            ComResult denied = multiplex_run(pairs, query, sizeof query, version);
+            assert(denied.error && !strcmp(denied.error, "unsupported interrupt") &&
+                   denied.ip == 0x109 && denied.value == 0x2f);
+        }
+        query[3] = 0xba;
+        query[4] = query[5] = 0xff;
         query[7] = 0;
         const uint8_t adjacent[] = {0xb6, 0xb8};
         for (size_t i = 0; i < sizeof adjacent; ++i) {
@@ -1949,8 +1961,11 @@ static void message_queries(DosVector *pairs)
     };
     r = multiplex_run(pairs, budget, sizeof budget, DOS_400);
     assert(r.error && !strcmp(r.error, "execution budget exhausted") && r.ip == 0x10f);
-    budget[9] = 0;
+    budget[9] = 7;
     budget[10] = 0xb7;
+    r = multiplex_run(pairs, budget, sizeof budget, DOS_400);
+    assert(r.error && !strcmp(r.error, "execution budget exhausted") && r.ip == 0x10f);
+    budget[9] = 0;
     r = multiplex_run(pairs, budget, sizeof budget, DOS_330);
     assert(r.error && !strcmp(r.error, "execution budget exhausted") && r.ip == 0x10f);
 }

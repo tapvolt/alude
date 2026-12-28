@@ -276,3 +276,23 @@ and entry point `0000:2A45`. Indirect branches limit static CPU coverage.
 
 - `sedmod10.zip` (41076 bytes), SHA-256 `04f3be9a81303f5d348cdf53fbb206d1e9ddcbf5d4ca9324e1b3342946c66f35`.
 - `SEDMOD.EXE` (22575 bytes), SHA-256 `edc8405b892c3e27d7439e664c18bd81ec6cc941304151f5fff697ac66fca672`.
+
+## Adjacent duplicate counts
+
+[Jason Mathews’ UNIQ 1.2](https://ftp.sunet.se/mirror/archive/ftp.sunet.se/pub/simtelnet/msdos/txtutl/uniq12.zip) reads redirected input without
+a filename. The archive index dates the package to 14 January 1995.
+The source notice permits use, copying and redistribution. The manual
+also mentions modification. Both require retaining the copyright notice
+and forbid sale for profit. The executable includes a separate runtime.
+Keep the intact archive and its notices outside the checkout. This
+comparison assumes no right to redistribute a modified executable.
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `uniq12.zip` | 10689 | `f497ec1ed7d5e71793f0d710eae983f4d57fa052463a912d0d2d486b6f76868c` |
+| `UNIQ.EXE` | 12532 | `cda0b580fd9323ff4df662809b7a49f9ed54fa3de5f10034f73a7da3dc421ffb` |
+
+The MZ header occupies 512 bytes and declares one relocation. The
+12,020-byte load image starts execution at relative CS:IP 0000:0000.
+Direct inspection left eleven indirect transfers unresolved. No claim
+of complete instruction coverage follows from that inspection.

@@ -146,6 +146,10 @@ To [count matching lines, words and characters](docs/research/everyday-filters.m
 feed XGREP’s output file into WC.EXE. A miss gives zero counts. Check the
 search status first because WC returns zero in both examples.
 
+[Collapse adjacent duplicate lines or count each run](docs/research/everyday-filters.md#collapse-adjacent-records-and-count-runs)
+with UNIQ 1.2. For example, `A A B A` on separate lines gives `A B A`.
+Both examples matched FreeDOS in stock A500 emulation with a 128 KiB guest.
+
 For a simpler task, [turn tabs into commas](docs/research/everyday-filters.md#convert-a-tab-separated-table-on-an-a500)
 with TRCH and Amiga CLI redirection. Both byte conversion examples matched
 FreeDOS on the stock A500 emulator.

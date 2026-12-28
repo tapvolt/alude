@@ -548,6 +548,8 @@
 
 - [x] Bare [SAR r16,CL](docs/architecture/runtime.md#word-shifts-by-cl) shares fixed-count SAR semantics and handles all 256 counts. Static SEDMOD TOKENS decoding at IP 0FCDh identified `D3 FB` (`SAR BX,CL`).
 
+- [x] [Collapse adjacent lines and count runs](docs/research/everyday-filters.md#collapse-adjacent-records-and-count-runs) with UNIQ 1.2. Shared 8086 RCL, NEG and SBB support brought both redirected cases to exact FreeDOS output and exit status on the host, 68000 vamos and the emulated 512 KiB A500.
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.

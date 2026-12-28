@@ -2049,3 +2049,58 @@ file. The original 64 bytes of `old.out` survived unchanged. Echo probes
 before and after the failure each returned zero and copied all 18 bytes.
 The test stopped before any rename or replacement. It covers a missing
 executable on this Kickstart 1.3 setup, with no physical hardware result.
+
+## Collapse adjacent records and count runs
+
+[UNIQ 1.2](engines.md#adjacent-duplicate-counts) reads redirected input.
+It combines consecutive identical lines. A later copy after a different
+line starts a new group. Use `-c` to print a count before each group.
+
+| Case | Input with CRLF escaped | FreeDOS output with CRLF escaped | Exit |
+|---|---|---|---:|
+| RUN | `A\r\nA\r\nB\r\nA\r\n` | `A\r\nB\r\nA\r\n` | 0 |
+| COUNT | `NET\r\nNET\r\nUSB\r\n` | `\x20\x20\x202\x20NET\r\n\x20\x20\x201\x20USB\r\n` | 0 |
+
+Each `\x20` is a space. The count occupies four columns followed by one
+separator. The first host build at `a8b4b9f` passed the argument and echo
+checks, then stopped at IP 0F55h with status 10 and empty output. COUNT
+was skipped. The original score remains one failure and one unrun case.
+The MZ header is 512 bytes and initial CS is zero. The bytes at file
+offset 1155h decode as `RCL AX,1`.
+
+On the native host, RUN stopped next at `61a80de` on `NEG AL`
+(IP 036Ah), then at `5438353` on `SBB AL,AL` (IP 036Ch). Both returned
+10 with empty stdout and skipped COUNT. At `0a697ee`, RUN and COUNT
+matched FreeDOS byte for byte with status zero and empty stderr. These
+changes implement register rotates through carry, byte negation and
+subtraction with borrow in the shared interpreter.
+
+Both cases used a fixed 128 KiB guest. The DOS command tails were
+`03 20 20 20 0D` and `05 20 2D 63 20 20 0D`. The ALUDE argument probe
+returned each tail followed by `31 00 20`. The input probe echoed all 12
+and 15 bytes respectively before each utility run.
+
+The same two cases passed under 68000 vamos with 2 MiB of emulator RAM.
+The first launcher left RUN’s spaces unquoted. The argument probe
+returned `00 0D 31 00 20` and the harness stopped before running UNIQ.
+Quoting one argument per case preserved the spaces. Both argument and
+input checks passed before either utility ran. The production Amiga
+executable was byte-identical across the launcher change.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out UNIQ.EXE "  "
+ALUDE <DH0:0.in >DH0:m0.out UNIQ.EXE "-c  "
+```
+
+Choose one command for the corresponding input. Each closing quote
+has two spaces immediately before it. Use fresh files and check the
+return code immediately.
+
+In FS-UAE with Kickstart 1.3, a 68000 and 512 KiB of Chip RAM only,
+a control boot checked both command tails and input echoes. RUN and COUNT
+each used a fresh boot with the same 128 KiB guest. Both matched FreeDOS
+exactly. The harness recorded all six immediate return codes as single
+zero bytes and checked the final PSP marker on all three boots. Elapsed
+times including boot and teardown were 15.6 seconds for controls, 16.6
+for RUN and 17.1 for COUNT. These timings cover emulation. Physical
+A500 performance, filename arguments and other switches remain unverified.

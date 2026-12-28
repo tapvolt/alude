@@ -30,6 +30,44 @@ bits 16
     jne failed
     cmp bx, 80h
     jne failed
+    ; 01FF:0091 aliases 0200:0081. DOS must retain the exact pair.
+    mov ax, si
+    dec ax
+    mov ds, ax
+    mov dx, 91h
+    mov ax, 1affh
+    stc
+    int 21h
+    jnc failed
+    cmp ax, 1affh
+    jne failed
+    cmp dx, 91h
+    jne failed
+    mov ah, 2fh
+    int 21h
+    cmp bx, dx
+    jne failed
+    mov ax, es
+    inc ax
+    cmp ax, si
+    jne failed
+
+    mov ax, 0ffffh
+    mov ds, ax
+    mov dx, ax
+    mov ah, 1ah
+    int 21h
+    mov ds, si
+    mov dx, 80h
+    mov ah, 1ah
+    int 21h
+    mov ah, 2fh
+    int 21h
+    cmp bx, 80h
+    jne failed
+    mov dx, es
+    cmp dx, si
+    jne failed
     mov cl, [es:bx]
     mov ch, 0
     add cx, 2               ; length byte and final CR

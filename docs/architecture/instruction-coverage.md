@@ -76,7 +76,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Near indirect jump](runtime.md#near-indirect-jumps) | Unprefixed `JMP r/m16` (`FF /4`), absolute offset from a register or a DS or BP-based SS word. Only IP changes. |
 | [Relative input position](runtime.md#relative-input-position) | DOS INT 21h AX=4201h, signed CX:DX through an open stdin alias. Other AH=42h origins return a guest error. |
 | [Switch character](runtime.md#dos-switch-character) | INT 21h AX=3700h queries the fixed DOS option prefix. |
-| Interrupt boundary | `INT imm8` supports [installed guest handlers](runtime.md#guest-interrupt-vectors) outside 1Ah/20h/21h. The runtime handles `1Ah/AH=00h` ([fixed BIOS ticks](runtime.md#fixed-bios-ticks)), `20h`, `21h/AH=02h`, `09h`, `19h`/`47h` ([current drive and directory](runtime.md#current-drive-and-directory)), `25h`/`35h` ([set/get interrupt vector](runtime.md#guest-interrupt-vectors)), `2Fh` ([current DTA](runtime.md#disk-transfer-address)), `30h` ([DOS version](runtime.md#dos-version)), `3Eh`/`45h`/`46h` ([close, duplicate and force duplicate](runtime.md#redirected-stream-handles)), `3Fh` ([stdin aliases](runtime.md#counted-stdin)), `40h` ([stdout aliases](runtime.md#counted-stdout)), `48h` ([paragraph allocation](runtime.md#paragraph-allocation)), `4Ah` ([program block resize](runtime.md#program-block-resize)) and `4Ch` |
+| Interrupt boundary | `INT imm8` supports [installed guest handlers](runtime.md#guest-interrupt-vectors) outside 1Ah/20h/21h. The runtime handles `1Ah/AH=00h` ([fixed BIOS ticks](runtime.md#fixed-bios-ticks)), `20h`, `21h/AH=02h`, `09h`, `19h`/`47h` ([current drive and directory](runtime.md#current-drive-and-directory)), `25h`/`35h` ([set/get interrupt vector](runtime.md#guest-interrupt-vectors)), `1Ah`/`2Fh` ([set/get DTA](runtime.md#disk-transfer-address)), `30h` ([DOS version](runtime.md#dos-version)), `3Eh`/`45h`/`46h` ([close, duplicate and force duplicate](runtime.md#redirected-stream-handles)), `3Fh` ([stdin aliases](runtime.md#counted-stdin)), `40h` ([stdout aliases](runtime.md#counted-stdout)), `48h` ([paragraph allocation](runtime.md#paragraph-allocation)), `4Ah` ([program block resize](runtime.md#program-block-resize)) and `4Ch` |
 
 The model implements CF, PF, AF, ZF, SF and OF with reference-style eager
 updates. `MOV`, `LEA`, `LES`, `LDS`, `XCHG` and `NOT` preserve all flags; `INC` and `DEC` preserve CF.
@@ -468,9 +468,10 @@ The [CS store probe](../../tests/fixtures/test-cs-store.asm) uses `MOV DX,CS` th
 The [drive probe](../../tests/fixtures/test-drive.asm) queries AH=19h at `0104h` and `010Dh`. The shared AH=47h call at `013Fh` checks default and explicit C: with nonzero DH and a guarded buffer at DS:0159. DL=2 at `0125h` must return error 15 without changing the buffer.
 
 The [DTA probe](../../tests/fixtures/test-dta.asm) runs as both COM and MZ.
-It saves the startup PSP, changes DS and ES to 1234h and calls INT 21h with
-AX=2FFFh and carry set. It checks carry, AX, DS and the returned ES:BX, then
-writes the length byte, tail and CR from that address. The CLI compares the
+It saves the startup PSP, changes DS and ES to 1234h and queries the default
+with AX=2FFFh and carry set. It checks carry, AX, DS and ES:BX. It then sets
+01FF:0091, an alias of 0200:0081, checks exact readback, selects FFFF:FFFF
+and restores PSP:0080h before writing the length byte, tail and CR. The CLI compares the
 exact bytes for empty input and the arguments `alpha beta`.
 
 The [version probe](../../tests/fixtures/test-version.asm) saves CS in DX and at `CS:0145h` before INT 21h/AH=30h at `0109h`. It checks both version bytes and the saved segment, then repeats the query with AL=`FFh`, nonzero BX and CX and carry set. Only after checking AX=`1E03h`, BX=CX=0 and preserved carry does it print `DOS 3.30` plus CRLF via AH=09h and return via the PSP.

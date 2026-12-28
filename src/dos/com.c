@@ -202,11 +202,16 @@ const char *dos_current_directory(Cpu *cpu, GuestMemory *memory)
     return NULL;
 }
 
-void dos_get_dta(Cpu *cpu)
+void dos_set_dta(DosDta *dta, const Cpu *cpu)
 {
-    /* The initial DTA shares the command tail until DOS supports relocation. */
-    cpu->es = PSP_SEGMENT;
-    cpu->reg[BX] = 0x80;
+    /* Preserve the exact pair, including aliases and unmapped addresses. */
+    *dta = (DosDta){cpu->ds, cpu->reg[DX]};
+}
+
+void dos_get_dta(Cpu *cpu, const DosDta *dta)
+{
+    cpu->es = dta->segment;
+    cpu->reg[BX] = dta->offset;
 }
 
 void dos_version(Cpu *cpu)
@@ -347,6 +352,7 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
     DosHandles handles = {{DOS_STDIN, DOS_STDOUT, DOS_OPAQUE}};
     /* Only this run's bitmap can make a scratch slot visible. */
     DosVectors vectors = {.pairs = pairs};
+    DosDta dta = {PSP_SEGMENT, 0x80}; /* Initially shared with the command tail. */
     ComResult result = {0};
     if (!pairs) {
         result.error = "missing DOS vector storage";
@@ -428,12 +434,16 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
             dos_current_drive(&cpu);
             continue;
         }
+        if (result.value == 0x1a) {
+            dos_set_dta(&dta, &cpu);
+            continue;
+        }
         if (result.value == 0x25) {
             dos_set_vector(&vectors, &cpu);
             continue;
         }
         if (result.value == 0x2f) {
-            dos_get_dta(&cpu);
+            dos_get_dta(&cpu, &dta);
             continue;
         }
         if (result.value == 0x30) {

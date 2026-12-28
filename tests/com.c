@@ -1069,25 +1069,54 @@ static void execution_breaks(DosVector *pairs)
 
 static void dta_query(DosVector *pairs)
 {
+    DosDta dta = {PSP_SEGMENT, 0x80};
     for (unsigned al = 0; al < 256; ++al) {
         Cpu cpu = sentinel;
-        cpu.reg[AX] = 0x2f00 | al;
-        cpu.ds = 0xffff;
+        cpu.reg[AX] = 0x1a00 | al;
+        cpu.ds = al & 1 ? 0xffff : 0x01ff;
+        cpu.reg[DX] = al & 1 ? 0xffff : 0x0091;
         cpu.es = 0xdead;
         cpu.reg[BX] = 0xbeef;
         cpu.flags = al & 1 ? 0xffff : 0x0202;
         Cpu expected = cpu;
-        expected.es = PSP_SEGMENT;
-        expected.reg[BX] = 0x80;
-        dos_get_dta(&cpu);
+        dos_set_dta(&dta, &cpu);
+        check_cpu(&cpu, &expected);
+        assert(dta.segment == cpu.ds && dta.offset == cpu.reg[DX]);
+
+        cpu.reg[AX] = 0x2f00 | al;
+        cpu.ds = cpu.reg[DX] = 0;
+        expected = cpu;
+        expected.es = dta.segment;
+        expected.reg[BX] = dta.offset;
+        dos_get_dta(&cpu, &dta);
         check_cpu(&cpu, &expected);
     }
 
-    /* Setting the DTA remains unsupported even after a successful query. */
-    static const uint8_t setter[] = {0xb4, 0x2f, 0xcd, 0x21, 0xb4, 0x1a, 0xcd, 0x21};
-    ComResult result = readonly_run(pairs, setter, sizeof setter);
-    assert(result.error && !strcmp(result.error, "unsupported INT 21h function"));
-    assert(result.ip == COM_ENTRY + 6 && result.value == 0x1a);
+    static const uint8_t change[] = {
+        0xba, 0xff, 0xff, 0x8e, 0xda, /* DS:DX = FFFF:FFFF */
+        0xb4, 0x1a, 0xcd, 0x21,
+        0xb9, 0x00, 0x08, 0xe2, 0xfe, /* LOOP across multiple slices */
+        0x31, 0xd2, 0x8e, 0xda,       /* clear DX and DS */
+        0xb4, 0x2f, 0xcd, 0x21,
+        0x83, 0xfb, 0xff, 0x74, 1, 0xf4,
+        0x8c, 0xc0, 0x83, 0xf8, 0xff, 0x74, 1, 0xf4, 0xcd, 0x20
+    };
+    static const uint8_t fresh[] = {
+        0xb4, 0x2f, 0xcd, 0x21,
+        0x81, 0xfb, 0x80, 0, 0x74, 1, 0xf4,
+        0x8c, 0xc0, 0x8c, 0xdb, 0x39, 0xd8, 0x74, 1, 0xf4, 0xcd, 0x20
+    };
+    ComResult result = run_sliced(pairs, change, sizeof change, 0);
+    assert(!result.error && !result.value && polls >= 3);
+    result = readonly_run(pairs, fresh, sizeof fresh);
+    assert(!result.error && !result.value);
+
+    for (unsigned ah = 0x4e; ah <= 0x4f; ++ah) {
+        const uint8_t search[] = {0xb4, 0x1a, 0xcd, 0x21, 0xb4, ah, 0xcd, 0x21};
+        result = readonly_run(pairs, search, sizeof search);
+        assert(result.error && !strcmp(result.error, "unsupported INT 21h function"));
+        assert(result.ip == COM_ENTRY + 6 && result.value == ah);
+    }
     check_output(NULL, 0);
 }
 
@@ -1805,7 +1834,7 @@ int main(void)
     handle_reset(pairs);
     read_runs(pairs);
     reread_budget(pairs);
-    interrupt_budget(pairs, 0x2f, 0x2f, 0x21);
+    interrupt_budget(pairs, 0x1a, 0x2f, 0x21);
     interrupt_budget(pairs, 0x19, 0x47, 0x21);
     interrupt_budget(pairs, 0x30, 0x00, 0x1a);
     interrupt_budget(pairs, 0x35, 0x30, 0x21);

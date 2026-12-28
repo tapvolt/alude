@@ -139,7 +139,25 @@ span before storing any byte. Drive selection, invalid buffer handling,
 registers and flags follow the [root query](#current-drive-and-directory).
 Find Next uses the saved DTA parent even after changing directories.
 Neither changing directories nor querying them advances an enumeration.
-A NULL drive retains the CLI behavior, including unsupported AH=3Bh.
+A NULL drive keeps AH=3Bh unsupported and AH=47h at the fixed root.
+
+## Catalog drive selection and media ID
+
+Only a configured metadata table (including an empty table) enables these
+two INT 21h services. A version override by itself leaves both unsupported.
+
+- AH=0Eh uses zero-based DL. C: (2) is already selected. All other requests
+  leave C: current too. Return AL=3, the drive-letter range through C:.
+  Preserve AH, other registers and all flags. Query AH=19h for the actual
+  selection. The working directory and every DTA stay in place.
+- AX=6900h uses one-based BL with 0 for default. For 0 and 3 set CF and
+  return AX=1 (invalid function) because the catalog has no media ID.
+  Other BL values set CF and return AX=15 (invalid drive). Ignore BH and
+  leave DS:DX entirely untouched even when unmapped. Preserve all other
+  registers and flag bits. AX=6901h stays unsupported.
+
+Each request consumes one interrupt unit. The synthetic guest has no
+volume serial number or disk label. See [decision 0042](../decisions/0042-catalog-drive.md).
 
 ## DOS version
 

@@ -511,6 +511,12 @@ The [CS arithmetic probe](../../tests/fixtures/test-cs-arithmetic.asm) stores DL
 
 The [CS store probe](../../tests/fixtures/test-cs-store.asm) uses `MOV DX,CS` then `MOV [CS:0109h],DX` at `0102h` to patch the immediate of the upcoming `MOV BX,imm16`. After checking BX, it writes `CS` through `[CS:BP]` to produce `CS OK` plus CRLF. The CPU tests distinguish CS from DS and SS, check that the next store uses the default again, and cover IP wrap, budget, truncation and faults without partial writes.
 
+The [catalog media probe](../../tests/fixtures/test-media.asm) enters LOGS,
+selects C: and requests another drive, then confirms C: and LOGS survive.
+Default and explicit C: media queries return carry with AX=1 and preserve
+a sentinel word. Another drive returns AX=15 with DS:DX unmapped. The C
+suite sweeps all DL and BL values and checks unsupported calls separately.
+
 The [drive probe](../../tests/fixtures/test-drive.asm) queries AH=19h at `0104h` and `010Dh`. The shared AH=47h call at `013Fh` checks default and explicit C: with nonzero DH and a guarded buffer at DS:0159. DL=2 at `0125h` must return error 15 without changing the buffer.
 
 The [POPF probe](../../tests/fixtures/test-popf.asm) saves the carry returned

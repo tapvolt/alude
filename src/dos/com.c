@@ -503,6 +503,19 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
             dos_get_vector(&cpu, &vectors);
             continue;
         }
+        if (drive && result.value == 0x0e) {
+            /* DL is zero-based. Selecting C: succeeds and all other requests
+             * leave C: selected. AL counts drive letters through C:. */
+            cpu.reg[AX] = (cpu.reg[AX] & 0xff00u) | (CURRENT_DRIVE + 1);
+            continue;
+        }
+        if (drive && cpu.reg[AX] == 0x6900) {
+            /* The metadata has no media ID. Never access the DS:DX buffer. */
+            uint8_t number = (uint8_t)cpu.reg[BX];
+            cpu.reg[AX] = number && number != CURRENT_DRIVE + 1 ? 15 : 1;
+            cpu.flags |= CPU_FLAG_CF;
+            continue;
+        }
         if (drive && result.value == 0x3b) {
             dos_chdir(&cpu, memory, drive, &cwd);
             continue;

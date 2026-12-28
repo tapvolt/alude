@@ -1940,6 +1940,48 @@ static void mapped_directory(DosVector *pairs)
     assert(r.error && r.value == 0x3b);
 }
 
+static void catalog_media(DosVector *pairs)
+{
+    const DosDrive empty = {NULL, 0};
+    /* BX high byte is a decoy. Test both default and explicit C: with an
+     * unmapped buffer, then check every selector against a writable span. */
+    uint8_t image[] = {
+        0xbb, 0, 0xaa, 0xba, 0x01, 0x03, 0xb8, 0, 0x69, 0xf8, 0xcd, 0x21,
+        0x73, 0x05, 0x3d, 0, 0, 0x74, 0x05, 0xb8, 1, 0x4c, 0xcd, 0x21, 0xcd, 0x20
+    };
+    uint8_t *entry = bytes + ENV_BYTES + COM_ENTRY;
+    for (unsigned bl = 0; bl < 256; ++bl) {
+        image[1] = bl;
+        image[15] = bl == 0 || bl == 3 ? 1 : 15;
+        memcpy(entry, image, sizeof image);
+        ComResult r = com_run_with_drive(&memory, SEGMENT_SIZE, sizeof image, NULL, 0, pairs, NULL, &empty);
+        assert(!r.error && !r.value);
+        for (unsigned j = 0; j < 25; ++j)
+            assert(entry[0x201 + j] == 0);
+    }
+    static const uint8_t select[] = {
+        0xba, 0, 0x55, 0xb4, 0x0e, 0xcd, 0x21, 0x3d, 3, 0x0e, 0x75, 9,
+        0xb4, 0x19, 0xcd, 0x21, 0x3d, 2, 0x19, 0x74, 5,
+        0xb8, 1, 0x4c, 0xcd, 0x21, 0xcd, 0x20
+    };
+    for (unsigned dl = 0; dl < 256; ++dl) {
+        memcpy(entry, select, sizeof select);
+        entry[1] = dl;
+        ComResult r = com_run_with_drive(&memory, SEGMENT_SIZE, sizeof select, NULL, 0, pairs, NULL, &empty);
+        assert(!r.error && !r.value);
+    }
+    for (unsigned i = 0; i < 3; ++i) {
+        const uint8_t *program = i ? image : select;
+        size_t n = i ? sizeof image : sizeof select;
+        memcpy(entry, program, n);
+        if (i == 2)
+            entry[7] = 1; /* AX=6901h remains unsupported even with a drive. */
+        ComResult r = com_run_with_drive(&memory, SEGMENT_SIZE, n, NULL, 0, pairs, NULL,
+                                         i == 2 ? &empty : NULL);
+        assert(r.error && r.value == (i ? 0x69 : 0x0e));
+    }
+}
+
 static void drive_search(DosVector *pairs)
 {
     static const uint8_t image[] = {
@@ -2063,6 +2105,7 @@ int main(void)
     execution_breaks(pairs);
     dta_query(pairs);
     empty_search(pairs);
+    catalog_media(pairs);
     drive_search(pairs);
     version_runs(pairs);
     mapped_directory(pairs);

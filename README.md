@@ -201,7 +201,9 @@ the launch with status 10.
 
 Use `ALUDE -- --catalog` to run a host program literally named `--catalog`.
 All words after the program go to the ordinary DOS command tail.
-The catalog describes guest C: for one invocation. A record exposes its
+The catalog describes guest C: for one invocation. Selecting another
+drive leaves C: current. A [media ID query](docs/architecture/runtime.md#catalog-drive-selection-and-media-id)
+reports that the catalog has no serial number. A record exposes its
 name, attributes and declared size to the guest. It grants no file contents
 or host directory access. Only the program operand names a host image.
 Shell redirection still controls standard input and output.

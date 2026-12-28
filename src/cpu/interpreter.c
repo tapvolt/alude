@@ -1147,7 +1147,7 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                     goto fault;
                 continue;
             }
-            if (next != 0x03 && next != 0x0a && next != 0x2b && next != 0x3a && next != 0x3b &&
+            if (next != 0x03 && next != 0x0a && next != 0x2b && next != 0x38 && next != 0x3a && next != 0x3b &&
                 next != 0x83 && next != 0x88 &&
                 next != 0x80 && next != 0x89 && next != 0x8b && next != 0x8c && next != 0x8e && next != 0x8f &&
                 next != 0xc6 && next != 0xf7 && next != 0xff)
@@ -1174,7 +1174,7 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                     stop = CPU_MEMORY;
                     goto fault;
                 }
-            } else if (next == 0x0a || next == 0x3a) { /* OR or CMP r8,CS:m8 */
+            } else if (next == 0x0a || next == 0x38 || next == 0x3a) { /* Byte OR or CMP */
                 uint8_t byte, source = reg8(cpu, modrm.reg);
                 if (!guest_data8(memory, mode, cpu->cs, modrm.offset, &byte)) {
                     stop = CPU_MEMORY;
@@ -1184,6 +1184,8 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                     uint8_t result = source | byte;
                     set_reg8(cpu, modrm.reg, result);
                     flags_logic(cpu, result, 8);
+                } else if (next == 0x38) {
+                    flags_sub(cpu, byte, source, byte - source, 8, 0);
                 } else {
                     flags_sub(cpu, source, byte, source - byte, 8, 0);
                 }

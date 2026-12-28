@@ -3196,6 +3196,8 @@ static void cs_memory_arithmetic(void)
         uint16_t before, after, ax, result, flags;
     } cases[] = {
         {{0x2e, 0x88, 0x16, 1, 3}, 5, 0x1256, 0x1203, 0, 0, 0x8d5},
+        {{0x2e, 0x38, 0x07}, 3, 0xab80, 0xab80, 0x01, 0x01, 0x810},
+        {{0x2e, 0x38, 0x07}, 3, 0xab00, 0xab00, 0x01, 0x01, 0x095},
         {{0x2e, 0x3a, 6, 1, 3}, 5, 0xab01, 0xab01, 0x80, 0x80, 0x810},
         {{0x2e, 0x83, 6, 1, 3, 2}, 6, 0x7ffe, 0x8000, 0, 0, 0x894},
         {{0x2e, 0x83, 0x3e, 1, 3, 0xff}, 6, 0, 0, 0, 0, 0x011},
@@ -4491,29 +4493,29 @@ static void es_byte_masks(void)
     assert(wide[0xfffe] == 0xab && !wide[0xffff] && wide[0x10000] == 0xcd);
 }
 
-static void es_cmp_modrm(uint8_t op)
+static void segment_cmp_modrm(uint8_t prefix, uint8_t op)
 {
-    static const uint8_t sources[] = {1, 2, 3, 7, 0x91, 0x42, 0x63, 0}; /* AL through BH */
+    static const uint8_t sources[] = {1, 2, 3, 9, 0x91, 0x42, 0x63, 0}; /* AL through BH */
     unsigned width = op == 0x81 || op == 0x83 ? 2 : 1;
     /* CS, DS, SS, ES in separate 32-byte windows. Expected offsets for
      * no displacement (direct 9), disp8 -2 and disp16 -3 respectively. */
     enum { E = 96 };
     static const uint8_t offsets[3][8] = {
-        {20, 22, 24, 26, 13, 15, 9, 7},
-        {18, 20, 22, 24, 11, 13, 9, 5},
-        {17, 19, 21, 23, 10, 12, 8, 4}
+        {22, 24, 24, 26, 13, 15, 9, 9},
+        {20, 22, 22, 24, 11, 13, 9, 7},
+        {19, 21, 21, 23, 10, 12, 8, 6}
     };
     uint8_t bytes[128], original[sizeof bytes];
     GuestMemory map = {bytes, sizeof bytes, 0x10000, sizeof bytes};
     for (unsigned byte = 0; byte < 256; ++byte) {
         unsigned mod = byte >> 6, rm = byte & 7, reg = (byte >> 3) & 7;
         Cpu cpu = {
-            {0x9101, 0x4202, 0x6303, 7, 29, 11, 13, 15},
+            {0x9101, 0x4202, 0x6303, 9, 29, 11, 13, 15},
             0x1000, 0x1002, 0x1006, 0x1004, 0, 0xffff
         };
         Cpu expected = cpu;
         memset(bytes, 0xa5, sizeof bytes);
-        bytes[0] = 0x26;
+        bytes[0] = prefix;
         bytes[1] = op;
         bytes[2] = byte;
         unsigned length = 3;
@@ -4534,7 +4536,7 @@ static void es_cmp_modrm(uint8_t op)
         }
         int mask = op == 0x80 && (reg == 1 || reg == 4);
         int supported = mod != 3 && (mask || op == 0x38 || op == 0x3a || reg == 7);
-        unsigned data = supported ? E + offsets[mod][rm] : 0;
+        unsigned data = supported ? (prefix == 0x26 ? E : 0) + offsets[mod][rm] : 0;
         if (supported) {
             if (mask)
                 bytes[data] = 0x81;
@@ -4557,7 +4559,7 @@ static void es_cmp_modrm(uint8_t op)
             assert(!memcmp(bytes, original, sizeof bytes));
         }
         if (supported) {
-            /* DS and SS both fit. Neither can substitute for short ES. */
+            /* Limit the selected operand window, then retry at exact fit. */
             for (map.length = data; map.length < data + width; ++map.length) {
                 budget = 1;
                 assert(cpu_run(&cpu, &map, &budget, &value) == CPU_MEMORY);
@@ -4573,14 +4575,14 @@ static void es_cmp_modrm(uint8_t op)
         } else {
             /* Complete invalid forms win over unmapped data. */
             assert(cpu_run(&cpu, &map, &budget, &value) == CPU_UNSUPPORTED);
-            assert(!budget && value == 0x26);
+            assert(!budget && value == prefix);
             check_cpu(&cpu, &expected);
             assert(!memcmp(bytes, original, sizeof bytes));
             map.length = sizeof bytes;
             budget = 1;
             value = 0;
             assert(cpu_run(&cpu, &map, &budget, &value) == CPU_UNSUPPORTED);
-            assert(!budget && value == 0x26);
+            assert(!budget && value == prefix);
         }
         check_cpu(&cpu, &expected);
         assert(!memcmp(bytes, original, sizeof bytes));
@@ -8143,6 +8145,7 @@ static void split_faults(void)
         {{0x2e, 0x3b, 6, 1}, 4, 0x303, 4, CPU_FETCH},
         {{0x2e, 0x3b, 6, 1, 3}, 5, 0x303, 0x202, CPU_MEMORY},
         {{0x2e, 0x3b, 0xc0}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x2e, 0x38, 0x35}, 3, 0x303, 3, CPU_MEMORY},
         {{0x2e, 0x39}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x2e, 0x0a, 0xb7, 0xf4, 0x49}, 5, 0x303, 5, CPU_MEMORY},
         {{0x2e, 0x0a, 0x46, 0}, 4, 0x303, 0x201, CPU_MEMORY},
@@ -9928,7 +9931,7 @@ static void lodsb_prefix_faults(uint8_t prefix)
     check_cpu(&cpu, &split_cpu);
     assert(!memcmp(segment + COM_ENTRY, code, sizeof code));
 
-    /* es_cmp_modrm checks all four comparisons with the same two-byte limit. */
+    /* segment_cmp_modrm checks all four comparisons with the same two-byte limit. */
     map = limited(split_map(), 2);
     segment[0] = prefix;
     for (unsigned next = 0; next < 256; ++next) {
@@ -13555,12 +13558,13 @@ int main(void)
     es_word_adjustment();
     es_byte_adjustment();
     es_byte_masks();
-    es_cmp_modrm(0x80);
-    es_cmp_modrm(0x81);
-    es_cmp_modrm(0x83);
+    segment_cmp_modrm(0x26, 0x80);
+    segment_cmp_modrm(0x26, 0x81);
+    segment_cmp_modrm(0x26, 0x83);
     es_cmp_signed_byte();
-    es_cmp_modrm(0x38);
-    es_cmp_modrm(0x3a);
+    segment_cmp_modrm(0x2e, 0x38);
+    segment_cmp_modrm(0x26, 0x38);
+    segment_cmp_modrm(0x26, 0x3a);
     es_cmp_wrap();
     es_cmp_alias();
     mov_imm_mem();

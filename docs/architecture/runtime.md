@@ -1105,6 +1105,16 @@ source gives `CPU_UNSUPPORTED` and an unavailable operand gives `CPU_MEMORY`.
 All three restore IP to the prefix without changing registers, memory or
 FLAGS. One unit advances IP by 3–5 bytes on success.
 
+## CS byte comparison
+
+`2E 38 /r` subtracts the selected low or high byte register from the
+checked CS byte for flags only. `2E 3A /r` reverses the subtraction.
+Both use the original effective address, including BP forms and wrapped
+displacements, and preserve both operands. CF, PF, AF, ZF, SF and OF
+describe the byte difference. Other flags survive. The prefix and opcode
+cost one unit together. Reject mod=11. A fetch or data fault restores the
+prefix IP and leaves flags intact.
+
 ## CS word comparison
 
 `2E 3B /r` compares a word register against a memory word read through CS.

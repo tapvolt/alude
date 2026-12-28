@@ -2034,3 +2034,18 @@ whitespace would discard it. The last probe also reached the completion
 marker. No DOS program ran in the missing-program step. The CLI and
 filesystem handled the redirection before ALUDE reported the load error.
 The test did not separately capture stderr or measure atomic replacement.
+
+#### Keep the last good report
+
+Choose an unused name such as `DH0:temp.out` for the new report. Leave
+`DH0:old.out` alone. If the command fails, keep the old report and
+discard the temporary output after inspecting it. If the command
+succeeds, check that the new file exists and contains what you expect
+before replacing the old one. A successful no-match case can be empty.
+
+In a separate emulated A500 boot at `6416d70`, the missing program’s output
+went to a fresh `temp.out`. The CLI returned 10 and created a zero-byte
+file. The original 64 bytes of `old.out` survived unchanged. Echo probes
+before and after the failure each returned zero and copied all 18 bytes.
+The test stopped before any rename or replacement. It covers a missing
+executable on this Kickstart 1.3 setup, with no physical hardware result.

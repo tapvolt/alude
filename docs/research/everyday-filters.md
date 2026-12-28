@@ -1419,3 +1419,53 @@ expected 26 bytes in `m0.out`, an immediate Amiga CLI return byte of
 512 KiB Chip RAM with no expansion. There was no separate stderr capture.
 Two setup failures before boot involved the ROM path and shared library
 lookup. Neither launched WC. These results cover emulation only.
+
+## Count the rows that match a search
+
+Keep the search return code before running the counter. Both an empty
+report and a report with two matches give WC a successful return code.
+Only the first command tells you whether the search found a match.
+
+| Case | Input with CRLF shown explicitly | XGREP status | Bytes passed to WC | WC lines, words, characters |
+|---|---|---:|---:|---|
+| MIXED | `Alpha 12\r\nBeta 34\r\nAlpha 56\r\n` | 0 | 20 | 2, 4, 18 |
+| MISS | `Gamma 78\r\n` | 1 | 0 | 0, 0, 0 |
+
+FreeDOS XGREP wrote `Alpha 12\r\nAlpha 56\r\n` for MIXED and created an
+empty output file for MISS. WC read the actual file in each case and
+returned zero. Its three eight-column counts and CRLF occupied 26 bytes.
+The two CRLF pairs explain why WC counted 18 characters in 20 bytes.
+
+After the first DOS capture, the verifier compared XGREP with the WC
+hash. We checked the saved bytes against the XGREP archive member,
+corrected the hash selection and ran only the three remaining stages.
+
+### Amiga CLI commands
+
+Set both `MinRAM` and `MaxRAM` to 128 in `S:ALUDE.cfg`. Put the
+[pinned XGREP](#external-files) and [WC](engines.md#redirected-word-count)
+in the current directory. Use a fresh writable test drive for each case,
+with the input in `DH0:0.in`. Keep two spaces before each closing quote.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out XGREP.COM "Alpha  "
+ALUDE <DH0:m0.out >DH0:m1.out WC.EXE "  "
+```
+
+Run the first command and check its status immediately. Continue for
+status 0 or 1 only, with a newly created `m0.out`. A missing file is an
+error. Read the counts in `m1.out`. The Amiga shell handles redirection
+and each ALUDE invocation starts a fresh DOS program.
+
+At `c694fd7` the host, 68000 vamos (2 MiB) and FS-UAE Kickstart 1.3
+A500 (512 KiB Chip only) matched all four FreeDOS outputs and statuses
+at 128 KiB guest RAM. The host and vamos had empty stderr. An unquoted
+vamos probe lost the final two spaces and stopped before either utility
+ran. Quoting preserved the eight-byte XGREP tail and three-byte WC tail.
+
+A stock control boot checked both tails and all four input echoes.
+Each case then used a fresh boot. The test harness used FAILHIGH to
+let the script continue after a miss and saved the CLI return byte
+immediately after each command. MIXED gave `00 00` and MISS gave
+`01 00`. Both boots reached their final PSP marker. These are emulated
+CLI results with no separate stderr capture or physical hardware test.

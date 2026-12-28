@@ -128,6 +128,10 @@ guest. You supply the DOS utilities separately. Check XGREP’s exit code
 before running FAM. A [search with no matches](docs/research/everyday-filters.md#empty-reports-and-a-missing-final-newline)
 returns 1, and FAM returns 0 on the resulting empty file.
 
+To [count matching lines, words and characters](docs/research/everyday-filters.md#count-the-rows-that-match-a-search),
+feed XGREP’s output file into WC.EXE. A miss gives zero counts. Check the
+search status first because WC returns zero in both examples.
+
 For a simpler task, [turn tabs into commas](docs/research/everyday-filters.md#convert-a-tab-separated-table-on-an-a500)
 with TRCH and Amiga CLI redirection. Both byte conversion examples matched
 FreeDOS on the stock A500 emulator.

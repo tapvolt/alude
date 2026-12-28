@@ -556,6 +556,11 @@
 
 - [x] [Sort timestamped records in reverse or by category](docs/research/msdos-2.md#reverse-time-order-or-sort-on-column-seven) with Microsoft SORT. Shared CS word multiplication and direct AX stores let `/+7` finish. Both switch samples match DOS bytes and status on the host, 68000 vamos and stock A500 emulation.
 
+## TREE — directory enumeration
+
+- [x] Exercise [read-only C drive metadata](docs/architecture/runtime.md#read-only-c-drive-fixture) with a [synthetic COM](tests/fixtures/test-drive-search.asm) switching DTAs between root and nested searches.
+- [ ] Compare Microsoft TREE with an independent DOS reference once the program and required services are available.
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.

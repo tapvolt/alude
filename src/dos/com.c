@@ -1,4 +1,4 @@
-#include "com.h"
+#include "search.h"
 #include "dos_blocks.h"
 #include <string.h>
 
@@ -353,6 +353,15 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
                   const uint8_t *tail, size_t length, DosVector pairs[DOS_VECTOR_COUNT],
                   int (*take_break)(void))
 {
+    return com_run_with_drive(memory, program_bytes, size, tail, length, pairs, take_break, NULL);
+}
+
+ComResult com_run_with_drive(GuestMemory *memory, size_t program_bytes, size_t size,
+                             const uint8_t *tail, size_t length, DosVector pairs[DOS_VECTOR_COUNT],
+                             int (*take_break)(void), const DosDrive *drive)
+{
+    if (drive && !dos_drive_valid(drive))
+        return (ComResult){.error = "invalid DOS drive"};
     Cpu cpu;
     DosBlocks blocks;
     DosHandles handles = {{DOS_STDIN, DOS_STDOUT, DOS_OPAQUE}};
@@ -465,7 +474,10 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
             continue;
         }
         if (result.value == 0x4e || result.value == 0x4f) {
-            dos_no_more_files(&cpu);
+            if (drive)
+                dos_search_validated(&cpu, memory, dta, drive);
+            else
+                dos_no_more_files(&cpu);
             continue;
         }
         if (cpu.reg[AX] == 0x6300) { /* No DBCS lead-byte table. */

@@ -6,7 +6,7 @@ AMIGA_CC ?= $(or $(wildcard build/tools/m68k-amigaos-gcc-16.2/bin/m68k-amigaos-g
 AMIGA_FLAGS = -m68000 -msoft-float -mcrt=nix13 -Os -s
 VAMOS ?= $(or $(wildcard build/vamos/bin/vamos),vamos)
 CPU = src/cpu/interpreter.c src/guest_memory.c
-CORE = $(CPU) src/dos/com.c src/dos/input.c src/dos/output.c src/dos/blocks.c
+CORE = $(CPU) src/dos/com.c src/dos/search.c src/dos/input.c src/dos/output.c src/dos/blocks.c
 ALLOC_TEST_SRC = tests/host_alloc.c src/ram.c
 RAM_HEADERS = include/ram.h include/host.h include/dos_layout.h
 ALLOC_TEST_DEPS = $(ALLOC_TEST_SRC) $(RAM_HEADERS) Makefile
@@ -18,8 +18,8 @@ BLOCK_TEST_SRC = tests/dos_blocks.c src/dos/blocks.c src/guest_memory.c
 BLOCK_TEST_DEPS = $(BLOCK_TEST_SRC) include/dos_blocks.h include/guest_memory.h Makefile
 MEMORY_TEST_DEPS = tests/guest_memory.c src/guest_memory.c include/guest_memory.h Makefile
 CPU_TEST_DEPS = tests/cpu.c tests/8088.inc $(CPU) include/cpu.h include/com.h include/dos_layout.h include/guest_memory.h Makefile
-COM_TEST_DEPS = tests/com.c $(CORE) $(HEADERS) Makefile
-HEADERS = include/cpu.h include/com.h include/dos_layout.h include/host.h include/guest_memory.h include/dos_blocks.h
+COM_TEST_DEPS = tests/com.c build/test-drive-search.inc $(CORE) $(HEADERS) Makefile
+HEADERS = include/cpu.h include/com.h include/dos_layout.h include/host.h include/guest_memory.h include/dos_blocks.h src/dos/search.h
 CLI_CORE = $(CORE) src/ram.c src/ram_config.c
 CLI_HEADERS = $(HEADERS) include/ram.h include/ram_config.h
 CLI = src/main.c $(CLI_CORE)
@@ -214,6 +214,10 @@ build/test-segments.com: tests/fixtures/test-segments.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-cs-store.com: tests/fixtures/test-cs-store.asm | build
 	$(NASM) -f bin -o $@ $<
+build/test-drive-search.com: tests/fixtures/test-drive-search.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-drive-search.inc: build/test-drive-search.com
+	od -An -v -tu1 $< | awk '{for(i=1;i<=NF;i++) printf "%s,", $$i; print ""}' > $@
 build/test-search.com: tests/fixtures/test-search.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-dta.com: tests/fixtures/test-dta.asm | build
@@ -484,5 +488,5 @@ clean:
 		build/test-blocks build/test-blocks-68k build/test-com build/test-com-68k \
 		build/test-alloc build/test-alloc-68k build/test-stdin-68k build/test-main.o build/test-ownership \
 		build/test-ram build/test-ram-68k build/test-ram-config build/test-ram-config-68k \
-		$(PROBES) $(HOST_FIXTURES) \
+		$(PROBES) $(HOST_FIXTURES) build/test-drive-search.com build/test-drive-search.inc \
 		build/amiga/ALUDE $(AMIGA_FIXTURES)

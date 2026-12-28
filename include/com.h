@@ -111,4 +111,23 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
                   const uint8_t *tail, size_t length, DosVector pairs[DOS_VECTOR_COUNT],
                   int (*take_break)(void));
 
+/* Read-only metadata, separate from guest RAM and scratch for the whole run.
+ * Uppercase short names, parent zero for root or one-based earlier directory. */
+#define DOS_ENTRY_LIMIT 64u
+typedef struct {
+    char name[13];
+    uint8_t parent, attr;
+    uint32_t size;
+} DosEntry;
+
+typedef struct {
+    const DosEntry *entries;
+    size_t count;
+} DosDrive;
+
+/* NULL keeps the default empty drive. Invalid tables fail before guest startup. */
+ComResult com_run_with_drive(GuestMemory *memory, size_t program_bytes, size_t size,
+                             const uint8_t *tail, size_t length, DosVector pairs[DOS_VECTOR_COUNT],
+                             int (*take_break)(void), const DosDrive *drive);
+
 #endif

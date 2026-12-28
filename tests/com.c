@@ -1,4 +1,4 @@
-#include "com.h"
+#include "../src/dos/search.h"
 #include "dos_blocks.h"
 #include "host.h"
 #include <assert.h>
@@ -1804,6 +1804,89 @@ static void console_results(void)
     check_output("X", 1);
 }
 
+static void drive_search(DosVector *pairs)
+{
+    static const uint8_t image[] = {
+#include "../build/test-drive-search.inc"
+    };
+    DosEntry entries[] = {
+        {"DIR", 0, 16, 0}, {"SUB", 1, 16, 0}, {"HI.TXT", 2, 32, 0xabcd1234ul},
+        {"Z", 0, 1, 7}, {"Y", 2, 0, 0}
+    };
+    DosDrive drive = {entries, 5};
+    memcpy(bytes + ENV_BYTES + COM_ENTRY, image, sizeof image);
+    ComResult result = com_run_with_drive(&memory, SEGMENT_SIZE, sizeof image, NULL, 0,
+                                          pairs, NULL, &drive);
+    assert(!result.error && !result.value);
+    /* Validate before even touching the PSP. */
+    entries[4].parent = 5;
+    assert(com_run_with_drive(&memory, SEGMENT_SIZE, sizeof image, NULL, 0,
+                              pairs, NULL, &drive).error);
+    entries[4].parent = 3;
+    assert(!dos_drive_valid(&drive));
+    entries[4].parent = 2;
+    strcpy(entries[4].name, "HI.TXT");
+    assert(!dos_drive_valid(&drive));
+    entries[4].attr = 8;
+    assert(!dos_drive_valid(&drive));
+    entries[4].attr = 0;
+    memset(entries[4].name, 'X', 13);
+    assert(!dos_drive_valid(&drive));
+    const char *invalid[] = {"CON", "PRN.X", "LPT1.A", "COM9", "a", "ABC.", "A.B.C",
+                             ".", "..", "A B", "ABCDEFGHI", "A.BBBB", "A/B", "A:B", "*.*"};
+    for (size_t i = 0; i < sizeof invalid / sizeof invalid[0]; ++i) {
+        strcpy(entries[4].name, invalid[i]);
+        assert(!dos_drive_valid(&drive));
+    }
+    assert(!dos_drive_valid(&(DosDrive){NULL, 1}));
+    assert(!dos_drive_valid(&(DosDrive){entries, DOS_ENTRY_LIMIT + 1}));
+    assert(dos_drive_valid(&(DosDrive){NULL, 0}));
+    drive.count = 4;
+    uint8_t ram[128] = {0};
+    GuestMemory map = {ram, sizeof ram, 0, sizeof ram};
+    DosDta dta = {0, 85};
+    Cpu cpu = {0};
+    cpu.reg[AX] = 0x4e00;
+    strcpy((char *)ram, "C:\\*.*");
+    dos_search_validated(&cpu, &map, dta, &drive);
+    assert(!(cpu.flags & CPU_FLAG_CF) && ram[85 + 30] == 'Z' && ram[85 + 21] == 1);
+    uint8_t saved[43];
+    memcpy(saved, ram + 85, 43);
+    const char *bad[] = {"D:\\*.*", "C:\\..\\*.*", "C:\\CON.TXT\\*.*", "C:\\Z\\*.*",
+                         "C:\\\\*.*", "C:\\DIR/OTHER\\*.*", "C:\\*.TXT", "C:\\A:VOL\\*.*"};
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; ++i) {
+        strcpy((char *)ram, bad[i]);
+        cpu.reg[AX] = 0x4e00;
+        dos_search_validated(&cpu, &map, dta, &drive);
+        assert(cpu.reg[AX] == 3 && (cpu.flags & CPU_FLAG_CF) && !memcmp(saved, ram + 85, 43));
+    }
+    strcpy((char *)ram, "C:\\*.*");
+    cpu.reg[AX] = 0x4e00;
+    dos_search_validated(&cpu, &map, (DosDta){0, 86}, &drive);
+    assert(cpu.reg[AX] == 3 && !memcmp(saved, ram + 85, 43));
+    cpu.reg[AX] = 0x4e00;
+    cpu.reg[DX] = 127;
+    ram[127] = 'C';
+    dos_search_validated(&cpu, &map, dta, &drive);
+    assert(cpu.reg[AX] == 3 && !memcmp(saved, ram + 85, 42));
+    for (unsigned i = 0; i < 43; ++i) {
+        map.length = 85 + i;
+        cpu.reg[AX] = 0x4f00;
+        dos_search_validated(&cpu, &map, dta, &drive);
+        assert(cpu.reg[AX] == 3 && !memcmp(saved, ram + 85, 42));
+    }
+    map.length = sizeof ram;
+    cpu.reg[AX] = 0x4e00;
+    cpu.reg[DX] = 0;
+    cpu.reg[CX] = 8;
+    dos_search_validated(&cpu, &map, dta, &drive);
+    assert(cpu.reg[AX] == 3 && !memcmp(saved, ram + 85, 42));
+    ram[86] = 255;
+    cpu.reg[AX] = 0x4f00;
+    dos_search_validated(&cpu, &map, dta, &drive);
+    assert(cpu.reg[AX] == 18 && (cpu.flags & CPU_FLAG_CF));
+}
+
 int main(void)
 {
     startup(65536, 4096, 0x1200);
@@ -1841,6 +1924,7 @@ int main(void)
     execution_breaks(pairs);
     dta_query(pairs);
     empty_search(pairs);
+    drive_search(pairs);
     dbcs_query(pairs);
     collation_query(pairs);
     interrupts_after_cli(pairs);

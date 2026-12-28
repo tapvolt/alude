@@ -1,0 +1,18 @@
+# 0039 — Inject a read-only directory for one DOS run
+
+TREE needs to resume a parent search after enumerating a child. A single
+process-wide index would lose the parent. Keep the continuation in the
+guest's DTA, where copying or switching the record naturally preserves it.
+Treat every byte as untrusted on Find Next. A forged cursor can select
+another directory in the same public fixture. It grants no further access.
+
+Use a bounded caller-owned array with an implicit C root and parent indices.
+Earlier parents enforce an acyclic tree without recursion. A canonical
+short-name alphabet makes collisions decidable before startup. Linear scans
+keep workspace fixed on the 68000. The caller keeps the table immutable and
+outside guest RAM for the call. No entry carries file contents or a host
+path. A future host mapping requires separate containment and link checks.
+
+Keep the CLI on the existing empty namespace. An original COM exercises
+the shared API on both test targets. This decision covers only metadata
+enumeration and makes no compatibility claim for an external TREE image.

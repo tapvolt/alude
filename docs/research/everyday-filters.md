@@ -1980,3 +1980,34 @@ both FreeDOS stages. The control boot verified the command tails and
 return bytes and its end marker. The initial setup stopped before boot
 when a script picked the input-file line instead of FAM’s arguments.
 The corrected harness checked both argument strings before boot.
+
+#### What happens to an existing report?
+
+**Use fresh output names when the old report matters.** The Amiga CLI
+opens the redirected output before the utility finishes. Check each
+return code immediately. An empty file alone cannot tell you whether a
+search found no records or a command failed.
+
+We ran the exact two commands above on disposable emulated drives where
+`m0.out` and `m1.out` each already contained four copies of
+`STALE REPORT!!\r\n` (64 bytes per file). Check the lengths after both
+commands succeed.
+
+| Input | Intermediate file after both commands | Final report |
+|---|---:|---|
+| MATCH | 32 bytes | `disk\r\nwire\r\n` (12 bytes) |
+| CLEAN | 0 bytes | 0 bytes |
+
+FreeDOS and the Kickstart 1.3 CLI under FS-UAE produced these same bytes.
+Each stage returned zero. Both files still existed in CLEAN. Neither
+retained any bytes from the older report. The ALUDE build at `10f6ce6`
+ran with 128 KiB of guest RAM on the 512 KiB Chip-only A500 profile.
+The startup commands matched the fresh-file comparison. The harness
+recorded each return byte and checked the files after shutdown.
+
+This checks successful redirection by the CLI and its filesystem. ALUDE
+writes to the supplied output handle. The native and vamos test drivers
+create new files exclusively, so their earlier captures cannot answer
+the replacement question. Failure recovery and atomic replacement remain
+untested. The first FreeDOS harness draft failed a syntax check before
+creating any disk images.

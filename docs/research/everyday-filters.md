@@ -2104,3 +2104,68 @@ zero bytes and checked the final PSP marker on all three boots. Elapsed
 times including boot and teardown were 15.6 seconds for controls, 16.6
 for RUN and 17.1 for COUNT. These timings cover emulation. Physical
 A500 performance, filename arguments and other switches remain unverified.
+
+## Count consecutive error categories
+
+To see how an error changes over time, select the error records with
+SEDMOD, extract the third field with FAM and count adjacent copies with
+UNIQ. Filtering first matters. The OK record between the two disk errors
+drops out, so they count together. The wire error starts another group
+and the last disk error starts a third.
+
+Save these five lines as `DH0:0.in` with CRLF after every line (78 bytes).
+
+```text
+09:01,ERR,disk
+09:02,OK,net
+09:03,ERR,disk
+09:04,ERR,wire
+09:05,ERR,disk
+```
+
+Use a fresh writable `DH0:` for each case. Put `SEDMOD.EXE`, `FAM.COM`
+and `UNIQ.EXE` in the current directory and ALUDE on the CLI command
+path. ALUDE opens each guest by the path you supply. Use a 128 KiB
+guest. At the Kickstart 1.3 CLI, keep both spaces before each closing
+quote. Run one command at a time and check its return code immediately.
+Continue only on zero with a newly created output file, even when it
+is empty.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out SEDMOD.EXE -n "*"/^[^,]**,ERR,/p*"  "
+ALUDE <DH0:m0.out >DH0:m1.out FAM.COM /C, "\F2  "
+ALUDE <DH0:m1.out >DH0:m2.out UNIQ.EXE "-c  "
+```
+
+Open `DH0:m2.out`. In this sample each count has three leading spaces and a space
+before the category. Each line ends in CRLF.
+
+```text
+   2 disk
+   1 wire
+   1 disk
+```
+
+For a clean log, replace every `,ERR,` with `,OK,`. The resulting 74 bytes
+give three separate empty files. A missing intermediate file indicates
+a failed handoff. Keep an existing report until the new output and all
+three return codes have been checked.
+
+At `2834db8`, both cases matched FreeDOS byte for byte on the native
+host, 68000 vamos (2 MiB) and the emulated A500 (Kickstart 1.3, 68000,
+512 KiB Chip only). Each filter read the preceding stage’s saved file.
+The host harness initially expected 25 bytes for the SEDMOD argument
+probe and stopped before launch. The 24-byte DOS tail plus the three
+probe bytes gives 27. The other probes returned 15 and 10 bytes.
+
+Two A500 control boots verified the command tails and echoed each
+stage’s input. Two further boots ran the commands above with a return
+code capture after every stage. All 18 return codes were single zero
+bytes and all four end markers matched. The harness checked the files
+after each boot. MATCH took 49.7 seconds and CLEAN took 34.6 seconds
+including boot and teardown. These are emulator timings.
+
+| Case | Input | SEDMOD output | FAM output | UNIQ output |
+|---|---:|---:|---:|---:|
+| MATCH (bytes) | 78 | 64 | 24 | 33 |
+| CLEAN (bytes) | 74 | 0 | 0 | 0 |

@@ -544,6 +544,8 @@
 
 - [x] [Decrement a checked ES byte](docs/architecture/runtime.md#es-byte-increment-and-decrement) with `26 FE /1`. The SEDMOD image contains `26 FE 0E E6 0B` followed by JZ at the reported 372Bh stop. Only the prefix was observed at runtime.
 
+- [x] [Exchange a byte register with checked memory](docs/architecture/runtime.md#exchanging-a-register-and-memory) using `86 /r`. Static decoding at SEDMOD IP 47FFh gives `86 05` (AL with DS:[DI]).
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.

@@ -260,7 +260,7 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation. They r
   [ES byte masks](docs/architecture/runtime.md#es-byte-masks) use `26 80 /4` for AND and `26 80 /1` for OR on writable guest RAM.
   [`ADC r16,r/m16`](docs/architecture/runtime.md#add-with-carry) (`13 /r`) adds a register or checked word and incoming carry to a word register.
   Unprefixed [`DEC m16`](docs/architecture/runtime.md#decrementing-a-memory-word) (`FF /1`) decrements a word in memory without changing carry. A failed access leaves both bytes and all flags intact. Register DEC uses `48`–`4F`, not `FF /1`.
-  Unprefixed [word `XCHG`](docs/architecture/runtime.md#exchanging-a-register-and-memory) (`87 /r`) swaps a register with another register or a memory word without changing flags. A bad word leaves both operands intact. Byte exchanges are register-only and `LOCK` remains unsupported.
+  Unprefixed [`XCHG`](docs/architecture/runtime.md#exchanging-a-register-and-memory) swaps a byte or word register with another register or checked RAM of the same width. FLAGS are preserved. A bad address leaves both operands intact. `LOCK` remains unsupported.
   INT 1Ah/AH=00h returns [fixed ticks](docs/decisions/0017-bios-ticks.md) in CX:DX (`000C:0058`) with AL=0. Programs waiting for the count to change can exhaust the execution budget.
   INT 21h/AH=48h allocates contiguous 16-byte paragraphs from released space.
   INT 21h/AH=4Ah can shrink and regrow the [program block](docs/decisions/0018-program-resize.md) and [owned auxiliary blocks](docs/decisions/0033-paragraphs.md#owned-auxiliary-resize) without changing the launch word, memory map or stack.

@@ -7871,6 +7871,11 @@ static void split_faults(void)
         {{0x2e, 0xa1}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x2e, 0xa3}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x87, 0x6e, 0}, 3, 1, 0x3202, CPU_MEMORY}, /* XCHG [BP],BP: low byte only */
+        {{0x86, 0x05}, 2, 0x303, 0x1201, CPU_MEMORY},
+        {{0x86, 0x47, 1}, 3, 0x303, 0x104, CPU_MEMORY},
+        {{0x86, 0x46, 0}, 3, 0x303, 0x3201, CPU_MEMORY},
+        {{0x86, 0x82, 1, 3}, 4, 1, 0x3203, CPU_MEMORY},
+        {{0x86, 0x06, 1, 3}, 4, 0x303, 0x1201, CPU_MEMORY},
         {{0x87, 0x82, 1, 3}, 4, 1, 0x3203, CPU_MEMORY}, /* XCHG [BP+SI+0301],AX */
         {{0x8b, 0x46, 0}, 3, 0x303, 0x3202, CPU_MEMORY},
         {{0x89, 0x46, 0}, 3, 0x303, 0x3202, CPU_MEMORY},
@@ -9978,8 +9983,8 @@ static void register_exchanges(void)
 static void exchange_faults(void)
 {
     static const struct { uint8_t length, bytes[4]; CpuStop stop; } forms[] = {
-        {2, {0x86, 0x04}, CPU_UNSUPPORTED},    /* [SI] */
-        {3, {0x86, 0x44, 1}, CPU_UNSUPPORTED}, /* [SI+disp8] */
+        {2, {0x86, 0x04}, CPU_BUDGET},         /* [SI] */
+        {3, {0x86, 0x44, 1}, CPU_BUDGET},      /* [SI+disp8] */
         {4, {0x87, 0x84, 2, 0}, CPU_BUDGET},   /* [SI+2] at 0303h */
         {4, {0x87, 0x06, 0xff, 0xff}, CPU_MEMORY}
     };
@@ -10002,9 +10007,14 @@ static void exchange_faults(void)
         }
         budget = 1;
         assert(cpu_run(&cpu, &com_map, &budget, &value) == forms[i].stop && !budget);
-        if (forms[i].stop == CPU_UNSUPPORTED)
-            assert(value == 0x86);
-        if (forms[i].stop == CPU_BUDGET) {
+        if (forms[i].bytes[0] == 0x86) {
+            unsigned index = forms[i].length - 1;
+            expected.reg[AX] = "[abcd]"[index];
+            expected.ip += forms[i].length;
+            char data[] = "[abcd]";
+            data[index] = 1;
+            assert(!memcmp(segment + 0x300, data, 6));
+        } else if (forms[i].stop == CPU_BUDGET) {
             expected.reg[AX] = 0x6463;
             expected.ip += 4;
             assert(!memcmp(segment + 0x300, "[ab\x01\x00]", 6));
@@ -10026,7 +10036,7 @@ static void exchange_faults(void)
     check_cpu(&cpu, &expected);
 }
 
-static void exchange_memory_modrm(void)
+static void exchange_memory_modrm(unsigned bits)
 {
     /* Four 32-byte windows. Expected offsets for no displacement (direct 11),
      * disp8 -3 and disp16 FFFCh, independent of the decoder. */
@@ -10050,7 +10060,7 @@ static void exchange_memory_modrm(void)
             cpu.flags = set ? 0xffff : 0;
             Cpu expected = cpu;
             memset(bytes, 0xa5, sizeof bytes);
-            bytes[0] = 0x87;
+            bytes[0] = bits == 8 ? 0x86 : 0x87;
             bytes[1] = byte;
             bytes[2] = direct ? 11 : mod == 1 ? 0xfd : 0xfc;
             bytes[3] = mod == 2 ? 0xff : 0;
@@ -10059,9 +10069,17 @@ static void exchange_memory_modrm(void)
             memcpy(bytes + 64 + at, "Ee", 2);
             memcpy(bytes + 96 + at, "Ss", 2);
             memcpy(expected_bytes, bytes, sizeof bytes);
-            expected_bytes[index] = (uint8_t)cpu.reg[reg];
-            expected_bytes[index + 1] = cpu.reg[reg] >> 8;
-            expected.reg[reg] = ss ? 0x7353 : 0x6444;
+            if (bits == 8) {
+                unsigned target = reg & 3u;
+                unsigned shift = reg < 4 ? 0 : 8;
+                uint16_t word = cpu.reg[target];
+                expected_bytes[index] = (uint8_t)(word >> shift);
+                expected.reg[target] = (word & ~(0xffu << shift)) | ((unsigned)bytes[index] << shift);
+            } else {
+                expected_bytes[index] = (uint8_t)cpu.reg[reg];
+                expected_bytes[index + 1] = cpu.reg[reg] >> 8;
+                expected.reg[reg] = ss ? 0x7353 : 0x6444;
+            }
             expected.ip = direct ? 4 : 2 + mod;
             size_t budget = 1;
             uint8_t value;
@@ -10111,6 +10129,60 @@ static void convert_word_to_doubleword(void)
         assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
         check_cpu(&cpu, &expected);
     }
+}
+
+static void exchange_byte_memory(void)
+{
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu;
+    Cpu expected = cpu;
+    memcpy(segment, "\x86\x05\x86\x66\x00", 5); /* AL,[DI] then AH,[BP] */
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    check_windows("[Dd]", "[Ee]", "[Ss]");
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip += 2;
+    expected.reg[AX] = 0x1244;
+    check_cpu(&cpu, &expected);
+    check_windows("[4d]", "[Ee]", "[Ss]");
+    assert(step(&cpu, map) == CPU_BUDGET);
+    expected.ip += 3;
+    expected.reg[AX] = 0x5344;
+    check_cpu(&cpu, &expected);
+    check_windows("[4d]", "[Ee]", "[\x12s]");
+
+    /* Replace the next opcode through an alias, then fetch it separately. */
+    cpu = copy_cpu;
+    cpu.reg[AX] = 0x55f9;
+    cpu.reg[DI] = COM_ENTRY + 2;
+    expected = cpu;
+    memcpy(segment + COM_ENTRY, "\x86\x05\xf4!", 4);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip += 2;
+    expected.reg[AX] = 0x55f4;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + COM_ENTRY, "\x86\x05\xf9!", 4));
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip++;
+    expected.flags |= CPU_FLAG_CF;
+    check_cpu(&cpu, &expected);
+
+    cpu = copy_cpu;
+    cpu.reg[BX] = 0xffff;
+    expected = cpu;
+    memcpy(wide + COM_ENTRY, "\x86\x3f", 2); /* BH aliases the original BX. */
+    memcpy(wide + 0xfffe, "[a]", 3);
+    assert(step(&cpu, limited(wide_map, 0xffff)) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0xfffe, "[a]", 3));
+    assert(step(&cpu, wide_map) == CPU_BUDGET);
+    expected.ip += 2;
+    expected.reg[BX] = 0x61ff;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0xfffe, "[\xff]", 3));
 }
 
 static void exchange_memory_retry(void)
@@ -13370,11 +13442,14 @@ int main(void)
     convert_word_to_doubleword();
     register_exchanges();
     exchange_faults();
-    exchange_memory_modrm();
+    exchange_memory_modrm(8);
+    exchange_memory_modrm(16);
+    exchange_byte_memory();
     exchange_memory_retry();
     exchange_memory_wrap();
     exchange_memory_budget();
     exchange_memory_alias();
+    unsupported_word_prefixes(0x86, 0x05);
     unsupported_word_prefixes(0x87, 0x06);
     repeat_budget();
     repeat_faults();

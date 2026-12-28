@@ -1292,18 +1292,19 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
                 goto fetch_fault;
             if (modrm.is_memory) {
-                if (op != 0x87)
+                if (op == 0x10)
                     goto unsupported;
-                /* The exchanged register may itself address the word. */
-                uint16_t reg = cpu->reg[modrm.reg];
-                unsigned word;
-                stop = read_rm(cpu, memory, GUEST_RAM_ONLY, &modrm, 16, &word);
+                /* BX may supply the address and either byte being exchanged. */
+                unsigned bits = op == 0x86 ? 8u : 16u;
+                unsigned reg = read_reg(cpu, modrm.reg, bits);
+                unsigned saved;
+                stop = read_rm(cpu, memory, GUEST_RAM_ONLY, &modrm, bits, &saved);
                 if (stop != CPU_OK)
                     goto fault;
-                stop = write_rm(cpu, memory, &modrm, 16, reg);
+                stop = write_rm(cpu, memory, &modrm, bits, reg);
                 if (stop != CPU_OK)
                     goto fault;
-                cpu->reg[modrm.reg] = (uint16_t)word;
+                write_reg(cpu, modrm.reg, bits, saved);
             } else if (op == 0x10) {
                 unsigned dest = reg8(cpu, modrm.rm);
                 unsigned source = reg8(cpu, modrm.reg);

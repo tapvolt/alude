@@ -420,6 +420,7 @@ check_output 'PUSH CS OK\r\n' build/test-push-cs.com
 check_output 'RETF OK\r\n' build/test-retf.com
 check_output 'PUSH RM OK\r\n' build/test-push-rm.com
 check_output 'DEC MEM OK\r\n' build/test-dec-mem.com
+check_output 'XCHG BYTE OK\r\n' build/test-xchg-byte.com
 check_output 'XCHG MEM OK\r\n' build/test-xchg-mem.com
 check_output 'VECTORS OK\r\n' build/test-vectors.com
 check_output 'SET VECTORS OK\r\n' build/test-set-vectors.com
@@ -565,6 +566,7 @@ check_output 'PUSH CS OK\r\n' build/test-push-cs.com
 check_output 'RETF OK\r\n' build/test-retf.com
 check_output 'PUSH RM OK\r\n' build/test-push-rm.com
 check_output 'DEC MEM OK\r\n' build/test-dec-mem.com
+check_output 'XCHG BYTE OK\r\n' build/test-xchg-byte.com
 check_output 'XCHG MEM OK\r\n' build/test-xchg-mem.com
 check_output 'VECTORS OK\r\n' build/test-vectors.com
 check_output 'SET VECTORS OK\r\n' build/test-set-vectors.com
@@ -964,14 +966,14 @@ printf '\363\371' > "$image" # REP STC
 reject 'unsupported opcode (IP=0100, value=F3)'
 printf '\371\364' > "$image" # STC; HLT
 reject 'unsupported opcode (IP=0101, value=F4)'
-printf '\206' > "$image" # zero-filled ModR/M selects unsupported XCHG [BX+SI],AL
-reject 'unsupported opcode (IP=0100, value=86)'
+printf '\360\206\005' > "$image" # LOCK XCHG AL,[DI]
+reject 'unsupported opcode (IP=0100, value=F0)'
 printf '\207\006\001\002\303' > "$image" # XCHG AX,[0201h] in zero-filled RAM; RET
 check_output '' "$image"
 printf '\207\006\377\377' > "$image" # XCHG AX,[FFFFh]
 reject 'invalid guest memory access (IP=0100, value=00)'
-printf '\206\006\377\377' > "$image" # byte exchange rejected before data access
-reject 'unsupported opcode (IP=0100, value=86)'
+printf '\206\006\377\377\315\040' > "$image" # a single byte fits at FFFFh
+check_output '' "$image"
 printf '\360\207\006\001\002' > "$image" # LOCK XCHG AX,[0201h]
 reject 'unsupported opcode (IP=0100, value=F0)'
 printf '\364' > "$image"

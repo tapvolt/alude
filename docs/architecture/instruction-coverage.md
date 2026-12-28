@@ -26,7 +26,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [CS memory overrides](runtime.md#cs-word-stores) | For explicit operands `2E` requires memory. The separate [CS byte load](runtime.md#directional-loads) uses SI. Explicit forms include SUB byte immediate (80 /5), MOV byte immediate (C6 /0), store r8 or r16, store DS, load r16 (`8B /r`), ES or DS, PUSH or POP a word, CALL or JMP near indirect. Also [OR r8,CS:m8](runtime.md#cs-byte-or) (`2E 0A /r`), CMP r8,m8 (3A), [CMP r16,CS:m16](runtime.md#cs-word-comparison) (3B), ADD and SUB r16,m16 (03 and 2B), ADD and CMP m16 with sign-extended imm8 (83 /0 and /7) and DEC m16 (FF /1). Includes BP-based addresses |
 | Sign extension | `CBW` (`98`) copies AL bit 7 into every bit of AH, preserving AL. `CWD` (`99`) fills DX with AX bit 15, preserving AX. Both preserve all flags. |
 | Register exchange | `XCHG r8,r8` (`86 /r`) and `XCHG r16,r16` (`87 /r`) with `mod=11b`; `XCHG AX,r16` (`90`–`97`, including `90` NOP) |
-| [Memory exchange](runtime.md#exchanging-a-register-and-memory) | Unprefixed `XCHG m16,r16` (`87 /r`, all 24 memory forms × 8 registers). No byte memory exchange or `LOCK`. |
+| [Memory exchange](runtime.md#exchanging-a-register-and-memory) | Unprefixed `XCHG m8,r8` (`86 /r`) and `XCHG m16,r16` (`87 /r`), all 24 memory forms × 8 registers per width. No `LOCK`. |
 | [Directional byte copies](runtime.md#directional-byte-copies) | `STD` (`FD`), `CLD` (`FC`), `MOVSB` (`A4`), `REP MOVSB` (`F3 A4`), `MOVSW` (`A5`), `REP MOVSW` (`F3 A5`) |
 | [Directional stores](runtime.md#directional-byte-stores) | `STOSB` (`AA`), `STOSW` (`AB`), both with optional `F3` repeat. AL or AX to ES:DI only |
 | [Directional byte scans](runtime.md#directional-byte-scans) | Bare `SCASB` (`AE`), `REPE SCASB` (`F3 AE`) and `REPNE SCASB` (`F2 AE`, also `REPNZ SCASB`), AL compared with ES:DI, bare `SCASW` (`AF`) and `REPE SCASW` (`F3 AF`) compare AX with ES:DI |
@@ -189,7 +189,12 @@ The [test-only copy probe](../../tests/fixtures/test-copy.asm) shifts `ABCDE_` r
 
 The [relocation probe](../../tests/fixtures/test-relocate.asm) jumps to a routine copied to `3579h`. It checks the relocated return IP with `CALL`/`POP`, writes `Relocated` plus CRLF and returns via the PSP. CPU tests also call a copied routine, fall through to overwritten code, execute zeros under budget and use short mappings to test genuine truncation and fault ordering.
 
-The [register exchange probe](../../tests/fixtures/test-xchg.asm) checks SI/DI, AX/BX and BL/BH, then writes `XCHG OK` plus CRLF. CPU tests exercise all 64 register pairs at each width, all eight short forms and all 192 memory forms of `87` with FLAGS set and clear. The memory exchanges use synthetic cases, not 8088 captures.
+The [register exchange probe](../../tests/fixtures/test-xchg.asm) checks SI/DI, AX/BX and BL/BH, then writes `XCHG OK` plus CRLF. CPU tests exercise all 64 register pairs at each width, all eight short forms and all 192 memory forms of each of `86` and `87` with FLAGS set and clear. The memory exchanges use synthetic cases, not 8088 captures.
+
+The [byte exchange probe](../../tests/fixtures/test-xchg-byte.asm) runs
+`86 05` at 0107h with DI=0147h. It swaps AL=31h with 41h, preserving AH,
+carry and the next byte. It then swaps AH with 42h at BX+1, leaving AX=4241h,
+the memory word 5A31h and carry clear. It prints `XCHG BYTE OK` plus CRLF.
 
 The [memory exchange probe](../../tests/fixtures/test-xchg-mem.asm) swaps AX=`1234h` with `ABCDh` at DS:016F (`87 06 6F 01` at `010Ah`) and checks carry and zero before comparing the results. With DS one paragraph below SS, `87 6E 00` at `0126h` loads BP=`5678h` and leaves the old BP at SS:0183. After restoring DS it checks the original slot, the decoy at DS:0173, guards and SP, prints `XCHG MEM OK` plus CRLF and returns via the PSP.
 

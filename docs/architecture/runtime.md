@@ -731,11 +731,27 @@ One unit covers the instruction including an optional override. Decode through C
 
 ## Exchanging a register and memory
 
-Unprefixed word `XCHG` (`87 /r`, memory forms) exchanges the register selected by reg with the little-endian word addressed by r/m. Decode the effective offset once from the original registers, wrapping the sum to 16 bits. BP-based forms use SS; all others, including direct disp16, use DS. For `XCHG BP,[BP]`, the old BP is both the offset and the word to store. SP is ordinary data: no decrement, stack access or target check.
+Unprefixed `86 /r` and `87 /r` exchange a byte or word register respectively
+with the addressed RAM operand. Decode ModR/M and the complete displacement
+through CS first. Compute the effective offset once from the original
+registers, wrapping the sum to 16 bits. BP-based forms select SS and the
+remaining forms use DS, including direct disp16. For `XCHG BH,[BX]`, store
+the old BH at the address formed by the old BX before replacing BH. BL
+stays intact. For `XCHG BP,[BP]`, the original BP supplies both the offset
+and the word to store. Exchanging SP performs no stack adjustment.
 
-Fetch ModR/M and the entire displacement through CS before accessing data. A missing byte or a disp16 starting at `FFFFh` gives `CPU_FETCH`. Save both original values, write the register word to the same checked address, then replace the register with the saved memory word. Odd offsets work. A word starting at `FFFFh` or missing either byte gives `CPU_MEMORY`. Both faults leave IP at `87` with registers, FLAGS and bytes unchanged. This prevents a partial exchange on a fault; the interpreter does not model bus locking.
+Read the full operand from RAM, write the register value back at the same
+address, then load the saved operand into the selected register. Synthetic
+display and firmware reads cannot supply the operand. Odd offsets work.
+A mapped byte at FFFFh is valid. A word at FFFFh or any missing data byte
+gives `CPU_MEMORY`. A missing instruction byte or a disp16 starting at
+FFFFh gives `CPU_FETCH`. Faults preserve the opcode IP, registers, FLAGS and
+all guest bytes. The interpreter models no bus locking.
 
-Fetching `87` costs one unit even on failure. Success preserves every FLAGS bit and advances IP by 2–4 bytes. Exact exhaustion stops there before fetching again. The next fetch sees exchanged bytes through aliases; a later fault cannot undo the exchange. Memory `86` still gives `CPU_UNSUPPORTED` after full decode but before data access. Segment overrides, repeat prefixes and `LOCK` on `XCHG` are unsupported at the prefix.
+Each opcode costs one unit even on failure. Success preserves FLAGS and
+advances IP by 2–4 bytes. A later fetch sees any exchanged code bytes and
+cannot undo a completed exchange. Segment overrides, repeat prefixes and
+`LOCK` remain unsupported at the prefix.
 
 ## Immediate word stores
 

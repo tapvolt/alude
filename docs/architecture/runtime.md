@@ -183,6 +183,16 @@ By default both queries report a [fixed guest `C:\`](../decisions/0023-guest-dri
 - For the default root, write one NUL at live DS:SI using `guest_write8`. DOS excludes the drive and initial backslash, leaving an empty string for root. No padding, SI advance or wrap. A mapped byte at `FFFFh` suffices. Success returns AX=`0100h`, CF clear. Preserve every other register and FLAGS bit on both replies.
 - An unmapped destination stops with `invalid DOS directory buffer`, status 10, the INT IP and value `47`, without writing or committing a reply.
 
+## APPEND installation query
+
+With the default `F000:002F` pair, INT 2Fh AX=B700h reports
+[APPEND absent](../decisions/0045-append-installation.md) in both DOS profiles,
+with or without a drive table. The supplied AL is already zero. Leave all
+registers and flags alone, touch no guest data or stack and resume after
+the two-byte INT at the cost of one unit. Installed vectors take priority,
+including normal entry faults. Restoring the exact default re-enables this
+reply. B701h through B7FFh, including B702h, remain unsupported by default.
+
 ## Optional message addresses
 
 Under `--dos=4.00` or `DOS_400`, only an exact default `F000:002F` for
@@ -195,7 +205,7 @@ The choice is independent of any catalog.
 
 A guest handler replaces that default and runs normally, even for a query.
 Restoring the exact pair restores the fallback. Unsupported default calls
-include odd setters, other selectors, AX=B700h and every 3.30 query.
+include odd setters, other AX=122Eh selectors and all 3.30 message queries.
 AH=2Fh on INT 21h still queries the DTA separately.
 
 ## Guest interrupt vectors
@@ -206,7 +216,7 @@ AL selects one of 256 vectors. Each `com_run` starts with [implicit defaults](..
 - INT 21h/AH=35h (Get Interrupt Vector) returns the current pair in ES:BX. All other registers, including AX, are unchanged.
 
 Both preserve the full FLAGS word and resume after the INT at a cost of one unit. Neither accesses guest data, the stack or host services. The two words are not translated or normalised: `0000:0000`, `FFFF:FFFF` and distinct aliases are valid. Only a later memory access checks the mapping. `INT 1Ah`, `INT 20h` and `INT 21h` remain intercepted regardless of their stored values. A tick query neither reads nor changes the pair for `1Ah` (default `F000:001A`). For any other `CD nn`, use the same lookup as AH=35h.
-Except for the [default message query](#optional-message-addresses), an absent slot, a restored default or an unmapped target reports
+Except for the [APPEND installation query](#append-installation-query) and [default message query](#optional-message-addresses), an absent slot, a restored default or an unmapped target reports
 `unsupported interrupt` at the original IP with the vector number.
 
 [Guest entry](../decisions/0038-software-interrupt-entry.md) requires one

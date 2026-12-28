@@ -1876,6 +1876,38 @@ static ComResult multiplex_run(DosVector *pairs, const uint8_t *image, size_t si
     return com_run_configured(&memory, SEGMENT_SIZE, size, NULL, 0, pairs, NULL, &config);
 }
 
+static void append_query(DosVector *pairs)
+{
+    /* Unusable SP and unrelated nonzero DX. Only AL=0 is a query. */
+    uint8_t query[] = {0xbc, 1, 0, 0xba, 0xff, 0xff, 0xb8, 0, 0xb7, 0xcd, 0x2f, 0xcd, 0x20};
+    static const uint8_t unmapped[] = {
+        0xb8, 0xff, 0xff, 0x8e, 0xd8, 0xba, 0, 0, 0xb8, 0x2f, 0x25, 0xcd, 0x21,
+        0xb8, 0, 0xb7, 0xcd, 0x2f, 0xcd, 0x20
+    };
+    for (unsigned v = 0; v < 2; ++v) {
+        DosVersion version = v ? DOS_400 : DOS_330;
+        for (unsigned al = 0; al <= 255; ++al) {
+            query[7] = (uint8_t)al;
+            ComResult r = multiplex_run(pairs, query, sizeof query, version);
+            if (!al)
+                assert(!r.error && !r.value && r.ip == 0x10b);
+            else
+                assert(r.error && !strcmp(r.error, "unsupported interrupt") &&
+                       r.ip == 0x109 && r.value == 0x2f);
+        }
+        query[7] = 0;
+        const uint8_t adjacent[] = {0xb6, 0xb8};
+        for (size_t i = 0; i < sizeof adjacent; ++i) {
+            query[8] = adjacent[i];
+            ComResult r = multiplex_run(pairs, query, sizeof query, version);
+            assert(r.error && r.ip == 0x109 && r.value == 0x2f);
+        }
+        query[8] = 0xb7;
+        ComResult r = multiplex_run(pairs, unmapped, sizeof unmapped, version);
+        assert(r.error && r.ip == 0x110 && r.value == 0x2f);
+    }
+}
+
 static void message_queries(DosVector *pairs)
 {
     /* No stack frame even at SP=1. Test the complete DL domain with a
@@ -1893,7 +1925,7 @@ static void message_queries(DosVector *pairs)
         assert(r.error && r.value == 0x2f && r.ip == 0x109);
     }
     query[4] = 0;
-    const uint16_t others[] = {0x122d, 0x122f, 0x112e, 0x132e, 0xb700};
+    const uint16_t others[] = {0x122d, 0x122f, 0x112e, 0x132e, 0xb702};
     for (size_t i = 0; i < sizeof others / sizeof others[0]; ++i) {
         query[7] = (uint8_t)others[i];
         query[8] = others[i] >> 8;
@@ -1911,11 +1943,15 @@ static void message_queries(DosVector *pairs)
 
     /* One setup, 16 rounds of 62494 LOOPs and six other instructions.
      * The final INT uses unit 1000000, leaving the JNZ unexecuted. */
-    static const uint8_t budget[] = {
+    uint8_t budget[] = {
         0xbd, 16, 0, 0xb9, 0x1e, 0xf4, 0xe2, 0xfe, 0xb8, 0x2e, 0x12,
         0x4d, 0x90, 0xcd, 0x2f, 0x75, 0xf2, 0xcd, 0x20
     };
     r = multiplex_run(pairs, budget, sizeof budget, DOS_400);
+    assert(r.error && !strcmp(r.error, "execution budget exhausted") && r.ip == 0x10f);
+    budget[9] = 0;
+    budget[10] = 0xb7;
+    r = multiplex_run(pairs, budget, sizeof budget, DOS_330);
     assert(r.error && !strcmp(r.error, "execution budget exhausted") && r.ip == 0x10f);
 }
 
@@ -2188,6 +2224,7 @@ int main(void)
     empty_search(pairs);
     catalog_media(pairs);
     drive_search(pairs);
+    append_query(pairs);
     message_queries(pairs);
     version_runs(pairs);
     mapped_directory(pairs);

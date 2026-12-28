@@ -1802,3 +1802,19 @@ The FreeDOS verifier initially compared the first 31-byte intermediate
 file with the expected 11-byte final report. The saved file passed an
 offline check and fed FAM directly. A stale vamos reference path was
 corrected before any guest started. No utility stage was repeated.
+
+#### If the final log entry has no newline
+
+Use the same two commands and remove only the last CRLF from each input.
+Each file now ends in the three bytes `net` and contains 45 bytes.
+In MATCH, SEDMOD kept the final record and added CRLF after `net`.
+The 31-byte intermediate file therefore matched the earlier example
+before FAM ran. The report still contained `disk\r\nnet\r\n` (11 bytes).
+In CLEAN both commands created fresh zero-byte outputs.
+
+At `a17a7d7` these two cases matched FreeDOS on the host, 68000 vamos
+and the same emulated A500 with 128 KiB of guest RAM. Every command
+returned zero. The stock startup scripts were identical to the 47-byte
+cases. The input probes echoed 45 bytes for each log and 31 or zero
+bytes for FAM. This checks a complete last record missing its line
+ending. A record cut off partway through a field remains untested.

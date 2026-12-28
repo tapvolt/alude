@@ -1761,6 +1761,47 @@ return byte nor the completion marker existed. CLEAN was skipped.
 This leaves the stock result unresolved. The time limit covers the
 whole boot and cannot distinguish slow execution from a stall.
 
+### Match the error code in the second field
+
+Use `/^[^,]*,ERR,/p` to keep records whose second field is exactly
+`ERR`. The first `^` starts the match at the beginning of the line.
+`[^,]*` consumes the first field up to the first comma. The comma
+after `ERR` excludes `ERROR`. It also means a line ending at `09:01,ERR`
+will be skipped because that comma is missing. This assumes simple
+comma-separated fields with no quoting or embedded commas.
+
+Save these three lines in `DH0:0.in` with CRLF after every line (55 bytes).
+
+```text
+09:00,OK,ERR cleared
+09:01,ERR,disk
+09:05,ERROR,net
+```
+
+Use 128 KiB guest RAM and the [pinned SEDMOD](engines.md#sedmod-line-numbering).
+For the Amiga CLI, `*"` passes one double quote and `**` passes one
+asterisk. Leave the two spaces before the last quote in each command.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out SEDMOD.EXE -n "*"/ERR/p*"  "
+ALUDE <DH0:0.in >DH0:m0.out SEDMOD.EXE -n "*"/^[^,]**,ERR,/p*"  "
+```
+
+Use a fresh test drive per command and check its return code immediately. The first keeps
+all three lines because it also finds `ERR` in the message and inside
+`ERROR`. The second writes only `09:01,ERR,disk\r\n` (16 bytes).
+Both return zero. Check the output to see which records matched.
+
+At `125b64b` both outputs matched FreeDOS on the host, 68000 vamos (2 MiB)
+and an emulated Kickstart 1.3 A500 with 512 KiB Chip only. The host and
+vamos had empty stderr. The Amiga control boot checked 19- and 27-byte
+argument probes and two 55-byte input echoes. Each command boot recorded
+an immediate CLI return byte of 00 and reached its completion marker.
+The ROM profile did not capture stderr separately. A setup check stopped
+before boot because it expected the previous report’s output lengths.
+The corrected harness checked for 55 and 16 bytes before accepting the
+saved results.
+
 ### Extract event details from a log
 
 For these simple comma-separated logs, first keep the lines containing

@@ -100,6 +100,10 @@ Use [SEDMOD to print line numbers or full matching records](docs/research/everyd
 The 64-line examples passed in stock A500 emulation with 128 KiB of guest
 RAM. The 4,103-byte line-number test timed out on that profile.
 
+If `ERR` can also appear in a message or in `ERROR`, [match the exact
+second field](docs/research/everyday-filters.md#match-the-error-code-in-the-second-field)
+to avoid including unrelated records.
+
 To [extract the details of matching events](docs/research/everyday-filters.md#extract-event-details-from-a-log),
 redirect SEDMOD’s output into a file and feed it to FAM. The Amiga CLI
 handles the files. A successful search with no matches gives an empty report.

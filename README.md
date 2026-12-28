@@ -146,6 +146,10 @@ To [count matching lines, words and characters](docs/research/everyday-filters.m
 feed XGREP’s output file into WC.EXE. A miss gives zero counts. Check the
 search status first because WC returns zero in both examples.
 
+[Count lines containing ERR](docs/research/everyday-filters.md#count-lines-containing-err)
+with MS-DOS 2.0 FIND and WC. FIND returns zero even on a miss here.
+Check the first count in the report to see how many lines matched.
+
 [Count consecutive error categories](docs/research/everyday-filters.md#count-consecutive-error-categories)
 with SEDMOD, FAM and UNIQ. The example groups errors across intervening
 OK records and shows how to check an empty report.

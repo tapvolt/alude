@@ -2218,3 +2218,71 @@ All twelve immediate return codes were single zero bytes and all four
 completion markers matched. The matching case took 138.7 seconds and
 the clean case took 133.2 seconds including boot and teardown. These
 times describe the emulator with a 128 KiB guest.
+
+## Count lines containing ERR
+
+Use [MS-DOS 2.0 FIND](msdos-2.md#redirected-find-comparison) to select
+lines and [WC](engines.md#redirected-word-count) to count them. Read
+the first number in the report for the number of matching lines.
+FIND checks for a case-sensitive substring. It selects `ERR` and `ERROR`
+and skips lowercase `err`.
+
+Save the following as `DH0:0.in` with CRLF after every line (35 bytes).
+
+```text
+disk ERR
+wire ERROR
+net err
+OK
+```
+
+For the 33-byte miss case, replace each uppercase `ERR` with `OK`.
+That leaves `OR` from `ERROR` on the second line.
+
+```text
+disk OK
+wire OKOR
+net err
+OK
+```
+
+Put `FIND.EXE` and `WC.EXE` in the current directory with ALUDE on
+the CLI path. Use a fresh writable `DH0:` for each log and a 128 KiB
+guest. The stars escape the literal quotes around `ERR`. Keep the two
+spaces before each closing outer quote.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out FIND.EXE "*"ERR*"  "
+```
+
+FIND returns zero for both logs. Check the return code immediately
+and confirm that FIND created a fresh `m0.out` before running WC.
+An empty result is valid. A missing file means the handoff failed.
+
+```text
+ALUDE <DH0:m0.out >DH0:m1.out WC.EXE "  "
+```
+
+Check WC’s return code immediately and open `DH0:m1.out`.
+For the hit, `DH0:m0.out` contains the first two lines (22 bytes). WC counts
+each CRLF as one character here. Both reports occupy 26 bytes with
+three right-aligned eight-column fields followed by CRLF. The first
+line below shows the matching report and the second shows the miss.
+
+```text
+       2       4      20
+       0       0       0
+```
+
+At `eddf2bc` the native host, 68000 vamos (2 MiB) and the emulated A500
+(Kickstart 1.3, 68000, 512 KiB Chip only) matched all four FreeDOS
+outputs and exit codes. WC read the actual saved FIND output in each
+case. The DOS reference kept two trailing spaces after `"ERR"`. The
+argument probes returned 13 and 8 bytes for FIND and WC respectively.
+
+Two A500 control boots verified the arguments and echoed each stage’s
+input. Separate boots ran the two reports. The startup scripts captured
+each return code immediately and the harness checked the files after
+each boot. All twelve status bytes were zero and all four end markers
+matched. The hit and miss boots took 19.1 and 18.1 seconds respectively,
+including emulator startup and teardown.

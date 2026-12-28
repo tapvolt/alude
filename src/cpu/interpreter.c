@@ -3,6 +3,11 @@
 enum { DEFINED_FLAGS = 0x0fd5u }; /* Includes TF, excludes reserved image bits. */
 enum { AH_STATUS_MASK = CPU_FLAG_SF | CPU_FLAG_ZF | CPU_FLAG_AF | CPU_FLAG_PF | CPU_FLAG_CF };
 
+static uint16_t live_flags(uint16_t image)
+{
+    return (image & DEFINED_FLAGS) | 2u;
+}
+
 static int fetch_byte(const GuestMemory *memory, uint16_t cs, uint16_t *ip, uint8_t *value)
 {
     if (!guest_read8(memory, cs, *ip, value))
@@ -1458,6 +1463,12 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
             stop = push_word(cpu, memory, (uint16_t)((cpu->flags & DEFINED_FLAGS) | 0xf002u));
             if (stop != CPU_OK)
                 goto fault;
+        } else if (op == 0x9d) { /* POPF */
+            uint16_t image;
+            stop = pop_word(cpu, memory, &image);
+            if (stop != CPU_OK)
+                goto fault;
+            cpu->flags = live_flags(image);
         } else if (op == 0x0e || op == 0x1e) { /* PUSH CS / PUSH DS */
             stop = push_word(cpu, memory, op == 0x0e ? cpu->cs : cpu->ds);
             if (stop != CPU_OK)
@@ -1637,7 +1648,7 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
             cpu->cs = saved_cs;
             cpu->ip = target;
             if (op == 0xcf) {
-                cpu->flags = (saved_flags & DEFINED_FLAGS) | 2u;
+                cpu->flags = live_flags(saved_flags);
                 adjustment = 2;
             }
             cpu->reg[SP] = (uint16_t)(sp + 4u + adjustment);

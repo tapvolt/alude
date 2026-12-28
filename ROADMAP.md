@@ -538,6 +538,8 @@
 - [x] [Set and query the disk transfer address](docs/architecture/runtime.md#disk-transfer-address) with INT 21h/AH=1Ah and 2Fh. Each COM or MZ run starts at PSP:0080h and retains the selected segment and offset across slices.
 - [x] Return [no more files](docs/architecture/runtime.md#empty-file-searches) for Find First and Find Next (INT 21h/AH=4Eh and 4Fh) without accessing names, DTA bytes or host directories.
 
+- [x] [Restore live FLAGS from SS:SP](docs/architecture/runtime.md#es-and-flags-stack-operations) with unprefixed POPF (`9D`) at WC IP 1547h.
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.

@@ -10351,9 +10351,77 @@ static void flag_effect(uint8_t op, uint16_t flag, int set)
     }
 }
 
+static void pop_flags(void)
+{
+    GuestMemory map = split_map();
+    segment[0] = 0x9d;
+    for (unsigned image = 0; image <= 0xffff; ++image) {
+        Cpu cpu = split_cpu;
+        cpu.reg[SP] = 0x301;
+        cpu.flags = (uint16_t)~image;
+        Cpu expected = cpu;
+        segment[0x3201] = (uint8_t)image;
+        segment[0x3202] = (uint8_t)(image >> 8);
+        size_t budget = 1;
+        uint8_t value;
+        assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+        expected.flags = (image & 0x0fd5u) | 2u;
+        expected.reg[SP] += 2;
+        ++expected.ip;
+        check_cpu(&cpu, &expected);
+        assert(segment[0x3201] == (uint8_t)image && segment[0x3202] == (image >> 8));
+    }
+
+    Cpu cpu = split_cpu;
+    cpu.reg[SP] = 0x301;
+    Cpu expected = cpu;
+    map.length = 0x3202; /* low byte only */
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    budget = 2;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_MEMORY && budget == 1);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0x3200, "[\xff\xff]", 4));
+
+    /* SP wraps after a complete word. The high byte at FFFF cannot wrap. */
+    cpu = copy_cpu;
+    cpu.reg[SP] = 0xfffe;
+    expected = cpu;
+    wide[COM_ENTRY] = 0x9d;
+    memcpy(wide + 0xfffe, "\x01\xf0!", 3);
+    assert(step(&cpu, wide_map) == CPU_BUDGET);
+    expected.reg[SP] = 0;
+    expected.flags = 3;
+    ++expected.ip;
+    check_cpu(&cpu, &expected);
+    cpu.reg[SP] = expected.reg[SP] = 0xffff;
+    wide[cpu.ip] = 0x9d;
+    assert(step(&cpu, wide_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0xfffe, "\x01\xf0!", 3));
+
+    /* SS:SP aliases the opcode itself. No write or next-byte fetch. */
+    uint8_t alias[] = {0x9d, 0xff};
+    GuestMemory code = {alias, sizeof alias, 0x10100, sizeof alias};
+    cpu = copy_cpu;
+    cpu.ss = 0x1001;
+    cpu.reg[SP] = 0xf0;
+    expected = cpu;
+    assert(step(&cpu, code) == CPU_BUDGET);
+    expected.reg[SP] += 2;
+    expected.flags = 0x0f97;
+    ++expected.ip;
+    check_cpu(&cpu, &expected);
+    assert(step(&cpu, code) == CPU_FETCH);
+    check_cpu(&cpu, &expected);
+    assert(alias[0] == 0x9d && alias[1] == 0xff);
+}
+
 static void load_flags_into_ah(void)
 {
-    uint8_t code[] = {0x9f, 0x9d};
+    uint8_t code[] = {0x9f, 0xf4};
     GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
     uint8_t value;
     /* Vary all five status bits independently, with both stale AH extremes. */
@@ -10373,7 +10441,7 @@ static void load_flags_into_ah(void)
             expected.reg[AX] = (expected.reg[AX] & 0xffu) | ((uint16_t)ah << 8);
             ++expected.ip;
             check_cpu(&cpu, &expected);
-            assert(code[0] == 0x9f && code[1] == 0x9d);
+            assert(code[0] == 0x9f && code[1] == 0xf4);
         }
     }
 
@@ -10383,14 +10451,14 @@ static void load_flags_into_ah(void)
     cpu.reg[AX] = 0x000b;
     Cpu expected = cpu;
     segment[0xffff] = 0x9f;
-    segment[0] = 0x9d;
+    segment[0] = 0xf4;
     assert(step(&cpu, com_map) == CPU_BUDGET);
     expected.ip = 0;
     expected.reg[AX] = 0x020b;
     check_cpu(&cpu, &expected);
     size_t budget = 1;
     assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_UNSUPPORTED && !budget);
-    assert(value == 0x9d && segment[0xffff] == 0x9f && segment[0] == 0x9d);
+    assert(value == 0xf4 && segment[0xffff] == 0x9f && segment[0] == 0xf4);
     check_cpu(&cpu, &expected);
 }
 
@@ -12981,6 +13049,7 @@ int main(void)
     unsupported_word_prefixes(0xc7, 0x06);
     pop_mem_bounds();
     unsupported_word_prefixes(0x0e, 0xf4); /* PUSH CS followed by a trap */
+    unsupported_word_prefixes(0x9d, 0xf4); /* POPF */
     unsupported_word_prefixes(0xcf, 0xf4); /* IRET */
     unsupported_word_prefixes(0xcb, 0xf4); /* RETF with incomplete stack frame */
     unsupported_word_prefixes(0x8f, 0x06);
@@ -13026,6 +13095,7 @@ int main(void)
     empty_repeat_unmapped(0xf3, 0xaf);
     hardware_vectors();
     arithmetic_edges();
+    pop_flags();
     load_flags_into_ah();
     store_ah_into_flags();
     flag_transfer_prefixes(0x9e);

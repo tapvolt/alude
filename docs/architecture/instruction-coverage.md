@@ -34,7 +34,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Byte table lookup](runtime.md#byte-table-lookup) | Bare `XLAT` (`D7`), checked DS:[BX+unsigned AL], AL only, FLAGS preserved. |
 | [Directional loads](runtime.md#directional-loads) | Bare `LODSB` (`AC`, AL) and `LODSW` (`AD`, AX) through DS:SI; `ES:LODSB` (`26 AC`, AL) and `ES:LODSW` (`26 AD`, AX) through ES:SI, `CS:LODSB` (`2E AC`, AL) through CS:SI and `SS:LODSB` (`36 AC`, AL) through SS:SI |
 | [Word pushes](runtime.md#pushing-a-register-or-memory-word) | Unprefixed `PUSH imm8` (`6A ib`, sign-extended word, 80186+), `PUSH r16` (`50`–`57`) and `PUSH r/m16` (`FF /6`), all eight registers and all 24 memory forms. `36 FF /6` reads the source through SS in all 24 memory forms |
-| [ES and FLAGS stack operations](runtime.md#es-and-flags-stack-operations) | Unprefixed `PUSH ES` (`06`), `POP ES` (`07`) and `PUSHF` (`9C`) |
+| [ES and FLAGS stack operations](runtime.md#es-and-flags-stack-operations) | Unprefixed `PUSH ES` (`06`), `POP ES` (`07`), `PUSHF` (`9C`) and `POPF` (`9D`) |
 | Stack and calls | `PUSH SS` (`16`), `POP r16` (`58`–`5F`), [PUSH CS](runtime.md#saving-cs) (`0E` or `36 0E`), [PUSH DS (`1E`) and POP DS (`1F`)](runtime.md#saving-and-restoring-ds), near relative `CALL` (`E8`), near `RET`, `RET imm16` |
 | [Interrupt return](runtime.md#interrupt-return) | Bare `IRET` (`CF`) restores checked IP, CS and defined FLAGS from SS:SP. TF has no single-step delivery. |
 | [Far transfers](runtime.md#same-cs-returns) | `RETF` (`CB`), `RETF imm16` (`CA iw`), direct far CALL (`9A`), [memory far CALL](runtime.md#far-indirect-calls) (`FF /3` or `26 FF /3`), direct far JMP (`EA`) and [memory far JMP](runtime.md#far-indirect-jumps) (`FF /5`) accept mapped CS:IP pairs. `CA` skips an unsigned byte count after the frame. |
@@ -166,7 +166,7 @@ odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
 byte to `0000h`; this is an intentional safety difference from an 8086.
 
 Unsupported: segment overrides other than the CS memory forms and DS forms listed above, ES word ADC, ES indirect far CALL, ES comparisons, byte and word addition, word subtraction, byte and word increments, word decrement, word shift by one, immediate byte TEST and byte masks, `26 AC`, `26 AD`, `2E AC`, `36 AC`, `36 A3`, `36 C4 /r`, `36 C5 /r`, `36 88 /r`, `36 89 /r`, `36 8A /r`, `36 8B /r`, `36 8C /2`, `36 8C /3` and `36 8E /3`, prefix chains,
-MOV to CS, `POP SS`, `POPF`, `HLT`, guest free (AH=49h), 80186+ instructions,
+MOV to CS, `POP SS`, `HLT`, guest free (AH=49h), 80186+ instructions,
 hardware interrupt delivery, other BIOS calls, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
 except repeats cost [one per byte attempted](../decisions/0006-repeat-budget.md)
@@ -466,6 +466,11 @@ The [CS arithmetic probe](../../tests/fixtures/test-cs-arithmetic.asm) stores DL
 The [CS store probe](../../tests/fixtures/test-cs-store.asm) uses `MOV DX,CS` then `MOV [CS:0109h],DX` at `0102h` to patch the immediate of the upcoming `MOV BX,imm16`. After checking BX, it writes `CS` through `[CS:BP]` to produce `CS OK` plus CRLF. The CPU tests distinguish CS from DS and SS, check that the next store uses the default again, and cover IP wrap, budget, truncation and faults without partial writes.
 
 The [drive probe](../../tests/fixtures/test-drive.asm) queries AH=19h at `0104h` and `010Dh`. The shared AH=47h call at `013Fh` checks default and explicit C: with nonzero DH and a guarded buffer at DS:0159. DL=2 at `0125h` must return error 15 without changing the buffer.
+
+The [POPF probe](../../tests/fixtures/test-popf.asm) saves the carry returned
+by Find First, checks error 18 and restores carry before branching. It repeats
+the round trip across a switch query, checks SP and restores zero with clear
+carry before printing `POPF OK` and CRLF.
 
 The [empty search probe](../../tests/fixtures/test-search.asm) calls Find
 First with `*.*` and the default DTA, then Find Next with an unmapped DTA.

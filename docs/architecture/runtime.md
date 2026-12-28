@@ -455,7 +455,7 @@ restores carry and zero while retaining the addition’s signed overflow.
 Fetch only the opcode, spend one unit and advance IP by one, wrapping from
 FFFFh to zero. Zero budget leaves the CPU untouched. A later fetch fault
 preserves the completed flag update. No stack or data access is needed.
-Prefixes and `POPF` (`9D`) remain unsupported.
+SAHF rejects prefixes. [POPF](#es-and-flags-stack-operations) restores the full set of live flags from the stack.
 
 ## Set carry
 
@@ -618,6 +618,17 @@ Unprefixed `TEST r/m16,imm16` (`F7 /0`) fetches the complete little-endian mask 
 ## ES and FLAGS stack operations
 
 Unprefixed `PUSH ES` (`06`), `POP ES` (`07`) and `PUSHF` (`9C`) use the checked word stack at SS. `PUSHF` writes the 8086 FLAGS image with bits 12–15 and bit 1 set and bits 3 and 5 clear. These instructions preserve live FLAGS. An invalid word leaves SP, ES and memory unchanged.
+
+Bare `POPF` (`9D`) reads one checked word at the original SS:SP. It restores
+the same live flags as [IRET](#interrupt-return): CF, PF, AF, ZF, SF, TF,
+IF, DF and OF. The result is `(image & 0FD5h) | 0002h`. The high nibble in
+a PUSHF image therefore clears on restore. TF can be read back without
+triggering a trap.
+
+One unit advances IP by one and SP by two modulo 65536. Other registers
+and memory stay intact. Odd addresses are valid. A word at FFFEh can advance
+SP to zero, but a word at FFFFh or a missing byte gives `CPU_MEMORY` at the
+original IP with SP and FLAGS intact. Prefixes remain unsupported.
 
 ## Register complement
 

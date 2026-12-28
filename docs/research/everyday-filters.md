@@ -1803,6 +1803,23 @@ file with the expected 11-byte final report. The saved file passed an
 offline check and fed FAM directly. A stale vamos reference path was
 corrected before any guest started. No utility stage was repeated.
 
+#### Use an Amiga log with LF line endings
+
+You can feed the same two sample logs directly to SEDMOD with a single
+LF after each line, including the last. Save the 44 bytes as `DH0:0.in`
+and run the two commands above. The input echo preserved all three LF
+bytes and contained no CR. SEDMOD wrote CRLF after each matching line,
+so FAM read the same 31 bytes as in the 47-byte MATCH case. The report
+was still `disk\r\nnet\r\n`. CLEAN created two empty files.
+
+At `6fd1d8b`, the host, 68000 vamos and emulated A500 with 128 KiB guest
+RAM matched both FreeDOS cases. Both commands returned zero. The stock
+startup scripts matched the original 47-byte cases byte for byte.
+A setup check initially expected the earlier 45-byte inputs and stopped
+before boot. After correcting the reference path and input lengths,
+the control boot echoed 44 and 44 bytes for SEDMOD and 31 and zero
+for FAM. This comparison covers this pair of filters on LF-only logs.
+
 #### If the final log entry has no newline
 
 Use the same two commands and remove only the last CRLF from each input.

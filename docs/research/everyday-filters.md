@@ -84,6 +84,50 @@ The six additional host launches stopped at the same respective locations
 with status 10 and empty stdout. XGREP's expected empty output on a miss
 shows why the status matters.
 
+## Format three fields from redirected input
+
+The same [DOSUTIL PRINTF.COM](#external-files) used for the constant
+heading can take a format on the first line of stdin. The next three
+fields supply the three substitutions. The format ends in a literal
+backslash and lowercase n. Each input line ends in CRLF.
+
+| Case | Input bytes written as escapes | Output bytes written as escapes |
+|---|---|---|
+| LIST | `%s:%s,%s\\n\r\nWARN paper jam\r\n` | `WARN:paper,jam\r\n` |
+| TAG | `%s:%s,%s\\n\r\nINFO\tready\r\n42\r\n` | `INFO:ready,42\r\n` |
+
+Here `\\` represents one backslash and `\t` represents a single tab.
+Each input is 28 bytes. TAG puts the last field on a separate line.
+
+At `14de81e` the host CLI with 128 KiB of guest RAM matched both FreeDOS
+outputs (16 and 15 bytes) and returned zero with empty stderr. FreeCOM
+left three spaces after the program name. To reproduce that tail on
+the host, pass one argument containing two spaces, as in
+`./alude PRINTF.COM '  ' <list.in >list.out`. The loader supplies
+the leading space. The PSP probe returned `03 20 20 20 0D 31 00 20`.
+
+The production 68000 Hunk under vamos with 2 MiB and the same 128 KiB
+guest allocation also matched both outputs and returned zero with empty
+stderr. Both input echoes and PSP probes matched before each case.
+An earlier checksum check looked for the host executable in the wrong
+directory and stopped before any guest launch. These two cases extend
+the existing PRINTF results and leave the original four-program score intact.
+
+On the emulated A500 with 512 KiB Chip RAM, no expansion and Kickstart
+1.3, set `MinRAM=128` and `MaxRAM=128` on separate lines in `S:ALUDE.cfg`.
+Use a fresh disposable drive for each case. Place the pinned program
+in the current directory and save the case input as `DH0:0.in`. Run
+this command once per drive, keeping both spaces inside the quotes.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out PRINTF.COM "  "
+```
+
+Compare each drive’s `m0.out` with its row above. A control boot verified both
+command tails and input echoes. Each fresh FS-UAE utility boot produced
+the exact bytes above and an immediate Amiga CLI return byte of 00.
+The ROM runs had no separate stderr capture. Physical hardware is untested.
+
 ## After the memory TEST change
 
 On host revision `97677b3`, **2 of the original 4** invocations matched.

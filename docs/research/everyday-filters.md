@@ -1661,3 +1661,43 @@ command-tail and input probes passed. Separate boots matched the FreeDOS
 outputs of 9 and 3 bytes. Both immediate CLI return bytes were 00 and
 both boots reached the end marker. The emulator had no separate stderr
 capture. These two short examples cover CRLF-terminated records only.
+### Find error lines around byte 4096
+
+These two files have the same length. Each begins with 1,023 copies of
+`OK\r\n` (4,092 bytes). Use the following Python snippet on the host
+and transfer the files in binary mode.
+
+```python
+from pathlib import Path
+
+prefix = b"OK\r\n" * 1023
+Path("split.in").write_bytes(prefix + b"XERR\r\nERR\r\n")
+Path("clean.in").write_bytes(prefix + b"XOKK\r\nYES\r\n")
+```
+
+In split.in the first match starts at byte offset 4093. Its CR and LF
+are at 4096 and 4097, counting from zero. The second match begins at
+4098. FreeDOS printed `1024\r\n1025\r\n` for SPLIT and created an
+empty file for CLEAN. Both commands returned zero. The offsets describe
+the input layout. The captures do not establish how many reads SEDMOD
+made.
+
+At `ec5d32c` the host and 68000 vamos (2 MiB) at 128 KiB guest RAM
+matched both outputs with status zero and empty stderr.
+
+For the Amiga SPLIT case, copy `split.in` in binary mode to `DH0:0.in`
+on a fresh writable test drive. Run the following command from the
+directory containing the pinned utility. Keep the two spaces inside
+the closing quote to reproduce the FreeDOS command tail.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out SEDMOD.EXE -n "/ERR/=  "
+```
+
+On a 68000 A500 in FS-UAE (Kickstart 1.3, 512 KiB Chip only, 128 KiB
+guest), both 17-byte argument probes and both 4,103-byte input echoes
+passed in the control boot. **SPLIT timed out after 180 seconds** on
+a fresh boot. At cutoff `m0.out` was empty and neither the immediate
+return byte nor the completion marker existed. CLEAN was skipped.
+This leaves the stock result unresolved. The time limit covers the
+whole boot and cannot distinguish slow execution from a stall.

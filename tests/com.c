@@ -609,6 +609,19 @@ static void version_query(void)
         expected.reg[BX] = expected.reg[CX] = 0;
         dos_version(&cpu);
         check_cpu(&cpu, &expected);
+        cpu = sentinel;
+        cpu.reg[AX] = 0x3000 | al;
+        cpu.flags = expected.flags;
+        Cpu original = cpu;
+        assert(dos_version_for(&cpu, DOS_330));
+        check_cpu(&cpu, &expected);
+        cpu = original;
+        expected.reg[AX] = 4;
+        assert(dos_version_for(&cpu, DOS_400));
+        check_cpu(&cpu, &expected);
+        cpu = original;
+        assert(!dos_version_for(&cpu, (DosVersion)99));
+        check_cpu(&cpu, &original);
     }
     check_output(NULL, 0);
 }
@@ -1804,6 +1817,56 @@ static void console_results(void)
     check_output("X", 1);
 }
 
+static const uint8_t version_image[] = {
+#include "../build/test-version-run.inc"
+};
+
+static int nested_default(void)
+{
+    /* Use a disjoint guest and scratch during the outer 4.00 run. */
+    GuestMemory inner = memory;
+    inner.bytes = bytes + 2 * SEGMENT_SIZE;
+    inner.capacity = inner.length = ENV_BYTES + SEGMENT_SIZE;
+    DosVector *scratch = malloc(DOS_VECTOR_COUNT * sizeof *scratch);
+    assert(scratch);
+    memcpy(inner.bytes + ENV_BYTES + COM_ENTRY, version_image, sizeof version_image);
+    const uint8_t tail[] = {3, 30};
+    ComResult r = com_run(&inner, SEGMENT_SIZE, sizeof version_image, tail, 2, scratch, NULL);
+    free(scratch);
+    assert(!r.error && !r.value);
+    ++polls;
+    return 0;
+}
+
+static void version_runs(DosVector *pairs)
+{
+    const DosDrive drive = {NULL, 0};
+    const ComConfig defaults = {0}, four = {NULL, DOS_400}, mapped = {&drive, DOS_400};
+    const ComConfig *cases[] = {&four, NULL, &mapped, &defaults};
+    uint8_t startup[ENV_BYTES + COM_ENTRY];
+    polls = 0;
+    for (unsigned i = 0; i < 4; ++i) {
+        const uint8_t tail[] = {i & 1 ? 3 : 4, i & 1 ? 30 : 0};
+        memcpy(bytes + ENV_BYTES + COM_ENTRY, version_image, sizeof version_image);
+        ComResult r = com_run_configured(&memory, SEGMENT_SIZE, sizeof version_image, tail, 2,
+                                         pairs, i == 0 ? nested_default : NULL, cases[i]);
+        assert(!r.error && !r.value && polls);
+        if (!i)
+            memcpy(startup, bytes, sizeof startup);
+        /* Exclude just the two distinct bytes supplied in the command tail. */
+        assert(!memcmp(bytes, startup, ENV_BYTES + 0x81));
+        assert(!memcmp(bytes + ENV_BYTES + 0x83, startup + ENV_BYTES + 0x83, COM_ENTRY - 0x83));
+    }
+    const ComConfig invalid = {NULL, (DosVersion)2};
+    polls = 0;
+    bytes[ENV_BYTES] = 0x55;
+    bytes[0] = 0xaa;
+    ComResult r = com_run_configured(&memory, SEGMENT_SIZE, sizeof version_image, NULL, 0,
+                                     pairs, take_break, &invalid);
+    assert(r.error && !strcmp(r.error, "invalid DOS version") && !polls);
+    assert(bytes[ENV_BYTES] == 0x55 && bytes[0] == 0xaa);
+}
+
 static void mapped_directory(DosVector *pairs)
 {
     DosEntry entries[] = {
@@ -2001,6 +2064,7 @@ int main(void)
     dta_query(pairs);
     empty_search(pairs);
     drive_search(pairs);
+    version_runs(pairs);
     mapped_directory(pairs);
     dbcs_query(pairs);
     collation_query(pairs);

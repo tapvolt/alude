@@ -531,6 +531,12 @@ with AX=2FFFh and carry set. It checks carry, AX, DS and ES:BX. It then sets
 and restores PSP:0080h before writing the length byte, tail and CR. The CLI compares the
 exact bytes for empty input and the arguments `alpha beta`.
 
+The [per-run version probe](../../tests/fixtures/test-version-run.asm) takes
+an expected word from a two-byte test tail. Across 256 AL values it checks
+AX, cleared BX and CX, preserved DX and set carry after AH=30h. The COM
+suite runs a nested default guest during a 4.00 run and compares startup
+bytes outside the two tail bytes across launches.
+
 The [version probe](../../tests/fixtures/test-version.asm) saves CS in DX and at `CS:0145h` before INT 21h/AH=30h at `0109h`. It checks both version bytes and the saved segment, then repeats the query with AL=`FFh`, nonzero BX and CX and carry set. Only after checking AX=`1E03h`, BX=CX=0 and preserved carry does it print `DOS 3.30` plus CRLF via AH=09h and return via the PSP.
 
 The [BIOS tick probe](../../tests/fixtures/test-bios-ticks.asm) executes `CD 1A` at `0110h` and `0137h`, first with CF and ZF set, then both clear. It checks AX=0 and CX:DX=`000C:0058` both times. Guest `MOV` instructions save DX at DS:018B and CX at DS:018F after the first query. The probe checks those odd words, their guards, BX and SP, prints `BIOS TICKS OK` plus CRLF and returns via the PSP.

@@ -127,9 +127,18 @@ A NULL drive retains the CLI behavior, including unsupported AH=3Bh.
 
 ## DOS version
 
-INT 21h/AH=30h ignores incoming AL and reports [DOS 3.30](../decisions/0010-dos-version.md): AL=3 and AH=30 decimal (`1Eh`), so AX=`1E03h`. BH (OEM) and BL:CX (serial) are zero. All other registers, including DX, and the entire FLAGS word are preserved. The query accesses no guest data or host services. The INT costs one unit; execution resumes after the vector with the remaining budget.
+INT 21h/AH=30h ignores incoming AL and by default reports [DOS 3.30](../decisions/0010-dos-version.md): AL=3 and AH=30 decimal (`1Eh`), so AX=`1E03h`. BH (OEM) and BL:CX (serial) are zero. All other registers, including DX, and the entire FLAGS word are preserved. The query accesses no guest data or host services. The INT costs one unit; execution resumes after the vector with the remaining budget.
 
-This is a compatibility choice, not a host version. The query neither creates nor refreshes the environment.
+The C entry point [com_run_configured](../../include/com.h) copies a
+[per-run version choice](../decisions/0040-dos-version-profile.md) before
+startup. `DOS_400` returns AX=`0004h` for every AL with the same BX, CX,
+flags and budget policy. A NULL configuration, zero initialization,
+`DOS_330`, `com_run`, `com_run_with_drive` and the CLI retain 3.30.
+Either choice works with or without a validated drive. An unknown version
+returns `invalid DOS version` before startup or the first break poll.
+The version affects only this query. The loader still zeroes PSP:0040h,
+stores the environment segment at PSP:002Ch and supplies the same program
+path. The query never refreshes those bytes.
 
 ## Current drive and directory
 

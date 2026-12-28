@@ -220,12 +220,29 @@ void dos_no_more_files(Cpu *cpu)
     cpu->flags |= CPU_FLAG_CF;
 }
 
-void dos_version(Cpu *cpu)
+static uint16_t version_word(DosVersion version)
 {
-    /* DOS 3.30: AL is not a selector. Return the minor version in binary. */
-    cpu->reg[AX] = 0x1e03;
+    switch (version) {
+    case DOS_330: return 0x1e03;
+    case DOS_400: return 0x0004;
+    default: return 0;
+    }
+}
+
+int dos_version_for(Cpu *cpu, DosVersion version)
+{
+    uint16_t word = version_word(version);
+    if (!word)
+        return 0;
+    cpu->reg[AX] = word;
     cpu->reg[BX] = 0; /* OEM in BH, serial in BL:CX */
     cpu->reg[CX] = 0;
+    return 1;
+}
+
+void dos_version(Cpu *cpu)
+{
+    dos_version_for(cpu, DOS_330);
 }
 
 void dos_set_vector(DosVectors *vectors, const Cpu *cpu)
@@ -360,6 +377,18 @@ ComResult com_run_with_drive(GuestMemory *memory, size_t program_bytes, size_t s
                              const uint8_t *tail, size_t length, DosVector pairs[DOS_VECTOR_COUNT],
                              int (*take_break)(void), const DosDrive *drive)
 {
+    const ComConfig config = {.drive = drive};
+    return com_run_configured(memory, program_bytes, size, tail, length, pairs, take_break, &config);
+}
+
+ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t size,
+                             const uint8_t *tail, size_t length, DosVector pairs[DOS_VECTOR_COUNT],
+                             int (*take_break)(void), const ComConfig *config)
+{
+    const DosDrive *drive = config ? config->drive : NULL;
+    DosVersion version = config ? config->version : DOS_330;
+    if (!version_word(version))
+        return (ComResult){.error = "invalid DOS version"};
     if (drive && !dos_drive_valid(drive))
         return (ComResult){.error = "invalid DOS drive"};
     Cpu cpu;
@@ -463,7 +492,7 @@ ComResult com_run_with_drive(GuestMemory *memory, size_t program_bytes, size_t s
             continue;
         }
         if (result.value == 0x30) {
-            dos_version(&cpu);
+            dos_version_for(&cpu, version);
             continue;
         }
         if (cpu.reg[AX] == 0x3700) { /* Query the fixed DOS switch character. */

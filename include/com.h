@@ -54,7 +54,9 @@ void dos_get_dta(Cpu *cpu, const DosDta *dta);
 /* INT 21h/AH=4Eh and 4Fh: no matching entries in the guest namespace. */
 void dos_no_more_files(Cpu *cpu);
 
-/* INT 21h/AH=30h: report the guest DOS version in AX, BX and CX only. */
+/* AH=30h only. The zero-initialized profile retains the default reply. */
+typedef enum { DOS_330, DOS_400 } DosVersion;
+int dos_version_for(Cpu *cpu, DosVersion version); /* Invalid choice returns zero unchanged. */
 void dos_version(Cpu *cpu);
 
 #define DOS_VECTOR_COUNT 256u
@@ -129,5 +131,16 @@ typedef struct {
 ComResult com_run_with_drive(GuestMemory *memory, size_t program_bytes, size_t size,
                              const uint8_t *tail, size_t length, DosVector pairs[DOS_VECTOR_COUNT],
                              int (*take_break)(void), const DosDrive *drive);
+
+/* Borrowed for one launch. Version selection is independent of metadata.
+ * NULL or a zeroed configuration selects the original CLI defaults. */
+typedef struct {
+    const DosDrive *drive;
+    DosVersion version;
+} ComConfig;
+
+ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t size,
+                             const uint8_t *tail, size_t length, DosVector pairs[DOS_VECTOR_COUNT],
+                             int (*take_break)(void), const ComConfig *config);
 
 #endif

@@ -279,6 +279,7 @@ The FS-UAE runs use the Kickstart CLI, not a full Workbench installation. They r
   INT 21h/AH=48h allocates contiguous 16-byte paragraphs from released space.
   INT 21h/AH=4Ah can shrink and regrow the [program block](docs/decisions/0018-program-resize.md) and [owned auxiliary blocks](docs/decisions/0033-paragraphs.md#owned-auxiliary-resize) without changing the launch word, memory map or stack.
   [`SHL ES:m16,1`](docs/architecture/runtime.md#es-word-shift-by-one) (`26 D1 /4`) shifts a checked memory word left once regardless of CL.
+  [Word register RCL by one](docs/architecture/runtime.md#word-register-rotates-by-one) (`D1 /2`) inserts the incoming carry at bit zero and moves old bit 15 to carry.
   [Byte register SHR by one](docs/architecture/runtime.md#byte-register-shift-right-by-one) uses a fixed count even when shifting CL.
   [Byte register shifts by CL](docs/architecture/runtime.md#byte-shifts-by-cl) support `SHL` and `SHR` on low and high bytes. They use the original CL even when shifting CL itself.
   [Word shifts by CL](docs/architecture/runtime.md#word-shifts-by-cl) support `SHL`, `SHR` and `SAR` on registers only. They use the full eight-bit count and cost one unit even at CL=0.

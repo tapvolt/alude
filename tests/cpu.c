@@ -11308,6 +11308,39 @@ static void shr_word_one(void)
     }
 }
 
+static void rcl_word(void)
+{
+    uint8_t code[] = {0xd1, 0};
+    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    for (unsigned dest = 0; dest < 8; ++dest) {
+        code[1] = 0xd0 + dest;
+        for (unsigned top = 0; top < 4; ++top) {
+            for (unsigned carry = 0; carry < 2; ++carry) {
+                Cpu cpu = split_cpu;
+                cpu.reg[dest] = (top << 14) | 0x1235;
+                cpu.flags = (top & 1 ? 0xfffe : 0x0202) | carry;
+                Cpu expected = cpu;
+                expected.ip += 2;
+                expected.reg[dest] = (uint16_t)(2u * cpu.reg[dest] + carry);
+                expected.flags &= ~(CPU_FLAG_CF | CPU_FLAG_OF);
+                if (top >= 2)
+                    expected.flags |= CPU_FLAG_CF;
+                if (top == 1 || top == 2)
+                    expected.flags |= CPU_FLAG_OF;
+                size_t budget = 0;
+                uint8_t value;
+                Cpu before = cpu;
+                assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET);
+                check_cpu(&cpu, &before);
+                budget = 1;
+                assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+                check_cpu(&cpu, &expected);
+                assert(code[0] == 0xd1 && code[1] == 0xd0 + dest);
+            }
+        }
+    }
+}
+
 static void rotate_word_carry(void)
 {
     uint8_t code[] = {0xd1, 0};
@@ -11663,8 +11696,7 @@ static void shift_faults(uint8_t opcode)
             continue;
         if (opcode == 0xd3 && byte >= 0xf8)
             continue;
-        if (opcode == 0xd1 && ((byte >= 0xc0 && byte <= 0xcf) ||
-                               (byte >= 0xd8 && byte <= 0xdf) || byte >= 0xf8))
+        if (opcode == 0xd1 && ((byte >= 0xc0 && byte <= 0xdf) || byte >= 0xf8))
             continue;
         if (byte >= 0xe0 && byte <= (opcode == 0xc1 ? 0xe7 : 0xef))
             continue;
@@ -13407,6 +13439,7 @@ int main(void)
     shr_word_one();
     shift_registers();
     immediate_shifts();
+    rcl_word();
     rotate_word_carry();
     shift_faults(0xd1);
     shift_faults(0xd0);

@@ -548,6 +548,11 @@ Preserve every other flag including AF, SF, ZF and PF, all other registers
 and memory. With DI=0000h and FLAGS=0A06h, `D1 C7` leaves DI zero and
 FLAGS=0206h. ZF stays clear.
 
+Bare register `RCL r16,1` (`D1 /2`) shifts the word left by one, inserting
+incoming CF at bit 0. Old bit 15 becomes CF. OF is the new sign XOR the
+new CF. Only CF and OF change in FLAGS. All eight destinations, including
+SP and CX, consume one unit and advance IP by two regardless of CL.
+
 Decode all displacement bytes before rejecting a memory operand without
 accessing data. Missing encoding bytes give `CPU_FETCH`, memory forms
 give `CPU_UNSUPPORTED`. Both restore the opcode IP and leave state intact.

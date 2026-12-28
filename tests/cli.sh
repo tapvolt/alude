@@ -397,6 +397,7 @@ check_output 'SHIFT CL OK\r\n' build/test-shift-cl.com
 check_output 'RESIZE OK\r\n' build/test-resize.com
 check_output 'STARTUP OK\r\n' build/test-startup.com
 check_output 'SHR BYTE OK\r\n' build/test-shr-byte.com
+check_output 'RCL WORD OK\r\n' build/test-rcl-word.com
 check_output 'ROTATE WORD OK\r\n' build/test-rotate-word.com
 check_output 'RCR BYTE OK\r\n' build/test-rcr-byte.com
 check_output 'ROL BYTE OK\r\n' build/test-rol-byte.com
@@ -544,6 +545,7 @@ check_output 'SHIFT CL OK\r\n' build/test-shift-cl.com
 check_output 'RESIZE OK\r\n' build/test-resize.com
 check_output 'STARTUP OK\r\n' build/test-startup.com
 check_output 'SHR BYTE OK\r\n' build/test-shr-byte.com
+check_output 'RCL WORD OK\r\n' build/test-rcl-word.com
 check_output 'ROTATE WORD OK\r\n' build/test-rotate-word.com
 check_output 'RCR BYTE OK\r\n' build/test-rcr-byte.com
 check_output 'ROL BYTE OK\r\n' build/test-rol-byte.com
@@ -940,7 +942,9 @@ printf '\272\001\000\273\001\000\367\363' > "$image" # DX=BX=1
 reject 'divide error (IP=0106, value=F7)'
 printf '\365\321\333\321\353\303' > "$image" # CMC; RCR BX,1; SHR BX,1; RET
 check_output '' "$image"
-printf '\321\323' > "$image" # RCL BX,1
+printf '\321\323\303' > "$image" # RCL BX,1; RET
+check_output '' "$image"
+printf '\321\027' > "$image" # RCL word [BX],1
 reject 'unsupported opcode (IP=0100, value=D1)'
 printf '\321\353\303' > "$image" # SHR BX,1; RET
 check_output '' "$image"

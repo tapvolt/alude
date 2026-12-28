@@ -1140,8 +1140,9 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
             CpuModRm modrm;
             if (!fetch_byte(memory, cpu->cs, &cpu->ip, &next))
                 goto fetch_fault;
-            if (next == 0xac) {
-                stop = lods(cpu, memory, cpu->cs, 1, mode);
+            if (next == 0xa3 || next == 0xac) { /* CS direct AX store or LODSB */
+                stop = next == 0xa3 ? direct_move(cpu, memory, mode, cpu->cs, next)
+                                    : lods(cpu, memory, cpu->cs, 1, mode);
                 if (stop != CPU_OK)
                     goto fault;
                 continue;

@@ -801,6 +801,16 @@ A truncated offset gives `CPU_FETCH` and a missing data byte gives
 load advances IP by four for one unit, preserving all other registers,
 FLAGS and memory. The SS byte store `36 A2` remains unsupported.
 
+`2E A3 iw` stores AX through live CS. Fetch the complete little-endian offset
+through CS before checking the destination. There is no ModR/M byte.
+A store may overwrite its own offset or the next instruction. Only checked
+RAM is writable, including with display and firmware read policies enabled.
+An odd address or FFFEh works if both bytes map. FFFFh or a partial word
+gives `CPU_MEMORY` without writing either byte. A short offset gives
+`CPU_FETCH` first. Both faults restore IP to the prefix. Success advances IP
+by four and preserves all other registers and FLAGS. Fetching the prefix
+costs one unit.
+
 `36 A3 iw` stores AX little-endian through live SS at the offset fetched through CS. It costs one unit, advances IP by four and preserves FLAGS, SP and all other registers. Odd offsets and `FFFEh` are valid when fully mapped. A truncated offset gives `CPU_FETCH` and a partial destination or `FFFFh` gives `CPU_MEMORY` before either byte changes. Both report the prefix IP.
 
 `A3` stores AX at DS:offset and `A1` loads AX from DS:offset. Fetch the 16-bit offset through CS immediately after the opcode, with no ModR/M byte. Use the current DS for the data word. Both words are little-endian and may be odd. Only IP and the destination change; FLAGS are preserved. A store can change the next instruction, including through a segment alias.
@@ -999,7 +1009,8 @@ ordinary byte flags and writes the low byte, including for self-modifying code.
 
 `MOV [CS:mem],r16` (`2E 89 /r`) uses the normal 8086 effective offset but selects CS instead of DS or BP-based SS for this store alone. The ModR/M reg field selects the source word register. A successful store writes both bytes little-endian, even at an odd offset. Subsequent fetches see the new bytes. Only memory and IP change; there is no pending prefix or segment register update.
 
-The same one-instruction CS override supports these memory forms:
+The [direct CS store](#direct-ax-moves) (`2E A3 iw`) uses an absolute
+offset without ModR/M. The same one-instruction CS override supports these memory forms:
 
 - `2E 8C /3` stores DS. `2E 8E /0` and `/3` load ES and DS respectively from a checked word. Loading the segment value requires no access through it.
 - `2E 8F /0` pops from SS:SP into CS memory. Snapshot the source before writing and advance SP only after the store succeeds.

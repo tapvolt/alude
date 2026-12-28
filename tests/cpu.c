@@ -1301,6 +1301,77 @@ static void ds_store_al(void)
     assert(!memcmp(wide + 0xfffe, "[\x03]", 3) && wide[0] == 0x5a);
 }
 
+static void cs_store_ax(void)
+{
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu;
+    cpu.reg[AX] = 0x1234;
+    cpu.flags = 0xffff;
+    Cpu expected = cpu;
+    memcpy(segment, "\x2e\xa3\xf9\x01", 4);
+    memcpy(segment + 0xf8, "[..]", 4);
+    memcpy(segment + 0x10f8, "[Dd]", 4);
+    memcpy(segment + 0x20f8, "[Ee]", 4);
+    memcpy(segment + 0x30f8, "[Ss]", 4);
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0xf8, "[..]", 4));
+    for (unsigned n = 1; n <= 4; ++n) {
+        map.length = n < 4 ? n : 0xfa;
+        budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &value) == (n < 4 ? CPU_FETCH : CPU_MEMORY));
+        assert(!budget);
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment + 0xf8, "[..]", 4));
+    }
+    map.length = 0x3203;
+    budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip += 4;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0xf8, "[\x34\x12]", 4));
+    assert(!memcmp(segment + 0x10f8, "[Dd]", 4));
+    assert(!memcmp(segment + 0x20f8, "[Ee]", 4));
+    assert(!memcmp(segment + 0x30f8, "[Ss]", 4));
+
+    cpu = copy_cpu;
+    cpu.reg[AX] = 0xbeef;
+    memcpy(wide + COM_ENTRY, "\x2e\xa3\xfe\xff\x2e\xa3\xff\xff", 8);
+    memcpy(wide + 0xfffd, "[..]", 4);
+    wide[0] = '!';
+    assert(step(&cpu, wide_map) == CPU_BUDGET);
+    cpu.reg[AX] = 0x5678;
+    expected = cpu;
+    assert(step(&cpu, wide_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(wide + 0xfffd, "[\xef\xbe]", 4) && wide[0] == '!');
+
+    /* Display data policy grants no write access outside RAM. */
+    cpu = copy_cpu;
+    cpu.cs = 0x40;
+    expected = cpu;
+    memcpy(segment, "\x2e\xa3\x4a\0", 4);
+    map = (GuestMemory){segment, sizeof segment, 0x500, 4};
+    budget = 1;
+    assert(cpu_run_with_data(&cpu, &map, &budget, &value, GUEST_DOS_DATA)
+           == CPU_MEMORY && !budget);
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment, "\x2e\xa3\x4a\0", 4));
+
+    /* The low offset byte is the destination. Decode before overwriting it. */
+    cpu = copy_cpu;
+    cpu.ds = cpu.cs + 1;
+    cpu.reg[AX] = 0x4776;
+    memcpy(segment + COM_ENTRY, "\x2e\xa3\x02\x01\xa1\xf2\0", 7);
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    assert(!memcmp(segment + COM_ENTRY, "\x2e\xa3\x76\x47\xa1", 5));
+    cpu.reg[AX] = 0;
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    assert(cpu.reg[AX] == 0x4776 && cpu.ip == COM_ENTRY + 7);
+}
+
 static void es_store_ax(void)
 {
     GuestMemory map = split_map();
@@ -7933,7 +8004,10 @@ static void split_faults(void)
         {{0xa2, 1, 3}, 3, 0x303, 0x1201, CPU_MEMORY},
         {{0x2e, 0xa2}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x2e, 0xa1}, 2, 0x303, 2, CPU_UNSUPPORTED},
-        {{0x2e, 0xa3}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x2e, 0xa0}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x2e, 0xa3, 0xf9, 1}, 4, 0x303, 0xfa, CPU_MEMORY},
+        {{0x2e, 0xa3, 0xff, 0xff}, 4, 0x303, 0x3203, CPU_MEMORY},
+        {{0x2e, 0x36}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x87, 0x6e, 0}, 3, 1, 0x3202, CPU_MEMORY}, /* XCHG [BP],BP: low byte only */
         {{0x86, 0x05}, 2, 0x303, 0x1201, CPU_MEMORY},
         {{0x86, 0x47, 1}, 3, 0x303, 0x104, CPU_MEMORY},
@@ -13430,6 +13504,7 @@ int main(void)
     ds_load_al();
     es_direct_byte();
     ds_store_al();
+    cs_store_ax();
     es_store_ax();
     es_store_al();
     ss_load_al();

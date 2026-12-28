@@ -552,6 +552,8 @@
 
 - [x] [Unsigned MUL through CS](docs/architecture/runtime.md#cs-word-stores) handles all 24 memory forms of `2E F7 /4`. The original Microsoft SORT `/+7` native baseline stopped at 0065h on `2E F7 26 F9 01`. The synthetic probe checks a direct word and a BP displacement. The switch comparison remains pending.
 
+- [x] [Store AX directly through CS](docs/architecture/runtime.md#direct-ax-moves) with `2E A3 iw`. The native Microsoft SORT `/+7` run on `f6c562c` stopped at 006Ch on `2E A3 F9 01`. Synthetic coverage checks odd offsets, aliases and fault rollback. The switch comparison remains pending.
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.

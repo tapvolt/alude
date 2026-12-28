@@ -17,7 +17,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 |---|---|
 | Data movement | `MOV r8/r16, imm`, `MOV r/m8/r16, r8/r16`, `MOV r8/r16, r/m8/r16`, `LEA r16,m` |
 | [Immediate memory stores](runtime.md#immediate-word-stores) | Unprefixed `MOV m8,imm8` (`C6 /0`) and `MOV m16,imm16` (`C7 /0`), all 24 memory forms. `36 C7 /0` selects SS for all 24 word destinations. |
-| [Direct AX moves](runtime.md#direct-ax-moves) | Unprefixed `MOV moffs16,AX` (`A3`) and `MOV AX,moffs16` (`A1`) through DS. `36 A0 iw` and `36 A1 iw` load AL and AX through SS respectively. `26 A3 iw` and `36 A3 iw` store AX through ES and SS respectively. `36 8E /0` and `36 8E /3` load ES and DS respectively from checked SS memory. `36 8A /r` and `36 8B /r` load byte and word registers through SS respectively (memory only). `36 88 /r` stores a byte register through SS (memory only). `36 8C /2` stores SS, `36 8C /3` stores DS and `36 89 /r` stores a word register through SS (memory only). Unprefixed `MOV moffs8,AL` (`A2 iw`) writes one DS byte. Bare `MOV AL,DS:moffs8` (`A0 iw`) loads one byte and preserves AH and FLAGS. |
+| [Direct AX moves](runtime.md#direct-ax-moves) | Unprefixed `MOV moffs16,AX` (`A3`) and `MOV AX,moffs16` (`A1`) through DS. `36 A0 iw` and `36 A1 iw` load AL and AX through SS respectively. `26 A3 iw`, `2E A3 iw` and `36 A3 iw` store AX through ES, CS and SS respectively. `36 8E /0` and `36 8E /3` load ES and DS respectively from checked SS memory. `36 8A /r` and `36 8B /r` load byte and word registers through SS respectively (memory only). `36 88 /r` stores a byte register through SS (memory only). `36 8C /2` stores SS, `36 8C /3` stores DS and `36 89 /r` stores a word register through SS (memory only). Unprefixed `MOV moffs8,AL` (`A2 iw`) writes one DS byte. Bare `MOV AL,DS:moffs8` (`A0 iw`) loads one byte and preserves AH and FLAGS. |
 | [Segment reads](runtime.md#reading-segment-registers) | `MOV r/m16,Sreg` (`8C /r`), source ES, CS, SS or DS only |
 | [Segment loads](runtime.md#loading-data-segments) | Unprefixed `MOV Sreg,r/m16` (`8E /r`), destination ES (`/0`), [SS](runtime.md#loading-the-stack-segment) (`/2`) or DS (`/3`) only |
 | [LES and LDS](runtime.md#loading-an-offset-and-a-data-segment) | Unprefixed `LES r16,m16:16` (`C4 /r`) and `LDS r16,m16:16` (`C5 /r`), memory only. Load any word register and ES or DS together from four mapped bytes starting at `0000h`–`FFFCh` in the original DS or BP-based SS. `36 C4 /r` and `36 C5 /r` select SS for LES and LDS. `26 C4 /r` selects the original ES for LES only. |
@@ -426,6 +426,11 @@ The [bare comparison probe](../../tests/fixtures/test-cmpsb.asm) compares
 two 43h bytes through different segments with CX zero and carry set.
 JNE falls through. The reverse comparison checks 01h minus 02h, both
 indices and CX=12 before printing `CMPSB OK` with CRLF.
+
+The [CS direct store probe](../../tests/fixtures/test-cs-store-ax.asm) uses
+`2E A3 F9 01` at 010Fh. It replaces the odd CS:01F9h word with 0046h,
+checks carry, AX and adjacent guards, and leaves DS and ES decoys intact.
+Success prints `CS STORE AX OK` and CRLF.
 
 The [ES direct store probe](../../tests/fixtures/test-es-store-ax.asm) writes
 AX=9148h using `26 A3 E2 85`. It checks carry, AX, both adjacent guards

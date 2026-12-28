@@ -2008,6 +2008,29 @@ recorded each return byte and checked the files after shutdown.
 This checks successful redirection by the CLI and its filesystem. ALUDE
 writes to the supplied output handle. The native and vamos test drivers
 create new files exclusively, so their earlier captures cannot answer
-the replacement question. Failure recovery and atomic replacement remain
-untested. The first FreeDOS harness draft failed a syntax check before
+the replacement question. That comparison covered successful
+commands only. The first FreeDOS harness draft failed a syntax check before
 creating any disk images.
+
+#### A missing utility can leave an empty report
+
+**Keep the old report until a new one succeeds.** Redirect to a fresh
+temporary name, check the command’s return code immediately and inspect
+the new output before replacing any previous report.
+
+At `8ba8858` one isolated Kickstart 1.3 boot on the emulated A500 used
+two separate 64-byte placeholders on a disposable drive. The input was
+`Hello from ALUDE\r\n`. The second command named an intentionally
+absent executable. The CLI captured each return byte before continuing.
+
+| Command | Output after the boot | Return byte (hex) |
+|---|---|---|
+| Echo input over an existing file | 18 bytes, exact input | `00` |
+| Redirect a missing program into the other existing file | 0 bytes, old contents gone | `0A` |
+| Echo input to a new file | 18 bytes, exact input | `00` |
+
+The middle return byte was decimal 10. Treat it as binary: stripping
+whitespace would discard it. The last probe also reached the completion
+marker. No DOS program ran in the missing-program step. The CLI and
+filesystem handled the redirection before ALUDE reported the load error.
+The test did not separately capture stderr or measure atomic replacement.

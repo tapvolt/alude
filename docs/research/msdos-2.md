@@ -218,8 +218,67 @@ a final PSP check. The initial expanded NAMES boot captured the correct
 too low. That launch was excluded. The complete expanded run used the
 same elevated script failure threshold as stock so RC could capture 11h.
 Separate ROM stderr was unavailable. Boot durations include setup and
-the final control. Large inputs, switches, arbitrary encodings, hardware
+the final control. Large inputs, other switches, arbitrary encodings, hardware
 timings and interactive use remain outside this evidence.
+
+### Reverse time order or sort on column seven
+
+Use the 1,216-byte Microsoft SORT from the [external inventory](#external-inventory).
+The three records below have five timestamp characters and a comma,
+so the category starts at column seven. Save the lines with CRLF after
+each one, including the last (35 bytes).
+
+```text
+09:01,wire
+09:02,disk
+09:03,net
+```
+
+`/R` reverses the comparison of the full lines. With these timestamps,
+the newest record comes first. `/+7` starts the comparison at the seventh
+character. It keeps each timestamp with its category.
+
+| Switch | Output bytes in order | Decimal return code |
+|---|---|---:|
+| `/R` | `09:03,net\r\n09:02,disk\r\n09:01,wire` | 33 |
+| `/+7` | `09:02,disk\r\n09:03,net\r\n09:01,wire` | 33 |
+
+Put `SORT.EXE` in the current directory and ALUDE on the CLI path.
+Save the input as `DH0:0.in`. Choose one command per fresh drive with
+a fixed 128 KiB guest. Keep the two spaces inside the closing quote
+to reproduce the DOS command tail. Capture the return code immediately.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out SORT.EXE "/R  "
+ALUDE <DH0:0.in >DH0:m0.out SORT.EXE "/+7  "
+```
+
+Both DOS outputs contain 33 bytes. The two internal CRLF pairs remain
+and the final CRLF is absent. Check the output as well as the status.
+The low byte of the write count survives in AL on the success path of
+this executable. A script that requires zero would stop on both samples.
+
+On the native host at `7f0b1e5`, `/R` matched immediately. `/+7` stopped
+at IP 0065h on `MUL word CS:[01F9h]`. At `f6c562c` the same case reached
+IP 006Ch and stopped on `MOV CS:[01F9h],AX`. Both stops returned 10 with
+empty stdout. At `f2d778d` the column case matched DOS. The two changes
+use the interpreter’s shared word multiplier and checked AX store.
+The native reverse result comes from the first build.
+
+The 68000 vamos comparison at `f2d778d` used 2 MiB with a 128 KiB guest.
+Both cases matched DOS with empty stderr. The argument probe captured
+`05 20 2F 52 20 20 0D` and `06 20 2F 2B 37 20 20 0D`, each followed by
+`31 00 20`. Both input echoes were exactly 35 bytes.
+
+On the emulated A500 (Kickstart 1.3, 68000, 512 KiB Chip only, 128 KiB
+guest), a control boot checked both tails and both input echoes. Two
+separate boots ran the switches. The harness used FAILHIGH first so the
+CLI could capture the return code before the completion probe. Each
+SORT return file contained the single byte `21h` (decimal 33). All four
+control return bytes were zero, all three completion markers matched,
+and both outputs matched DOS exactly. Separate ROM stderr was unavailable.
+This covers one input per switch. Combined switches, ties, other start
+columns and physical A500 performance remain unverified.
 
 ## Redirected FIND comparison
 

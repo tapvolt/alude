@@ -554,6 +554,8 @@
 
 - [x] [Store AX directly through CS](docs/architecture/runtime.md#direct-ax-moves) with `2E A3 iw`. The native Microsoft SORT `/+7` run on `f6c562c` stopped at 006Ch on `2E A3 F9 01`. Synthetic coverage checks odd offsets, aliases and fault rollback. The switch comparison remains pending.
 
+- [x] [Sort timestamped records in reverse or by category](docs/research/msdos-2.md#reverse-time-order-or-sort-on-column-seven) with Microsoft SORT. Shared CS word multiplication and direct AX stores let `/+7` finish. Both switch samples match DOS bytes and status on the host, 68000 vamos and stock A500 emulation.
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.

@@ -1903,3 +1903,43 @@ returned zero in each case. All three Amiga startup scripts matched
 the earlier 45-byte experiment. The control boot echoed 43 and 41 bytes
 for SEDMOD and 29 and 27 for FAM. Each utility boot recorded both return
 bytes immediately and reached its completion marker.
+
+#### Build a detail report without substring matches
+
+For three-field logs, use the exact code search as the first step.
+This keeps `ERR cleared` in an OK message and `ERROR` in the code column
+out of the report. The expression requires a comma after the code. It
+can skip an incomplete record even when the command returns zero.
+
+Use these four lines with CRLF after every line, including the last.
+
+```text
+09:00,OK,ERR cleared
+09:01,ERR,disk
+09:05,ERROR,net
+09:07,ERR,wire
+```
+
+Use the same 128 KiB configuration and a fresh writable drive for each
+case. Save the 71 bytes as `DH0:0.in`. Keep the two spaces before each
+final quote. Run the commands one at a time. Check the first return code
+immediately. Run FAM only if SEDMOD returned zero and created `m0.out`,
+even if the file is empty. Check FAM’s return code immediately too.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out SEDMOD.EXE -n "*"/^[^,]**,ERR,/p*"  "
+ALUDE <DH0:m0.out >DH0:m1.out FAM.COM /C, "\F2  "
+```
+
+Open `DH0:m1.out`. The 32-byte intermediate file contains the second
+and fourth records. The final 12 bytes are `disk\r\nwire\r\n`.
+For a no-match control, change the two `,ERR,` strings to `,OK,` and
+leave `ERR cleared` and `ERROR` intact. This 69-byte input yields two
+fresh empty files. Both commands return zero for both inputs.
+
+At `585f3d0` the host, 68000 vamos and the stock A500 emulator matched
+both FreeDOS stages. The control boot verified the command tails and
+71/32 and 69/0 input echoes. Each case boot captured two immediate zero
+return bytes and its end marker. The initial setup stopped before boot
+when a script picked the input-file line instead of FAM’s arguments.
+The corrected harness checked both argument strings before boot.

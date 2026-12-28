@@ -39,17 +39,95 @@ static long read_image(const char *path, GuestMemory *memory, size_t program_byt
     return host_read(path, image, count);
 }
 
-static int run_program(const char *path, const uint8_t *tail, size_t length, Workspace *work);
+/* Decimal ASCII only. Bound both the digit count and the accumulated value. */
+static int decimal(const char **text, uint32_t limit, unsigned digits, char end, uint32_t *out)
+{
+    const char *p = *text;
+    uint32_t value = 0;
+    do {
+        if (!digits-- || *p < '0' || *p > '9')
+            return 0;
+        unsigned digit = *p++ - '0';
+        if (value > (limit - digit) / 10)
+            return 0;
+        value = value * 10 + digit;
+    } while (*p != end);
+    *text = p + 1;
+    *out = value;
+    return 1;
+}
+
+static int parse_entry(DosEntry *entry, const char *text)
+{
+    int file = text[0] == 'F';
+    if ((!file && text[0] != 'D') || text[1] != ':')
+        return 0;
+    text += 2;
+    uint32_t parent;
+    if (!decimal(&text, DOS_ENTRY_LIMIT, 2, ':', &parent))
+        return 0;
+    entry->parent = (uint8_t)parent;
+    entry->attr = file ? 32 : 16;
+    size_t n = 0;
+    while (*text && *text != ':') {
+        if (n == sizeof entry->name - 1)
+            return 0;
+        entry->name[n++] = *text++;
+    }
+    entry->name[n] = 0;
+    entry->size = 0;
+    if (!file)
+        return !*text;
+    if (*text++ != ':')
+        return 0;
+    return decimal(&text, UINT32_MAX, 10, 0, &entry->size);
+}
+
+static bool reserved(const char *arg)
+{
+    return !strncmp(arg, "--dos=", 6) || !strcmp(arg, "--catalog") || !strcmp(arg, "--");
+}
+
+static int run_program(const char *path, const uint8_t *tail, size_t length, Workspace *work,
+                       const ComConfig *config);
 
 int main(int argc, char **argv)
 {
     uint8_t tail[COM_TAIL_MAX];
     size_t length = 0;
-    if (argc < 2) {
+    ComConfig config = {0};
+    int program = 1;
+    if (program < argc && !strncmp(argv[program], "--dos=", 6)) {
+        const char *value = argv[program++] + 6;
+        if (!strcmp(value, "4.00"))
+            config.version = DOS_400;
+        else if (strcmp(value, "3.30")) {
+            fputs("ALUDE: invalid DOS version\n", stderr);
+            return 10;
+        }
+    }
+    int first = 0, count = 0;
+    if (program < argc && !strcmp(argv[program], "--catalog")) {
+        first = ++program;
+        while (program < argc && strcmp(argv[program], "--"))
+            ++program;
+        count = program - first;
+        if (!count || count > (int)DOS_ENTRY_LIMIT || program == argc) {
+            fputs("ALUDE: invalid catalog\n", stderr);
+            return 10;
+        }
+        ++program;
+    } else if (program < argc && !strcmp(argv[program], "--")) {
+        ++program;
+    } else if (program < argc && reserved(argv[program])) {
+        fputs("ALUDE: invalid option order\n", stderr);
+        return 10;
+    }
+    if (program >= argc) {
         fputs("Usage: ALUDE program.com [arguments ...]\n", stderr);
         return 10;
     }
-    for (int i = 2; i < argc; ++i) {
+    for (int i = program + 1; i < argc; ++i) {
         size_t n = strlen(argv[i]);
         if (n >= sizeof tail - length) { /* also need one leading space */
             fputs("ALUDE: command tail exceeds 126 bytes\n", stderr);
@@ -70,12 +148,38 @@ int main(int argc, char **argv)
         fputs("ALUDE: cannot allocate startup workspace\n", stderr);
         return 10;
     }
-    int status = run_program(argv[1], tail, length, (Workspace *)scratch.bytes);
+    int status = 10;
+    HostAllocation table = {0};
+    DosDrive drive = {0};
+    if (count) {
+        table = host_ram.try_alloc(RAM_ANY, count * sizeof(DosEntry));
+        if (!table.bytes) {
+            fputs("ALUDE: cannot allocate catalog\n", stderr);
+            goto cleanup;
+        }
+        DosEntry *entries = (DosEntry *)table.bytes;
+        for (int i = 0; i < count; ++i)
+            if (!parse_entry(&entries[i], argv[first + i])) {
+                fputs("ALUDE: invalid catalog\n", stderr);
+                goto cleanup;
+            }
+        drive = (DosDrive){entries, (size_t)count};
+        if (!dos_drive_valid(&drive)) {
+            fputs("ALUDE: invalid catalog\n", stderr);
+            goto cleanup;
+        }
+        config.drive = &drive;
+    }
+    status = run_program(argv[program], tail, length, (Workspace *)scratch.bytes, &config);
+cleanup:
+    if (table.bytes)
+        host_ram.release(table);
     host_ram.release(scratch);
     return status;
 }
 
-static int run_program(const char *path, const uint8_t *tail, size_t length, Workspace *work)
+static int run_program(const char *path, const uint8_t *tail, size_t length, Workspace *work,
+                       const ComConfig *config)
 {
     RamSettings settings;
     if (!load_settings(&settings, work))
@@ -98,8 +202,8 @@ static int run_program(const char *path, const uint8_t *tail, size_t length, Wor
     int (*take_break)(void) = NULL;
 #endif
     if (size >= 0)
-        result = com_run(&memory, allocation.size - ENV_BYTES, (size_t)size, tail, length,
-                         work->pairs, take_break);
+        result = com_run_configured(&memory, allocation.size - ENV_BYTES, (size_t)size, tail, length,
+                                    work->pairs, take_break, config);
     host_ram.release(allocation);
     if (size < 0) {
         fputs("ALUDE: cannot read program\n", stderr);

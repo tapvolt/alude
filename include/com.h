@@ -127,6 +127,9 @@ typedef struct {
     size_t count;
 } DosDrive;
 
+/* Validate a non-NULL metadata table before allocating guest memory. */
+int dos_drive_valid(const DosDrive *drive);
+
 /* NULL keeps the default empty drive. Invalid tables fail before guest startup. */
 ComResult com_run_with_drive(GuestMemory *memory, size_t program_bytes, size_t size,
                              const uint8_t *tail, size_t length, DosVector pairs[DOS_VECTOR_COUNT],

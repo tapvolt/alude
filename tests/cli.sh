@@ -336,6 +336,27 @@ segments="$psp_segment$psp_segment$psp_segment$psp_segment"
 environment='\0377\0001' # FF 01: environment pointer at PSP:002C
 check_output "$segments$launch_end$environment" build/test-segments.com
 check_probe_line build/test-drive.com 'DRIVE OK'
+check_output '4.00\r\nLOGS\r\n  ERR.TXT\r\n  OK\r\n' --dos=4.00 --catalog D:0:LOGS F:1:ERR.TXT:42 F:1:OK:4294967295 -- build/test-catalog.com < /dev/null
+check_output '3.30\r\nLOGS\r\n' --catalog D:0:LOGS -- build/test-catalog.com < /dev/null
+check_output '4.00\r\n' --dos=4.00 build/test-catalog.com
+check_output '3.30\r\n' --dos=3.30 -- build/test-catalog.com
+check_output '3.30\r\n' build/test-catalog.com
+check_output "\012 --catalog\r1$launch_end" -- build/test-psp.com --catalog
+check_output "\012 --catalog\r1$launch_end" --dos=4.00 --catalog D:0:X -- build/test-psp.com --catalog
+for row in D:1:X D:0:CON D:0:.. D:0:a F:0:A:4294967296 F:0:A:-1 D:0:X:1 F:0:X: D:0:A/B; do
+    check 10 --catalog "$row" -- build/test-catalog.com
+    grep -F 'invalid catalog' "$tmp/out" >/dev/null
+done
+check 10 --catalog D:0:X F:0:X:0 -- build/test-catalog.com
+check 10 --catalog F:0:X:0 D:1:Y -- build/test-catalog.com
+check 10 --catalog D:0:X build/test-catalog.com
+check 10 --catalog -- build/test-catalog.com
+check 10 --dos=4.01 build/test-catalog.com
+check_output '--dos=4.00 --catalog --\r\n' "$args" --dos=4.00 --catalog --
+printf 'LOGS on stdin only' > "$tmp/redirect"
+check_output '4.00\r\nLOGS\r\n  ERR.TXT\r\n' --dos=4.00 --catalog D:0:LOGS F:1:ERR.TXT:42 -- build/test-catalog.com < "$tmp/redirect"
+check_output '4.00\r\n' --dos=4.00 build/test-catalog.com < "$tmp/redirect"
+check 10 --dos=4.00 --dos=3.30 build/test-catalog.com
 check_probe_line build/test-ss-store-byte.com 'SS BYTE OK'
 check_probe_line build/test-ss-byte-load.com 'SS BYTE LOAD OK'
 check_probe_line build/test-ss-load.com 'SS LOAD OK'
@@ -699,11 +720,19 @@ Usage: ALUDE program.com [arguments ...]
 ALUDE: command tail exceeds 126 bytes
 ALUDE: command tail contains CR or LF
 ALUDE: command tail contains CR or LF
+ALUDE: invalid DOS version
+ALUDE: invalid catalog
 ALUDE: cannot allocate startup workspace
+ALUDE: cannot allocate catalog
+ALUDE: invalid catalog
+ALUDE: invalid catalog
+ALUDE: test.cfg: cannot read settings
 ALUDE: test.cfg: cannot read settings
 ALUDE: test.cfg:2: MinRAM exceeds MaxRAM
 ALUDE: test.cfg: settings exceed 1024 bytes
 ALUDE: cannot allocate guest RAM; free memory or check MinRAM and SystemReserve
+ALUDE: cannot allocate guest RAM; free memory or check MinRAM and SystemReserve
+ALUDE: cannot read program
 ALUDE: cannot read program
 ALUDE: cannot read program
 ALUDE: MZ executable not supported (IP=0000, value=00)

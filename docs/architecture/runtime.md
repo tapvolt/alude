@@ -1,9 +1,25 @@
 # First COM execution path
 
-1. `src/main.c` accepts `ALUDE program.com [arguments ...]`. Only `argv[1]` names the program. The CLI validates the entire command tail before [optional host settings discovery](conventional-ram.md#discovery). It [acquires conventional RAM](#host-allocation), clears the successful allocation, maps it at linear `01FF0h` and borrows a [checked destination](guest-memory.md#one-translation-for-every-access) at `0200:0100` for `host_read`. The loader takes the smaller of 155,499 bytes and the mapped program block after the PSP. This linear span includes a probe byte. A full read is rejected even when RAM sets the limit. No seek or second image allocation is required. A failed check skips the host read. Either check or read failure returns status 10 without execution. No guest operation takes a path. For files the POSIX adapter uses stdio; the Amiga adapter uses native DOS `Open`/`Read`/`Close`.
+1. `src/main.c` accepts `ALUDE program.com [arguments ...]`. The [optional prefix](../../README.md#supply-a-guest-directory-catalog) ends before the program operand. Only that operand names the program. The CLI validates the entire command tail before [optional host settings discovery](conventional-ram.md#discovery). It [acquires conventional RAM](#host-allocation), clears the successful allocation, maps it at linear `01FF0h` and borrows a [checked destination](guest-memory.md#one-translation-for-every-access) at `0200:0100` for `host_read`. The loader takes the smaller of 155,499 bytes and the mapped program block after the PSP. This linear span includes a probe byte. A full read is rejected even when RAM sets the limit. No seek or second image allocation is required. A failed check skips the host read. Either check or read failure returns status 10 without execution. No guest operation takes a path. For files the POSIX adapter uses stdio; the Amiga adapter uses native DOS `Open`/`Read`/`Close`.
 2. `src/dos/com.c` receives the same `GuestMemory`, the explicit program block byte count, image length and separate command tail. `com_start` accepts 1–65,278 bytes for COM and up to 155,498 for MZ, checking for MZ/ZM (see [MZ startup](#bounded-mz-startup) for the MZ branch) with two guest byte reads only when both bytes are in the image. COM has no magic number: this is a size and format gate, not proof of valid code. After validating the tail, it borrows the full 64 KiB window at `0200:0000` and the [environment](#dos-environment) at `01FF:0000`. It validates the [program extent](conventional-ram.md#from-a-successful-allocation-to-a-dos-program) and [both blocks](guest-memory.md#dos-accounting-not-protection) owned by PSP `0200h`, checking that the exclusive program end fits a word before changing any bytes. It fills the environment, clears the PSP, writes `CD 20`, the validated end at `0002h` (for COM, `00 12` at 72 KiB and `00 A0` at 640 KiB), the environment segment at `002Ch` and the counted tail. It preserves the image and zeros the rest of the window including the return word, leaving any extra RAM and guards untouched. Only then does it set CS=DS=ES=SS=`0200h`, IP=`0100h`, SP=`FFFEh`, FLAGS=`0202h` (IF set, DF clear) and all remaining general registers to zero. Setup failure leaves the map contents, CPU and block table unchanged and prevents execution. No relocations.
 3. `com_run` owns the table until it returns. Guest writes to the PSP do not change ownership. The guest can [resize its program and owned auxiliary blocks](#program-block-resize) and allocate auxiliary blocks. Guest free remains unsupported. `com_run` passes only the map, not the table, to `cpu_run_sliced` with [unavailable display geometry](guest-memory.md#unavailable-display-geometry) on entry and after each returning interrupt. The interpreter uses [checked logical addresses](guest-memory.md#access-and-commit-order), including for odd little-endian words. It makes no OS calls and never borrows guest bytes. The loader uses file length for validation and zero-fill. The CPU sees the map, not the file length. Copied or modified instructions can execute anywhere in the [COM segment](#execution-bounds). The initial-stack `RET` still reaches the PSP's `INT 20h`. Each COM run has a [one-million-unit execution budget](#execution-bounds), retained across intercepted interrupts. It bounds guest work, not time blocked in host I/O. See [instruction coverage](instruction-coverage.md).
 4. INT 1Ah, 20h and 21h are intercepted. Other explicit software interrupts can enter [installed guest handlers](#guest-interrupt-vectors). INT 1Ah/AH=00h returns [fixed BIOS ticks](#fixed-bios-ticks). INT 20h returns 0 and INT 21h/AH=4Ch returns AL. INT 21h/AH=1Ah and AH=2Fh set and query the [disk transfer address](#disk-transfer-address). AH=4Eh and AH=4Fh default to [no more files](#empty-file-searches). INT 21h/AH=30h returns the [guest DOS version](#dos-version), AH=19h/47h report the [current drive and directory](#current-drive-and-directory) and AH=25h/35h set and get [guest interrupt vectors](#guest-interrupt-vectors). [Input](../../src/dos/input.c) and [output](../../src/dos/output.c) use the same map as the CPU. AH=3Eh/45h/46h manage [stream handles](#redirected-stream-handles). AH=3Fh reads [counted stdin](#counted-stdin). AX=4201h can [reposition redirected input](#relative-input-position). AH=02h writes DL and returns it in AL. AH=09h reads DS:DX bytewise until the first `$`, without wrapping at `FFFFh`. Reaching the mapping or offset limit first gives `unterminated DOS string` with no output. Only after finding `$` does it borrow the preceding bytes for one write (none for empty text) and return `$` in AL on success. AH=40h writes [counted stdout](#counted-stdout). Output bytes, including CRLF, are preserved. Errors report the INT's original IP and either AH for a recognised service family or the vector number for an unknown interrupt. Returning calls resume after the INT with the remaining budget.
+
+## Launch options
+
+Both hosts parse the same leading arguments. Recognize `--dos=` with exact
+3.30 or 4.00, then optional `--catalog` and its records ending in `--`.
+A standalone `--` ends option recognition. Other program names retain
+their ordinary interpretation. Tail limits apply only after the program.
+The CLI passes one `ComConfig` to `com_run_configured`. A missing catalog
+selects the empty namespace even with an explicit version.
+
+[Decision 0041](../decisions/0041-cli-catalog.md) bounds each record.
+After the workspace request, allocate a separate table only for a supplied
+catalog. Parse without changing argv and check the borrowed metadata through
+`dos_drive_valid` before settings discovery. Hold the table through RAM
+selection and execution. Release it before the workspace on every return.
+The runtime checks the table again before startup for direct callers.
 
 ## Host allocation
 
@@ -17,7 +33,7 @@ Before mapping, the CLI clears exactly the owned host bytes, not a logical span.
 
 ## PSP command tail
 
-The CLI prefixes each argument from `argv[2]` onwards with one ASCII space, even for an empty string. It checks space for both the separator and argument before each append. CR, LF or more than 126 bytes in total cause status 10 before execution. No quoting, expansion, character conversion, FCB parsing or drive mapping is performed by ALUDE. See [the argument policy](../decisions/0004-command-tail.md).
+The CLI prefixes each argument after the program operand with one ASCII space, even for an empty string. It checks space for both the separator and argument before each append. CR, LF or more than 126 bytes in total cause status 10 before execution. No quoting, expansion, character conversion, FCB parsing or drive mapping is performed by ALUDE. See [the argument policy](../decisions/0004-command-tail.md).
 
 A guest that parses a quoted literal needs actual 22h bytes in its PSP.
 The [FIND controls](../research/msdos-2.md#how-to-preserve-the-quotes) show
@@ -66,7 +82,7 @@ own guest range before use.
 
 ## Empty file searches
 
-With ordinary `com_run` and both CLIs, INT 21h/AH=4Eh (Find First) and AH=4Fh (Find Next) set CF and return
+With ordinary `com_run` and both CLIs without a catalog, INT 21h/AH=4Eh (Find First) and AH=4Fh (Find Next) set CF and return
 AX=0012h (DOS error 18, no more files). The guest namespace has no searchable
 entries. Find Next gives the same result even before Find First. Each call
 costs one INT unit and preserves every other register and flag.
@@ -105,7 +121,7 @@ See [the cursor decision](../decisions/0039-read-only-search.md).
 
 ## Mapped working directory
 
-With a validated drive, each `com_run_with_drive` starts at the root of C.
+With a validated drive, each mapped run starts at the root of C.
 INT 21h/AH=3Bh reads DS:DX up to 68 bytes including NUL without wrapping.
 An optional `C:` prefix selects this drive. An initial backslash selects
 root. Otherwise start in the current directory. For example, `C:SUB`
@@ -133,7 +149,7 @@ The C entry point [com_run_configured](../../include/com.h) copies a
 [per-run version choice](../decisions/0040-dos-version-profile.md) before
 startup. `DOS_400` returns AX=`0004h` for every AL with the same BX, CX,
 flags and budget policy. A NULL configuration, zero initialization,
-`DOS_330`, `com_run`, `com_run_with_drive` and the CLI retain 3.30.
+`DOS_330`, `com_run`, `com_run_with_drive` and the CLI without `--dos=4.00` retain 3.30.
 Either choice works with or without a validated drive. An unknown version
 returns `invalid DOS version` before startup or the first break poll.
 The version affects only this query. The loader still zeroes PSP:0040h,
@@ -142,7 +158,7 @@ path. The query never refreshes those bytes.
 
 ## Current drive and directory
 
-By default both queries report a [fixed guest `C:\`](../decisions/0023-guest-drive.md), independent of the host, program filename and any edits to the environment. Neither maps a drive or accepts a path. Each INT costs one unit and returning calls resume past it with the remaining budget.
+By default both queries report a [fixed guest `C:\`](../decisions/0023-guest-drive.md), independent of the host, program filename and any edits to the environment. The default queries do not map a host drive or accept a path. Each INT costs one unit and returning calls resume past it with the remaining budget.
 
 - INT 21h/AH=19h sets only AL to 2 (zero-based C:), preserving AH and all FLAGS. No guest data access.
 - INT 21h/AH=47h uses only DL: 0 selects the default drive, 3 explicitly selects C: (one-based). All other values return AX=15 (invalid drive) with CF set **before** checking the destination.

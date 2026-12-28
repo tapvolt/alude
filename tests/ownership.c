@@ -10,7 +10,8 @@ int alude_main(int argc, char **argv);
 static uint8_t storage[1 + 647184 + 1];
 static uint8_t *const backing = storage + 1;
 static size_t available, acquired;
-static uint8_t *scratch;
+static uint8_t *scratch, *catalog;
+static bool fail_catalog;
 static bool short_block;
 static const char *document;
 static long document_size;
@@ -56,6 +57,15 @@ static HostAllocation try_alloc(RamClass memory, size_t size)
         assert(scratch);
         return (HostAllocation){scratch, size};
     }
+    if (size == sizeof(DosEntry)) {
+        expect('T');
+        assert(!catalog);
+        if (fail_catalog || size > available)
+            return (HostAllocation){0};
+        catalog = malloc(size);
+        assert(catalog);
+        return (HostAllocation){catalog, size};
+    }
     expect('A');
     if (size > available)
         return (HostAllocation){0};
@@ -67,6 +77,13 @@ static HostAllocation try_alloc(RamClass memory, size_t size)
 
 static void release(HostAllocation allocation)
 {
+    if (allocation.bytes == catalog) {
+        expect('t');
+        assert(catalog && !acquired && scratch && allocation.size == sizeof(DosEntry));
+        free(catalog);
+        catalog = NULL;
+        return;
+    }
     if (allocation.bytes == scratch) {
         expect('s');
         assert(scratch && !acquired && allocation.size == 1026);
@@ -128,7 +145,7 @@ static void check(char **args, int status, const char *calls)
         ++argc;
     expected = calls;
     assert(alude_main(argc, args) == status);
-    assert(!*expected && !acquired && !scratch);
+    assert(!*expected && !acquired && !scratch && !catalog);
 }
 
 int main(void)
@@ -142,10 +159,19 @@ int main(void)
     check((char *[]){"ALUDE", "test.com", "a\rb", NULL}, 10, "");
     check((char *[]){"ALUDE", "test.com", "a\nb", NULL}, 10, "");
 
+    char *mapped[] = {"ALUDE", "--dos=4.00", "--catalog", "D:0:LOGS", "--", "test.com", NULL};
+    check((char *[]){"ALUDE", "--dos=5.00", "test.com", NULL}, 10, "");
+    check((char *[]){"ALUDE", "--catalog", "D:0:X", NULL}, 10, "");
     available = 1025;
     check(args, 10, "S"); /* Workspace unavailable before config or guest RAM. */
     available = 1026;
+    fail_catalog = true;
+    check(mapped, 10, "STs");
+    fail_catalog = false;
+    check((char *[]){"ALUDE", "--catalog", "F:0:NUL:1", "--", "test.com", NULL}, 10, "STts");
+    check((char *[]){"ALUDE", "--catalog", "D:1:X", "--", "test.com", NULL}, 10, "STts");
     document_size = -1; /* Read error. */
+    check(mapped, 10, "STCts");
     check(args, 10, "SCs");
     static const char malformed[] = "MaxRAM=256\nMinRAM=257";
     document = malformed;
@@ -162,12 +188,14 @@ int main(void)
     document = bounds;
     document_size = sizeof bounds - 1;
     available = 253967;
+    check(mapped, 10, "STCAAts");
     check(args, 10, "SCAAs");
     available = 253968;
     short_block = true; /* The complete PSP segment is unavailable. */
     check(args, 10, "SCAAFs");
     short_block = false;
     image = NULL;
+    check(mapped, 10, "STCAARFts");
     check(args, 10, "SCAARFs");
     image = "MZ";
     check(args, 10, "SCAARFs");

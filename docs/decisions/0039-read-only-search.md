@@ -13,7 +13,7 @@ keep workspace fixed on the 68000. The caller keeps the table immutable and
 outside guest RAM for the call. No entry carries file contents or a host
 path. A future host mapping requires separate containment and link checks.
 
-Keep the CLI on the existing empty namespace. An original COM exercises
+The CLI uses the empty namespace by default. [Decision 0041](0041-cli-catalog.md) permits explicit guest records. An original COM exercises
 the shared API on both test targets. This decision covers only metadata
 enumeration and makes no compatibility claim for an external TREE image.
 

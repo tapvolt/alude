@@ -561,6 +561,7 @@
 - [x] Exercise [read-only C drive metadata](docs/architecture/runtime.md#read-only-c-drive-fixture) with a [synthetic COM](tests/fixtures/test-drive-search.asm) switching DTAs between root and nested searches.
 - [x] Resolve relative `*.*` and [change the working directory](docs/architecture/runtime.md#mapped-working-directory) within a per-run metadata fixture. Resume a parent search after visiting a child and report an absent volume label.
 - [x] Select a [DOS 4.00 AH=30h reply](docs/decisions/0040-dos-version-profile.md) for a single C launch with or without directory metadata. Keep 3.30 as the CLI default.
+- [x] Supply [C: records and an optional DOS version](README.md#supply-a-guest-directory-catalog) through both CLIs, with a synthetic redirected report.
 - [ ] Compare Microsoft TREE with an independent DOS reference once the program and required services are available.
 
 ## Later, not implemented

@@ -105,6 +105,9 @@ echo 'Kickstart 1.3 CLI smoke test passed without settings'
 new_drive
 cp build/test-psp.com "$dir/drive/PSP.COM"
 cp build/test-stdin.com "$dir/drive/STDIN.COM"
+cp build/test-catalog.com "$dir/drive/CAT.COM"
+printf '4.00\r\nLOGS\r\n  ERR.TXT\r\n' > "$dir/catalog.expected"
+printf '3.30\r\n' > "$dir/default.expected"
 printf 'MinRAM=73\nMaxRAM=73\n' > "$dir/drive/S/ALUDE.cfg"
 printf '\000\r1\100\022' > "$dir/psp.expected" # launch word 1240h
 printf '\006 Amiga\r1\100\022' > "$dir/tail.expected"
@@ -123,9 +126,13 @@ printf '%s\n' 'ALUDE <DH0:multi.in >DH0:tail.txt PSP.COM Amiga' \
     'ALUDE <DH0:empty.in >DH0:empty.out STDIN.COM' \
     'ALUDE <DH0:short.in >DH0:short.out STDIN.COM' \
     'ALUDE <DH0:multi.in >DH0:multi.out STDIN.COM' \
+    'ALUDE <DH0:empty.in >DH0:cat.out --dos=4.00 --catalog D:0:LOGS F:1:ERR.TXT:42 -- CAT.COM' \
+    'ALUDE >DH0:default.out CAT.COM' \
     'ALUDE >DH0:psp.txt PSP.COM' \
     > "$dir/drive/S/Startup-Sequence"
 boot psp
+cmp "$dir/catalog.expected" "$dir/drive/cat.out"
+cmp "$dir/default.expected" "$dir/drive/default.out"
 cmp "$dir/tail.expected" "$dir/drive/tail.txt"
 cmp "$dir/psp.expected" "$dir/drive/none.txt"
 for name in empty short multi; do

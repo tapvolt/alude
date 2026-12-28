@@ -28,7 +28,7 @@ DF1:ALUDE DF1:SUM.COM
 | Programs | 16-bit `.COM` files up to 65,278 bytes. [Bounded MZ files](docs/architecture/runtime.md#bounded-mz-startup) can occupy up to 155,498 bytes including the header when guest RAM permits. |
 | CPU | A [subset of the 8086](docs/architecture/instruction-coverage.md), including arithmetic, branches, loops, calls, [stack operations including PUSHF and POPF](docs/architecture/runtime.md#es-and-flags-stack-operations), string copies, [directional loads](docs/architecture/runtime.md#directional-loads), [byte stores](docs/architecture/runtime.md#directional-byte-stores) and [byte scans](docs/architecture/runtime.md#directional-byte-scans). |
 | Numeric hardware | ALUDE models an [absent 8087](docs/decisions/0037-absent-coprocessor.md). Programs that assume one is present can silently give incorrect results. |
-| DOS services | Command-line arguments, the [per-run disk transfer address](docs/architecture/runtime.md#disk-transfer-address), [empty CLI searches](docs/architecture/runtime.md#empty-file-searches), a [DOS 3.30 default reply and optional C-only 4.00 reply](docs/architecture/runtime.md#dos-version), [guest drive and directory queries](docs/architecture/runtime.md#current-drive-and-directory), [reading and setting interrupt vectors](docs/architecture/runtime.md#guest-interrupt-vectors), [redirected standard input](docs/architecture/runtime.md#counted-stdin), standard output, [20 launch-local stream slots](docs/architecture/runtime.md#redirected-stream-handles) with close and duplication, and exit codes. [Relative input seek](docs/architecture/runtime.md#relative-input-position) on seekable stdin aliases. The [optional C API](docs/architecture/runtime.md#read-only-c-drive-fixture) can change the guest [working directory](docs/architecture/runtime.md#mapped-working-directory) and enumerate synthetic metadata with relative searches. Guests cannot open named files. |
+| DOS services | Command-line arguments, the [per-run disk transfer address](docs/architecture/runtime.md#disk-transfer-address), [empty searches by default](docs/architecture/runtime.md#empty-file-searches), a [DOS 3.30 default reply and optional 4.00 reply](docs/architecture/runtime.md#dos-version), [guest drive and directory queries](docs/architecture/runtime.md#current-drive-and-directory), [reading and setting interrupt vectors](docs/architecture/runtime.md#guest-interrupt-vectors), [redirected standard input](docs/architecture/runtime.md#counted-stdin), standard output, [20 launch-local stream slots](docs/architecture/runtime.md#redirected-stream-handles) with close and duplication, and exit codes. [Relative input seek](docs/architecture/runtime.md#relative-input-position) on seekable stdin aliases. The [optional catalog](#supply-a-guest-directory-catalog) can change the guest [working directory](docs/architecture/runtime.md#mapped-working-directory) and enumerate synthetic metadata with relative searches. Guests cannot open named files. |
 | BIOS | Only [INT 1Ah/AH=00h](docs/architecture/runtime.md#fixed-bios-ticks). It always reports nominal noon, not a running clock. |
 | Memory | Configurable conventional RAM. Programs can [resize their program and owned auxiliary blocks](docs/architecture/runtime.md#program-block-resize) and [allocate auxiliary blocks](docs/decisions/0033-paragraphs.md). Guest free remains unsupported. Code stays in the 64 KiB COM segment. Programs can load DS and ES for data and [switch SS](docs/architecture/runtime.md#loading-the-stack-segment) for the stack. Each access must fit in mapped guest RAM. |
 | Display and devices | Text output through the host. No PC graphics, sound or direct hardware access. |
@@ -165,6 +165,46 @@ Both examples matched FreeDOS in stock A500 emulation with a 128 KiB guest.
 For a simpler task, [turn tabs into commas](docs/research/everyday-filters.md#convert-a-tab-separated-table-on-an-a500)
 with TRCH and Amiga CLI redirection. Both byte conversion examples matched
 FreeDOS on the stock A500 emulator.
+
+## Supply a guest directory catalog
+
+The default drive is empty. To try a directory search, build the original
+[CAT probe](tests/fixtures/test-catalog.asm) with `make build/test-catalog.com`.
+Copy the resulting file to the current directory as `CAT.COM` on the Amiga
+and put ALUDE on the command path. Use a fresh output file.
+
+```text
+ALUDE >report.txt --dos=4.00 --catalog D:0:LOGS F:1:ERR.TXT:42 -- CAT.COM
+```
+
+The redirected report contains these three lines with CRLF endings.
+
+```text
+4.00
+LOGS
+  ERR.TXT
+```
+
+On the host, run `./build/alude --catalog D:0:LOGS -- build/test-catalog.com`
+to see the default version and an empty directory. The probe prints the first
+root directory and its immediate files in catalog order.
+
+Use `ALUDE [--dos=3.30|--dos=4.00] [--catalog record ... --] program [arguments ...]`.
+The version switch changes only the INT 21h/AH=30h reply. Supply it first.
+A catalog needs 1–64 records followed by a literal `--`. Use `D:parent:NAME`
+for a directory or `F:parent:NAME:size` for a file. Parent 0 means root.
+Count all records from 1 and refer only to earlier directories. Use up to
+two decimal digits for the parent and ten for a size from 0 to 4294967295.
+Use uppercase [short names](docs/architecture/runtime.md#read-only-c-drive-fixture).
+A device name, duplicate sibling, invalid size or path separator rejects
+the launch with status 10.
+
+Use `ALUDE -- --catalog` to run a host program literally named `--catalog`.
+All words after the program go to the ordinary DOS command tail.
+The catalog describes guest C: for one invocation. A record exposes its
+name, attributes and declared size to the guest. It grants no file contents
+or host directory access. Only the program operand names a host image.
+Shell redirection still controls standard input and output.
 
 ## Optional RAM settings
 

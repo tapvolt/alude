@@ -43,6 +43,9 @@ void bios_ticks(Cpu *cpu);
 void dos_current_drive(Cpu *cpu);
 const char *dos_current_directory(Cpu *cpu, GuestMemory *memory);
 
+/* INT 21h/AH=2Fh: return the initial disk transfer address in ES:BX. */
+void dos_get_dta(Cpu *cpu);
+
 /* INT 21h/AH=30h: report the guest DOS version in AX, BX and CX only. */
 void dos_version(Cpu *cpu);
 

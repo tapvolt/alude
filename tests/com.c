@@ -1067,6 +1067,30 @@ static void execution_breaks(DosVector *pairs)
     check_output(NULL, 0);
 }
 
+static void dta_query(DosVector *pairs)
+{
+    for (unsigned al = 0; al < 256; ++al) {
+        Cpu cpu = sentinel;
+        cpu.reg[AX] = 0x2f00 | al;
+        cpu.ds = 0xffff;
+        cpu.es = 0xdead;
+        cpu.reg[BX] = 0xbeef;
+        cpu.flags = al & 1 ? 0xffff : 0x0202;
+        Cpu expected = cpu;
+        expected.es = PSP_SEGMENT;
+        expected.reg[BX] = 0x80;
+        dos_get_dta(&cpu);
+        check_cpu(&cpu, &expected);
+    }
+
+    /* Setting the DTA remains unsupported even after a successful query. */
+    static const uint8_t setter[] = {0xb4, 0x2f, 0xcd, 0x21, 0xb4, 0x1a, 0xcd, 0x21};
+    ComResult result = readonly_run(pairs, setter, sizeof setter);
+    assert(result.error && !strcmp(result.error, "unsupported INT 21h function"));
+    assert(result.ip == COM_ENTRY + 6 && result.value == 0x1a);
+    check_output(NULL, 0);
+}
+
 static void dbcs_query(DosVector *pairs)
 {
     uint8_t other[] = {0xb8, 1, 0x63, 0xcd, 0x21};
@@ -1754,6 +1778,7 @@ int main(void)
     vector_runs(pairs);
     installed_interrupts(pairs);
     execution_breaks(pairs);
+    dta_query(pairs);
     dbcs_query(pairs);
     collation_query(pairs);
     interrupts_after_cli(pairs);
@@ -1780,6 +1805,7 @@ int main(void)
     handle_reset(pairs);
     read_runs(pairs);
     reread_budget(pairs);
+    interrupt_budget(pairs, 0x2f, 0x2f, 0x21);
     interrupt_budget(pairs, 0x19, 0x47, 0x21);
     interrupt_budget(pairs, 0x30, 0x00, 0x1a);
     interrupt_budget(pairs, 0x35, 0x30, 0x21);

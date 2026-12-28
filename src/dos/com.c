@@ -202,6 +202,13 @@ const char *dos_current_directory(Cpu *cpu, GuestMemory *memory)
     return NULL;
 }
 
+void dos_get_dta(Cpu *cpu)
+{
+    /* The initial DTA shares the command tail until DOS supports relocation. */
+    cpu->es = PSP_SEGMENT;
+    cpu->reg[BX] = 0x80;
+}
+
 void dos_version(Cpu *cpu)
 {
     /* DOS 3.30: AL is not a selector. Return the minor version in binary. */
@@ -423,6 +430,10 @@ ComResult com_run(GuestMemory *memory, size_t program_bytes, size_t size,
         }
         if (result.value == 0x25) {
             dos_set_vector(&vectors, &cpu);
+            continue;
+        }
+        if (result.value == 0x2f) {
+            dos_get_dta(&cpu);
             continue;
         }
         if (result.value == 0x30) {

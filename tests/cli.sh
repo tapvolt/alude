@@ -511,6 +511,10 @@ check_probe_line build/test-cs-word-cmp.com 'CS WORD CMP OK'
 check_probe_line build/test-es-word-cmp.com 'ES WORD CMP OK'
 check_probe_line build/test-es-imm-cmp.com 'ES IMM CMP OK'
 check_probe_line build/test-cs-arithmetic.com 'CS MATH OK'
+for probe in build/test-dta.com build/test-dta.exe; do
+    check_output '\000\r' "$probe"
+    check_output '\013 alpha beta\r' "$probe" alpha beta
+done
 check 0 build/test-grant.exe
 test ! -s "$tmp/out"
 check_probe_line build/test-es-add-byte.com 'ES BYTE ADD OK'

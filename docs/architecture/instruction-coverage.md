@@ -41,7 +41,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Signed word multiplication](runtime.md#signed-word-multiplication) | Bare one-operand `IMUL r/m16` (`F7 /5`), eight registers and 24 memory forms. DX:AX receives the full product. |
 | [Signed word division](runtime.md#signed-word-division) | Unprefixed `IDIV r/m16` (`F7 /7`), eight register and 24 memory forms. AX receives the signed quotient and DX the remainder. |
 | [Unsigned word division](runtime.md#unsigned-word-division) | Unprefixed `DIV r/m16` (`F7 /6`) uses DX:AX and a checked register or memory divisor. The SS override `36 F7 /6` selects a checked SS word in all 24 memory forms. Divide errors stop before writing either result. |
-| [SORT arithmetic](runtime.md#sort-startup-arithmetic) | Register ADC byte (`10`), NOT byte (`F6 /2`), unsigned MUL AX by r/m16 (`F7 /4`, register or memory), SBB r/m16,imm8 (`83 /3`), SBB r16,r/m16 (`1B /r`) and SBB r/m16,r16 (`19 /r`) |
+| [SORT arithmetic](runtime.md#sort-startup-arithmetic) | Register ADC byte (`10`), NOT byte (`F6 /2`), unsigned MUL AX by r/m16 (`F7 /4`, register or memory), SBB r8,r/m8 (`1A /r`, bare register destination), SBB r/m16,imm8 (`83 /3`), SBB r16,r/m16 (`1B /r`) and SBB r/m16,r16 (`19 /r`) |
 | [DOS display data](guest-memory.md#unavailable-display-geometry) | The [display probe](../../tests/fixtures/display.asm) reads column and page-size values through ES. CPU-only tests retain strict mapping by default. |
 | ES memory override | `26` with direct `MOV AL,ES:moffs8` (`A0 iw`), `MOV AX,ES:moffs16` (`A1 iw`), `MOV ES:moffs8,AL` (`A2 iw`) and `MOV ES:moffs16,AX` (`A3 iw`), ADD (`01`), [ADD r8,ES:m8](runtime.md#es-byte-addition) (`02`, memory only), [ADD r16,ES:m16](runtime.md#es-word-addition) (`03`, memory only), MOV (`88`, `89`, `8A`, `8B`, `8C /0` and `8C /3` memory-only ES and DS stores, `8E /0` memory-only ES load through old ES, `C6 /0`, `C7 /0`), OR (`0B`), [SUB r16,ES:m16](runtime.md#es-word-subtraction) (`2B`, memory only), LES (`C4`) and memory-only near CALL (`FF /2`), far CALL (`FF /3`) and PUSH (`FF /6`) |
 | [Memory POP](runtime.md#popping-a-word-into-memory) | Unprefixed `POP m16` (`8F /0`, `mod` ≠ `11b`), DS or BP-based SS destination only |
@@ -247,6 +247,11 @@ carry still set. The DS decoy remains 55h. The second DEC uses odd ES:[BP]
 to turn 80h into 7Fh with overflow set and carry clear.
 
 The [ES increment probe](../../tests/fixtures/test-es-inc.asm) uses `26 FE 07` to increment zero with carry set, then increments FFh through BP with carry clear. It then executes `26 FF 47 0C` at `0142h` with carry set and `26 FF 46 02` at `0155h` with carry clear. The odd ES words change from zero to one and FFFFh to zero respectively. At `018Dh`, `26 FF 4F 04` decrements zero to FFFFh and takes JS with CF set. At `019Fh`, `26 FF 4E 00` decrements one to zero with CF clear. It checks CF, ZF, the DS and SS decoys and the surrounding bytes before printing `ES INC OK` plus CRLF.
+
+The [byte SBB probe](../../tests/fixtures/test-sbb-byte.asm) executes
+`1A C0` at 0105h after NEG AL sets carry. AX becomes 5AFFh. It checks
+signed overflow with AH minus AL and a borrowed FFh from DS:BX that
+leaves AL zero with carry set. Success prints `SBB BYTE OK` and CRLF.
 
 The [byte ADC source probe](../../tests/fixtures/test-adc-byte-source.asm) uses explicit register-direction bytes at `0104h` (`12 FB`) and `0116h` (`12 E0`). With carry set, BH changes from 7Fh to 80h with overflow and AH wraps from FFh to zero with carry. `12 76 FE` at `0129h` adds the odd SS byte 0Fh and carry to DH=F0h, keeping DL=5Ah and the source intact. The DS decoy is 80h. Success prints `ADC BYTE OK` plus CRLF.
 

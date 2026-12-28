@@ -1257,7 +1257,15 @@ Unprefixed `19 /r` takes a word register source and a register or memory destina
 Read the entire destination through checked RAM before changing flags and write
 the low word back at the original address. BP forms use SS and others use DS.
 Synthetic display reads cannot supply a writable operand. A partial word faults
-without changing either byte, flags or registers. `18` and `1A` remain unsupported.
+without changing either byte, flags or registers. Bare `1A /r` subtracts a byte register or checked memory byte and the
+incoming borrow from a byte register. Sample both bytes and the effective
+address before writing, including aliases such as AL,AL or BL,[BX].
+BP forms select SS, other addresses DS. A mapped byte at FFFFh is valid.
+Only the destination byte and CF, PF, AF, ZF, SF and OF change. Equal
+operands give 00h with CF clear or FFh with CF set according to incoming CF.
+One unit covers the 2–4 bytes. Missing encoding bytes give `CPU_FETCH`,
+unmapped sources give `CPU_MEMORY`, both with original IP, registers,
+flags and memory intact. Opcode `18` remains unsupported.
 `1B /r` takes a register destination and a register or checked memory word
 through SS for BP forms and DS otherwise. Read the source before updating
 the register or flags. A truncated displacement gives `CPU_FETCH` and an

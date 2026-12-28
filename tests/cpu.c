@@ -8036,7 +8036,13 @@ static void split_faults(void)
         {{0x18}, 1, 0x303, 1, CPU_UNSUPPORTED},
         {{0x19, 0x6e, 0}, 3, 0x303, 0x3202, CPU_MEMORY},
         {{0x19, 0x06, 1, 3}, 4, 0x303, 0x1202, CPU_MEMORY},
-        {{0x1a}, 1, 0x303, 1, CPU_UNSUPPORTED},
+        {{0x1a}, 1, 0x303, 1, CPU_FETCH},
+        {{0x1a, 0x7e}, 2, 0x303, 2, CPU_FETCH},
+        {{0x1a, 0x06, 1}, 3, 0x303, 3, CPU_FETCH},
+        {{0x1a, 0x7e, 0}, 3, 0x303, 0x3201, CPU_MEMORY},
+        {{0x1a, 0x06, 1, 3}, 4, 0x303, 0x1201, CPU_MEMORY},
+        {{0x26, 0x1a}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x36, 0x1a}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0xf6, 0x46, 0, 1}, 4, 0x303, 0x3201, CPU_MEMORY},
         {{0xf6, 0x06, 1, 3, 1}, 5, 0x303, 0x1201, CPU_MEMORY},
         {{0xf6, 0xc8}, 2, 0x303, 2, CPU_UNSUPPORTED},
@@ -13208,6 +13214,71 @@ static void adc_word_sources(void)
     check_cpu(&cpu, &expected);
 }
 
+static void sbb_byte_sources(void)
+{
+    static const struct {
+        uint8_t modrm, reg;
+        uint16_t before, carry, after, flags;
+    } cases[] = {
+        {0xc0, AX, 0x5aff, 1, 0x5aff, 0x095}, /* AL,AL */
+        {0xff, BX, 0x8001, 0, 0x0001, 0x044}, /* BH,BH */
+        {0xe0, AX, 0x807f, 1, 0x007f, 0x854}, /* AH,AL */
+        {0xc4, AX, 0xff00, 1, 0xff00, 0x055}, /* AL,AH */
+        {0xf1, DX, 0x10ab, 1, 0x0fab, 0x014}, /* DH,CL */
+        {0xcb, CX, 0xa57f, 0, 0xa580, 0x881}  /* CL,BL */
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        Cpu cpu = copy_cpu;
+        cpu.reg[BX] = 0x45ff;
+        cpu.reg[cases[i].reg] = cases[i].before;
+        cpu.flags = 0xfffe | cases[i].carry;
+        segment[COM_ENTRY] = 0x1a;
+        segment[COM_ENTRY + 1] = cases[i].modrm;
+        check_adc(cpu, cases[i].reg, 2, cases[i].after, cases[i].flags);
+    }
+
+    for (unsigned reg = 0; reg < 8; ++reg) {
+        for (unsigned borrow = 0; borrow < 2; ++borrow) {
+            Cpu cpu = copy_cpu;
+            cpu.reg[reg & 3] = 0x5a81;
+            cpu.flags = 0x0602 | borrow;
+            segment[COM_ENTRY] = 0x1a;
+            segment[COM_ENTRY + 1] = 0xc0 + 9 * reg;
+            uint16_t result = reg < 4 ? (borrow ? 0x5aff : 0x5a00)
+                                      : (borrow ? 0xff81 : 0x0081);
+            check_adc(cpu, reg & 3, 2, result, borrow ? 0x095 : 0x044);
+        }
+    }
+
+    /* Read the source through the original BX, or SS for BP forms. */
+    for (unsigned bp = 0; bp < 2; ++bp) {
+        GuestMemory map = split_map();
+        Cpu cpu = split_cpu;
+        cpu.reg[BX] = 0x301;
+        cpu.reg[BP] = 0x303;
+        cpu.flags = 0x0603;
+        Cpu expected = cpu;
+        memcpy(segment, bp ? "\x1a\x7e\xfe" : "\x1a\x1f", bp ? 3 : 2);
+        assert(step(&cpu, map) == CPU_BUDGET);
+        expected.ip += bp ? 3 : 2;
+        expected.reg[BX] = bp ? 0xaf01 : 0x03bc;
+        expected.flags = bp ? 0x0697 : 0x0693;
+        check_cpu(&cpu, &expected);
+        check_windows("[Dd]", "[Ee]", "[Ss]");
+    }
+
+    Cpu cpu = copy_cpu;
+    cpu.reg[BX] = 0xffff;
+    cpu.reg[AX] = 0x7e00;
+    cpu.flags = 0x0203;
+    memcpy(wide + COM_ENTRY, "\x1a\x07", 2);
+    wide[0xffff] = 0xff;
+    wide[0] = '!';
+    assert(step(&cpu, wide_map) == CPU_BUDGET);
+    assert(cpu.reg[AX] == 0x7e00 && cpu.flags == 0x0257);
+    assert(wide[0xffff] == 0xff && wide[0] == '!');
+}
+
 static void sbb_word_sources(void)
 {
     static const struct {
@@ -13529,6 +13600,7 @@ int main(void)
     test_byte_immediate();
     sbb_word_destinations();
     adc_word_sources();
+    sbb_byte_sources();
     sbb_word_sources();
     sbb_wrapped_borrow();
     adc_high_byte();

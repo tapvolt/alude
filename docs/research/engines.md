@@ -263,3 +263,16 @@ and a 10,478-byte image. Static inspection left indirect paths unresolved.
 | `tr10.zip` | 23295 | `8ea4a5fbc827af6fc433fee8ffcd4e4269c1aaa4ba2dd62c2f7631ba89700be0` |
 | `WC.EXE` | 10990 | `9d5dacba506414c45f0aaa4ea72f6d7a75782cd8db097ce79e3660e71a82c1b4` |
 | `WC.DOC` | 709 | `a37e094fa591e5c0ec6d474ff48c852c29d85dd9076e05034132f28fc7145eb2` |
+
+## SEDMOD line numbering
+
+[SEDMOD 1.0](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/util/unix/sed/sedmod/sedmod10.zip) is a modified sed.
+The included READ.ME refers to the GPL without specifying a clear version.
+The manual asks distributors to retain authorship and include source
+with the executable. Keep the complete package outside the checkout.
+The [line-number comparison](everyday-filters.md#number-lines-including-blank-lines)
+used the original MZ executable with a 512-byte header, three relocations
+and entry point `0000:2A45`. Indirect branches limit static CPU coverage.
+
+- `sedmod10.zip` (41076 bytes), SHA-256 `04f3be9a81303f5d348cdf53fbb206d1e9ddcbf5d4ca9324e1b3342946c66f35`.
+- `SEDMOD.EXE` (22575 bytes), SHA-256 `edc8405b892c3e27d7439e664c18bd81ec6cc941304151f5fff697ac66fca672`.

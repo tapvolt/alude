@@ -1469,3 +1469,45 @@ let the script continue after a miss and saved the CLI return byte
 immediately after each command. MIXED gave `00 00` and MISS gave
 `01 00`. Both boots reached their final PSP marker. These are emulated
 CLI results with no separate stderr capture or physical hardware test.
+
+## Number lines including blank lines
+
+The [SEDMOD 1.0](engines.md#sedmod-line-numbering) command `=` prints a
+line number on its own line before each input line. Leave automatic
+printing enabled to keep the original text. The blank line in JOBS
+receives number 2. Each new invocation starts at 1.
+
+| Case | Input | FreeDOS output |
+|---|---|---|
+| JOBS | `open\r\n\r\nclose\r\n` | `1\r\nopen\r\n2\r\n\r\n3\r\nclose\r\n` |
+| ONE | `OK 42\r\n` | `1\r\nOK 42\r\n` |
+
+On the first host build `2ec145f`, JOBS stopped at IP 281Eh. The next two
+builds (`cae1a46`, `1884665`) stopped at 372Bh and 47FFh respectively.
+Each returned 10 with empty stdout, so ONE was skipped each time.
+Inspection of the pinned executable at those offsets identified a load
+of ES through SS, a byte decrement through ES and a byte exchange with
+memory. All three changes use shared 8086 instruction handlers.
+
+At `a4966e0` both the native host and 68000 vamos (2 MiB) matched the
+FreeDOS outputs of 24 and 10 bytes with status zero and empty stderr
+at 128 KiB guest RAM. The command tail probe gave `04 20 3D 20 20 0D 31 00 20`.
+Input echoes matched all 15 and 7 bytes.
+
+### Amiga CLI example
+
+Set `MinRAM=128` and `MaxRAM=128` on separate lines in `S:ALUDE.cfg`.
+Place the utility in the current directory on a disposable writable drive.
+Save one input as `DH0:0.in` using actual CRLF line endings. Keep both
+spaces after the equals sign inside the quotes.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out SEDMOD.EXE "=  "
+```
+
+Read `DH0:m0.out` as alternating numbers and original lines. In FS-UAE
+with Kickstart 1.3, a 68000 and 512 KiB Chip RAM only, a control boot
+verified both argument tails and input echoes. Separate JOBS and ONE
+boots produced the exact FreeDOS bytes, immediate CLI return byte 00
+and a final completion marker. The emulator captured no separate stderr.
+Physical hardware and other editing commands remain untested.

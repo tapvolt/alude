@@ -1661,6 +1661,42 @@ command-tail and input probes passed. Separate boots matched the FreeDOS
 outputs of 9 and 3 bytes. Both immediate CLI return bytes were 00 and
 both boots reached the end marker. The emulator had no separate stderr
 capture. These two short examples cover CRLF-terminated records only.
+### Find errors in a 64-line log
+
+Use `-n` to suppress automatic printing and `/ERR/=` to print the
+one-based line numbers containing `ERR`. These two 258-byte samples
+let you check a match on the last line and a successful empty result.
+
+```python
+from pathlib import Path
+
+prefix = b"OK\r\n" * 31
+Path("report.in").write_bytes((prefix + b"ERR\r\n") * 2)
+Path("clear.in").write_bytes((prefix + b"YES\r\n") * 2)
+```
+
+Set `MinRAM=128` and `MaxRAM=128` on separate lines in `S:ALUDE.cfg`.
+On a fresh test drive, copy either file in binary mode to `DH0:0.in`.
+Run this from the directory containing [SEDMOD](engines.md#sedmod-line-numbering).
+Keep two spaces after the equals sign inside the quotes.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out SEDMOD.EXE -n "/ERR/=  "
+```
+
+Check the CLI return code immediately. Both examples return zero.
+With `report.in`, expect `32\r\n64\r\n` in `m0.out`. With `clear.in`,
+expect a newly created zero-byte file. A missing file fails the check.
+
+At `de571d3` the host and 68000 vamos (2 MiB) matched both FreeDOS
+captures with empty stderr. In FS-UAE, the stock A500 profile below
+passed both command-tail and echo checks. REPORT and CLEAN then matched
+on separate boots with immediate return bytes 00 and completion markers.
+Timing started just before emulator launch and ended after shutdown.
+REPORT took 39.6 seconds and CLEAN took 38.6 seconds including boot and
+teardown.
+The smaller cases leave the longer test below unresolved.
+
 ### Find error lines around byte 4096
 
 These two files have the same length. Each begins with 1,023 copies of

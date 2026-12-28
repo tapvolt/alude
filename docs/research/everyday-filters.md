@@ -1362,3 +1362,60 @@ zero result, then subtracts one from 8000h at an odd BP-based address
 to exercise signed overflow. The interpreter reads the source before
 changing the destination, including when the operand uses that register
 to calculate its own address.
+
+## Count lines, words and characters
+
+Use [WC 1.0](engines.md#redirected-word-count) with redirected stdin and
+no filenames. A line counts when WC sees LF. A final word still counts
+without a terminating newline. Each CRLF contributes one character here.
+
+| Case | Exact input (escaped) | Input bytes | Lines | Words | Characters |
+|---|---|---:|---:|---:|---:|
+| ROWS | `alpha beta\r\n\r\ngamma\r\n` | 21 | 3 | 3 | 18 |
+| FINAL | `A\tB\r\nC D` | 8 | 1 | 4 | 7 |
+
+Use a literal tab for `\t`. FreeDOS returned zero twice. Each output
+contains three right-aligned decimal fields of eight bytes each followed
+by CRLF, for 26 bytes total. To reproduce the three spaces in the DOS
+command tail on the host, pass one argument containing two spaces.
+
+```sh
+./alude WC.EXE '  ' <rows.in >rows.out
+./alude WC.EXE '  ' <final.in >final.out
+```
+
+The first host comparison at `088e359` failed on ROWS. Each build stopped
+on its first mismatch, so FINAL was skipped until ROWS passed.
+
+| Host revision | ROWS stop | IP |
+|---|---|---|
+| `088e359` | Get disk transfer address | `1528h` |
+| `1aced3c` | Set disk transfer address | `1531h` |
+| `9e04d7e` | Find First | `153Bh` |
+| `2cccd22` | POPF | `1547h` |
+
+Each stop returned 10 with empty stdout and a diagnostic on stderr.
+At `ebf6bc9` both cases matched FreeDOS on the host and under 68000
+vamos with 2 MiB. Both used 128 KiB of guest RAM, returned zero and
+had empty stderr. The argument probe produced `03 20 20 20 0D 31 00 20`
+and both input echoes matched. File searches return no matches in the
+empty guest namespace. Named input files remain outside this comparison.
+
+### Run WC on an emulated stock A500
+
+Set `MinRAM=128` and `MaxRAM=128` on separate lines in `S:ALUDE.cfg`.
+Use a fresh writable test drive for each row. Put the utility in the
+current directory and write the exact input bytes to `DH0:0.in`.
+Keep two spaces between the quotes.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out WC.EXE "  "
+```
+
+At `ebf6bc9` a control boot verified the command tail and both input
+echoes. Separate FS-UAE boots for ROWS and FINAL each produced the
+expected 26 bytes in `m0.out`, an immediate Amiga CLI return byte of
+00 and a final PSP marker. The profile used Kickstart 1.3, a 68000 and
+512 KiB Chip RAM with no expansion. There was no separate stderr capture.
+Two setup failures before boot involved the ROM path and shared library
+lookup. Neither launched WC. These results cover emulation only.

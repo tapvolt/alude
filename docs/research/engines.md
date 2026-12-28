@@ -248,3 +248,18 @@ the original notices with the external package. We distribute only
 |---|---:|---|
 | awk-20100523-dos.zip | 105579 | `ec855d16ef3357960fdb4d1773ebc91a318d8935a571eab8e5d3ffb0a4926d21` |
 | awk-20100523-dos/awk.exe | 155498 | `4b92ea2248644427537111e9c5c61aebfeb5d1edd17d65cecffeb2e9d76ba57d` |
+
+## Redirected word count
+
+The [FUNET archive](https://ftp.funet.fi/pub/msdos/utilities/textutil/tr10.zip)
+contains Vesa Kolhinen’s WC 1.0. Its WC.DOC permits copying and distribution
+without charge. Keep the archive, manual and executable outside the checkout.
+The [comparison](everyday-filters.md#count-lines-words-and-characters) uses
+only redirected input. The DOS MZ file has a 512-byte header, one relocation
+and a 10,478-byte image. Static inspection left indirect paths unresolved.
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `tr10.zip` | 23295 | `8ea4a5fbc827af6fc433fee8ffcd4e4269c1aaa4ba2dd62c2f7631ba89700be0` |
+| `WC.EXE` | 10990 | `9d5dacba506414c45f0aaa4ea72f6d7a75782cd8db097ce79e3660e71a82c1b4` |
+| `WC.DOC` | 709 | `a37e094fa591e5c0ec6d474ff48c852c29d85dd9076e05034132f28fc7145eb2` |

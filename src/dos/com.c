@@ -368,6 +368,7 @@ ComResult com_run_with_drive(GuestMemory *memory, size_t program_bytes, size_t s
     /* Only this run's bitmap can make a scratch slot visible. */
     DosVectors vectors = {.pairs = pairs};
     DosDta dta = {PSP_SEGMENT, 0x80}; /* Initially shared with the command tail. */
+    uint8_t cwd = 0;
     ComResult result = {0};
     if (!pairs) {
         result.error = "missing DOS vector storage";
@@ -473,9 +474,19 @@ ComResult com_run_with_drive(GuestMemory *memory, size_t program_bytes, size_t s
             dos_get_vector(&cpu, &vectors);
             continue;
         }
+        if (drive && result.value == 0x3b) {
+            dos_chdir(&cpu, memory, drive, &cwd);
+            continue;
+        }
+        if (drive && result.value == 0x47) {
+            result.error = dos_getcwd(&cpu, memory, drive, cwd);
+            if (result.error)
+                return result;
+            continue;
+        }
         if (result.value == 0x4e || result.value == 0x4f) {
             if (drive)
-                dos_search_validated(&cpu, memory, dta, drive);
+                dos_search_validated(&cpu, memory, dta, drive, cwd);
             else
                 dos_no_more_files(&cpu);
             continue;

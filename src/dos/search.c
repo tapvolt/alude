@@ -49,53 +49,134 @@ int dos_drive_valid(const DosDrive *drive)
     return 1;
 }
 
-static int directory(const DosDrive *drive, char *path)
+/* Return the canonical length without drive, leading slash or terminator.
+ * Validation guarantees that every parent step strictly decreases the ID. */
+static unsigned path_length(const DosDrive *drive, unsigned id)
 {
-    unsigned parent = 0;
-    if (path[0] != 'C' || path[1] != ':' || path[2] != '\\')
-        return -1;
-    path += 3;
-    while (strcmp(path, "*.*")) {
-        char *end = strchr(path, '\\');
-        if (!end)
-            return -1;
-        *end = 0;
-        if (!valid_name(path))
-            return -1;
-        unsigned i;
-        for (i = 0; i < drive->count; ++i) {
-            const DosEntry *e = &drive->entries[i];
-            if (e->parent == parent && (e->attr & 16) && !strcmp(path, e->name))
-                break;
-        }
-        if (i == drive->count)
-            return -1;
-        parent = i + 1;
-        path = end + 1;
+    unsigned length = 0;
+    while (id) {
+        const DosEntry *entry = &drive->entries[id - 1];
+        length += strlen(entry->name) + (entry->parent != 0);
+        id = entry->parent;
     }
-    return (int)parent;
+    return length;
 }
 
-void dos_search_validated(Cpu *cpu, GuestMemory *memory, DosDta dta, const DosDrive *drive)
+static int resolve(const DosDrive *drive, unsigned id, char *path, int search)
+{
+    if (path[0] == 'C' && path[1] == ':')
+        path += 2;
+    if (*path == '\\') {
+        id = 0;
+        ++path;
+        if (!*path && !search)
+            return 0;
+    }
+    for (;;) {
+        char *end = strchr(path, '\\');
+        if (!end && search)
+            return !strcmp(path, "*.*") ? (int)id : -1;
+        if (end)
+            *end = 0;
+        if (!strcmp(path, "..")) {
+            if (!id)
+                return -1;
+            id = drive->entries[id - 1].parent;
+        } else if (strcmp(path, ".")) {
+            if (!valid_name(path))
+                return -1;
+            unsigned i;
+            for (i = 0; i < drive->count; ++i) {
+                const DosEntry *entry = &drive->entries[i];
+                if (entry->parent == id && (entry->attr & 16) && !strcmp(path, entry->name))
+                    break;
+            }
+            if (i == drive->count)
+                return -1;
+            id = i + 1;
+            if (path_length(drive, id) > 63)
+                return -1;
+        }
+        if (!end)
+            return (int)id;
+        path = end + 1;
+    }
+}
+
+static int guest_directory(const Cpu *cpu, const GuestMemory *memory, const DosDrive *drive,
+                           unsigned cwd, int search)
+{
+    char path[68];
+    unsigned start = cpu->reg[DX];
+    for (unsigned i = 0; i < sizeof path && start + i <= 0xffff; ++i) {
+        uint8_t b;
+        if (!guest_read8(memory, cpu->ds, start + i, &b) || b > 127)
+            return -1;
+        path[i] = upper((char)b);
+        if (!b)
+            return resolve(drive, cwd, path, search);
+    }
+    return -1;
+}
+
+static void bad_path(Cpu *cpu)
+{
+    cpu->reg[AX] = 3;
+    cpu->flags |= CPU_FLAG_CF;
+}
+
+void dos_chdir(Cpu *cpu, const GuestMemory *memory, const DosDrive *drive, uint8_t *cwd)
+{
+    int index = guest_directory(cpu, memory, drive, *cwd, 0);
+    if (index < 0) {
+        bad_path(cpu);
+        return;
+    }
+    *cwd = (uint8_t)index;
+    cpu->flags &= ~CPU_FLAG_CF;
+}
+
+const char *dos_getcwd(Cpu *cpu, GuestMemory *memory, const DosDrive *drive, unsigned cwd)
+{
+    unsigned number = cpu->reg[DX] & 255;
+    if (number && number != 3) {
+        cpu->reg[AX] = 15;
+        cpu->flags |= CPU_FLAG_CF;
+        return NULL;
+    }
+    unsigned length = path_length(drive, cwd);
+    uint8_t *out;
+    if (!guest_borrow_mut(memory, cpu->ds, cpu->reg[SI], length + 1, &out))
+        return "invalid DOS directory buffer";
+    out[length] = 0;
+    while (cwd) {
+        const DosEntry *entry = &drive->entries[cwd - 1];
+        size_t n = strlen(entry->name);
+        length -= n;
+        memcpy(out + length, entry->name, n);
+        cwd = entry->parent;
+        if (cwd)
+            out[--length] = '\\';
+    }
+    cpu->reg[AX] = 0x0100;
+    cpu->flags &= ~CPU_FLAG_CF;
+    return NULL;
+}
+
+void dos_search_validated(Cpu *cpu, GuestMemory *memory, DosDta dta, const DosDrive *drive,
+                          unsigned cwd)
 {
     unsigned parent, next, dirs;
     uint8_t *record;
     if (!guest_borrow_mut(memory, dta.segment, dta.offset, 43, &record))
         goto invalid;
     if (cpu->reg[AX] >> 8 == 0x4e) {
-        char path[68];
-        unsigned start = cpu->reg[DX];
-        for (unsigned i = 0; ; ++i) {
-            uint8_t b;
-            if (i == sizeof path || start + i > 0xffff ||
-                !guest_read8(memory, cpu->ds, start + i, &b) || b > 127)
-                goto invalid;
-            path[i] = upper((char)b);
-            if (!b)
-                break;
-        }
-        int index = directory(drive, path);
-        if (index < 0 || (cpu->reg[CX] & ~0x31u))
+        int index = guest_directory(cpu, memory, drive, cwd, 1);
+        if (index < 0)
+            goto invalid;
+        if (cpu->reg[CX] == 8)
+            goto exhausted;
+        if (cpu->reg[CX] & ~0x31u)
             goto invalid;
         parent = (unsigned)index;
         next = 0;
@@ -130,6 +211,5 @@ exhausted:
     dos_no_more_files(cpu);
     return;
 invalid:
-    cpu->reg[AX] = 3;
-    cpu->flags |= CPU_FLAG_CF;
+    bad_path(cpu);
 }

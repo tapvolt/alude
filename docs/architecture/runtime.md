@@ -88,7 +88,11 @@ reserved device stems, invalid names and attributes outside read-only (01h),
 directory (10h) and archive (20h). Directory sizes must be zero.
 
 AH=4Eh reads a checked NUL-terminated DS:DX string within 68 bytes including
-NUL. Use `C:\*.*` or `C:\DIR\SUB\*.*` with ASCII case folding. Only CX bits
+NUL. Use a final `*.*` alone or after a directory and backslash. Resolution
+starts at the [per-run directory](#mapped-working-directory) unless rooted.
+CX=0008h alone requests the absent volume label and returns CF set with
+AX=18 decimal for a valid pattern and DTA, preserving the entire record.
+For ordinary enumeration only CX bits
 01h, 10h and 20h are accepted. Files always qualify and 10h adds directories.
 AH=4Fh resumes in table order using the current DTA. The checked 43-byte
 record contains drive 3, parent, next index and directory mask at bytes 0–3,
@@ -99,6 +103,28 @@ or invalid continuation sets CF with AX=18 decimal. Failures preserve the
 DTA bytes. A previous valid cursor can therefore survive a failed Find First.
 See [the cursor decision](../decisions/0039-read-only-search.md).
 
+## Mapped working directory
+
+With a validated drive, each `com_run_with_drive` starts at the root of C.
+INT 21h/AH=3Bh reads DS:DX up to 68 bytes including NUL without wrapping.
+An optional `C:` prefix selects this drive. An initial backslash selects
+root. Otherwise start in the current directory. For example, `C:SUB`
+descends from the current directory and `C:\SUB` starts at root.
+ASCII lowercase folds to uppercase. A single dot stays put. Two dots
+follow one guest parent and fail at root. Empty components, a bare drive
+prefix, other drives, devices, files and unknown names fail with AX=3 and
+CF set. Only root can end in a backslash. Commit the new directory and
+clear CF only after resolving the whole string. Leave AX alone on success.
+Every intermediate directory must fit 63 characters with internal
+backslashes, excluding the drive and leading backslash.
+
+AH=47h returns this uppercase path plus NUL at DS:SI. Validate the exact
+span before storing any byte. Drive selection, invalid buffer handling,
+registers and flags follow the [root query](#current-drive-and-directory).
+Find Next uses the saved DTA parent even after changing directories.
+Neither changing directories nor querying them advances an enumeration.
+A NULL drive retains the CLI behavior, including unsupported AH=3Bh.
+
 ## DOS version
 
 INT 21h/AH=30h ignores incoming AL and reports [DOS 3.30](../decisions/0010-dos-version.md): AL=3 and AH=30 decimal (`1Eh`), so AX=`1E03h`. BH (OEM) and BL:CX (serial) are zero. All other registers, including DX, and the entire FLAGS word are preserved. The query accesses no guest data or host services. The INT costs one unit; execution resumes after the vector with the remaining budget.
@@ -107,11 +133,11 @@ This is a compatibility choice, not a host version. The query neither creates no
 
 ## Current drive and directory
 
-Both queries report a [fixed guest `C:\`](../decisions/0023-guest-drive.md), independent of the host, program filename and any edits to the environment. Neither maps a drive or accepts a path. Each INT costs one unit and returning calls resume past it with the remaining budget.
+By default both queries report a [fixed guest `C:\`](../decisions/0023-guest-drive.md), independent of the host, program filename and any edits to the environment. Neither maps a drive or accepts a path. Each INT costs one unit and returning calls resume past it with the remaining budget.
 
 - INT 21h/AH=19h sets only AL to 2 (zero-based C:), preserving AH and all FLAGS. No guest data access.
 - INT 21h/AH=47h uses only DL: 0 selects the default drive, 3 explicitly selects C: (one-based). All other values return AX=15 (invalid drive) with CF set **before** checking the destination.
-- For a valid drive, write one NUL at live DS:SI using `guest_write8`. DOS excludes the drive and initial backslash, leaving an empty string for root. No padding, SI advance or wrap. A mapped byte at `FFFFh` suffices. Success returns AX=`0100h`, CF clear. Preserve every other register and FLAGS bit on both replies.
+- For the default root, write one NUL at live DS:SI using `guest_write8`. DOS excludes the drive and initial backslash, leaving an empty string for root. No padding, SI advance or wrap. A mapped byte at `FFFFh` suffices. Success returns AX=`0100h`, CF clear. Preserve every other register and FLAGS bit on both replies.
 - An unmapped destination stops with `invalid DOS directory buffer`, status 10, the INT IP and value `47`, without writing or committing a reply.
 
 ## Guest interrupt vectors

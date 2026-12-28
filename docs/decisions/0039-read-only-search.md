@@ -16,3 +16,13 @@ path. A future host mapping requires separate containment and link checks.
 Keep the CLI on the existing empty namespace. An original COM exercises
 the shared API on both test targets. This decision covers only metadata
 enumeration and makes no compatibility claim for an external TREE image.
+
+## Working directory for the mapped fixture
+
+Keep one byte in the run for the current directory. Zero denotes root.
+Use validated decreasing parent indices to resolve `..` and reconstruct
+the path backwards into the fully checked AH=47h buffer. This keeps the
+68-byte input scratch in the parser and avoids recursion, an additional
+path buffer and host directory state. Enforce the 64-byte output limit
+including NUL during descent. A failed change leaves the previous ID
+intact. A switched or copied DTA still selects its original search.

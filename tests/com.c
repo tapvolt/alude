@@ -1804,6 +1804,79 @@ static void console_results(void)
     check_output("X", 1);
 }
 
+static void mapped_directory(DosVector *pairs)
+{
+    DosEntry entries[] = {
+        {"ABCDEFGH.123", 0, 16, 0}, {"ABCDEFGH.123", 1, 16, 0},
+        {"ABCDEFGH.123", 2, 16, 0}, {"ABCDEFGH.123", 3, 16, 0},
+        {"ABCDEFGH.12", 4, 16, 0}, {"A", 5, 16, 0}, {"DECOY", 0, 0, 0}
+    };
+    DosDrive drive = {entries, 7};
+    assert(dos_drive_valid(&drive));
+    static const char full[] = "ABCDEFGH.123\\ABCDEFGH.123\\ABCDEFGH.123\\ABCDEFGH.123\\ABCDEFGH.12";
+    assert(sizeof full == 64);
+    uint8_t ram[160] = {0};
+    GuestMemory map = {ram, sizeof ram, 0, sizeof ram};
+    Cpu cpu = {0};
+    cpu.flags = 0xffff;
+    uint8_t cwd = 0;
+    strcpy((char *)ram, full);
+    dos_chdir(&cpu, &map, &drive, &cwd);
+    assert(cwd == 5 && cpu.flags == 0xfffe);
+    cpu.reg[SI] = 96;
+    cpu.reg[DX] = 0xff03;
+    memset(ram + 96, 0xcc, 64);
+    for (unsigned n = 0; n < 64; ++n) {
+        map.length = 96 + n;
+        Cpu before = cpu;
+        assert(dos_getcwd(&cpu, &map, &drive, cwd));
+        check_cpu(&cpu, &before);
+        for (unsigned j = 96; j < 160; ++j)
+            assert(ram[j] == 0xcc);
+    }
+    cpu.reg[DX] = 4;
+    assert(!dos_getcwd(&cpu, &map, &drive, cwd));
+    assert(cpu.reg[AX] == 15 && cpu.flags == 0xffff);
+    map.length = sizeof ram;
+    cpu.reg[DX] = 0;
+    assert(!dos_getcwd(&cpu, &map, &drive, cwd));
+    assert(!memcmp(ram + 96, full, 64) && cpu.reg[AX] == 0x0100 && cpu.flags == 0xfffe);
+    const char *bad[] = {"A", "C:", "", "D:\\", "C:\\..", "C:\\DECOY", "C:\\CON",
+                         "C:\\LPT1.X", "C:Z:", "\\\\NET", "C:/", "C:\\.\\..", "*.*"};
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; ++i) {
+        strcpy((char *)ram, bad[i]);
+        cpu.reg[AX] = 0x3b00;
+        dos_chdir(&cpu, &map, &drive, &cwd);
+        assert(cwd == 5 && cpu.reg[AX] == 3 && cpu.flags == 0xffff);
+    }
+    memcpy(ram, full, 63);
+    strcpy((char *)ram + 63, "\\*.*");
+    cpu.reg[CX] = 16;
+    cpu.reg[AX] = 0x4e00;
+    dos_search_validated(&cpu, &map, (DosDta){0, 96}, &drive, 0);
+    assert(cpu.flags == 0xfffe && ram[126] == 'A');
+    memset(ram, 'A', 68);
+    ram[68] = 0;
+    dos_chdir(&cpu, &map, &drive, &cwd);
+    assert(cpu.reg[AX] == 3 && cwd == 5);
+    cpu.reg[DX] = 159;
+    ram[159] = '.';
+    dos_chdir(&cpu, &map, &drive, &cwd);
+    assert(cpu.reg[AX] == 3 && cwd == 5);
+    cpu.reg[DX] = 0;
+    strcpy((char *)ram, "C:..");
+    dos_chdir(&cpu, &map, &drive, &cwd);
+    assert(cwd == 4 && cpu.flags == 0xfffe);
+    strcpy((char *)ram, "\\");
+    dos_chdir(&cpu, &map, &drive, &cwd);
+    assert(!cwd && cpu.flags == 0xfffe);
+
+    static const uint8_t change[] = {0xba, 9, 1, 0xb4, 0x3b, 0xcd, 0x21, 0xcd, 0x20, '.', 0};
+    memcpy(bytes + ENV_BYTES + COM_ENTRY, change, sizeof change);
+    ComResult r = com_run_with_drive(&memory, SEGMENT_SIZE, sizeof change, NULL, 0, pairs, NULL, NULL);
+    assert(r.error && r.value == 0x3b);
+}
+
 static void drive_search(DosVector *pairs)
 {
     static const uint8_t image[] = {
@@ -1817,6 +1890,9 @@ static void drive_search(DosVector *pairs)
     memcpy(bytes + ENV_BYTES + COM_ENTRY, image, sizeof image);
     ComResult result = com_run_with_drive(&memory, SEGMENT_SIZE, sizeof image, NULL, 0,
                                           pairs, NULL, &drive);
+    assert(!result.error && !result.value);
+    memcpy(bytes + ENV_BYTES + COM_ENTRY, image, sizeof image);
+    result = com_run_with_drive(&memory, SEGMENT_SIZE, sizeof image, NULL, 0, pairs, NULL, &drive);
     assert(!result.error && !result.value);
     /* Validate before even touching the PSP. */
     entries[4].parent = 5;
@@ -1848,7 +1924,7 @@ static void drive_search(DosVector *pairs)
     Cpu cpu = {0};
     cpu.reg[AX] = 0x4e00;
     strcpy((char *)ram, "C:\\*.*");
-    dos_search_validated(&cpu, &map, dta, &drive);
+    dos_search_validated(&cpu, &map, dta, &drive, 0);
     assert(!(cpu.flags & CPU_FLAG_CF) && ram[85 + 30] == 'Z' && ram[85 + 21] == 1);
     uint8_t saved[43];
     memcpy(saved, ram + 85, 43);
@@ -1857,33 +1933,33 @@ static void drive_search(DosVector *pairs)
     for (size_t i = 0; i < sizeof bad / sizeof bad[0]; ++i) {
         strcpy((char *)ram, bad[i]);
         cpu.reg[AX] = 0x4e00;
-        dos_search_validated(&cpu, &map, dta, &drive);
+        dos_search_validated(&cpu, &map, dta, &drive, 0);
         assert(cpu.reg[AX] == 3 && (cpu.flags & CPU_FLAG_CF) && !memcmp(saved, ram + 85, 43));
     }
     strcpy((char *)ram, "C:\\*.*");
     cpu.reg[AX] = 0x4e00;
-    dos_search_validated(&cpu, &map, (DosDta){0, 86}, &drive);
+    dos_search_validated(&cpu, &map, (DosDta){0, 86}, &drive, 0);
     assert(cpu.reg[AX] == 3 && !memcmp(saved, ram + 85, 43));
     cpu.reg[AX] = 0x4e00;
     cpu.reg[DX] = 127;
     ram[127] = 'C';
-    dos_search_validated(&cpu, &map, dta, &drive);
+    dos_search_validated(&cpu, &map, dta, &drive, 0);
     assert(cpu.reg[AX] == 3 && !memcmp(saved, ram + 85, 42));
     for (unsigned i = 0; i < 43; ++i) {
         map.length = 85 + i;
         cpu.reg[AX] = 0x4f00;
-        dos_search_validated(&cpu, &map, dta, &drive);
+        dos_search_validated(&cpu, &map, dta, &drive, 0);
         assert(cpu.reg[AX] == 3 && !memcmp(saved, ram + 85, 42));
     }
     map.length = sizeof ram;
     cpu.reg[AX] = 0x4e00;
     cpu.reg[DX] = 0;
     cpu.reg[CX] = 8;
-    dos_search_validated(&cpu, &map, dta, &drive);
-    assert(cpu.reg[AX] == 3 && !memcmp(saved, ram + 85, 42));
+    dos_search_validated(&cpu, &map, dta, &drive, 0);
+    assert(cpu.reg[AX] == 18 && (cpu.flags & CPU_FLAG_CF) && !memcmp(saved, ram + 85, 42));
     ram[86] = 255;
     cpu.reg[AX] = 0x4f00;
-    dos_search_validated(&cpu, &map, dta, &drive);
+    dos_search_validated(&cpu, &map, dta, &drive, 0);
     assert(cpu.reg[AX] == 18 && (cpu.flags & CPU_FLAG_CF));
 }
 
@@ -1925,6 +2001,7 @@ int main(void)
     dta_query(pairs);
     empty_search(pairs);
     drive_search(pairs);
+    mapped_directory(pairs);
     dbcs_query(pairs);
     collation_query(pairs);
     interrupts_after_cli(pairs);

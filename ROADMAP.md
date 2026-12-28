@@ -559,6 +559,7 @@
 ## TREE — directory enumeration
 
 - [x] Exercise [read-only C drive metadata](docs/architecture/runtime.md#read-only-c-drive-fixture) with a [synthetic COM](tests/fixtures/test-drive-search.asm) switching DTAs between root and nested searches.
+- [x] Resolve relative `*.*` and [change the working directory](docs/architecture/runtime.md#mapped-working-directory) within a per-run metadata fixture. Resume a parent search after visiting a child and report an absent volume label.
 - [ ] Compare Microsoft TREE with an independent DOS reference once the program and required services are available.
 
 ## Later, not implemented

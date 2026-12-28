@@ -1817,4 +1817,31 @@ and the same emulated A500 with 128 KiB of guest RAM. Every command
 returned zero. The stock startup scripts were identical to the 47-byte
 cases. The input probes echoed 45 bytes for each log and 31 or zero
 bytes for FAM. This checks a complete last record missing its line
-ending. A record cut off partway through a field remains untested.
+ending.
+
+#### Check for an incomplete final field
+
+**A zero exit code does not validate the log.** The same two commands
+can print a partial detail or a blank line for a matching event.
+Compare the filtered records in `m0.out` with the original log before
+treating the report as complete.
+
+Keep the first two MATCH lines and replace the third with the bytes
+shown below. End the file immediately after the last character.
+
+| Case | Final input line | Input bytes | Filtered bytes | Report with CRLF escaped |
+|---|---|---:|---:|---|
+| SHORT | `09:05,ERR,n` | 43 | 29 | `disk\r\nn\r\n` |
+| MISSING | `09:05,ERR` | 41 | 27 | `disk\r\n\r\n` |
+
+SEDMOD copied both matching lines and added CRLF to the last one.
+FAM printed the available third field in SHORT. In MISSING, the second
+comma and the third field were absent. FAM still wrote a second CRLF.
+That blank line is different from the zero-byte CLEAN report above.
+
+At `93c2b4c`, both stages matched FreeDOS on the host, 68000 vamos and
+the emulated 512 KiB A500 with 128 KiB of guest RAM. Both utilities
+returned zero in each case. All three Amiga startup scripts matched
+the earlier 45-byte experiment. The control boot echoed 43 and 41 bytes
+for SEDMOD and 29 and 27 for FAM. Each utility boot recorded both return
+bytes immediately and reached its completion marker.

@@ -512,6 +512,43 @@ The first result is `Warn\t99\r\n`, the second is `Warn,99\r\n`, and
 and the other three letters follow it. This tests a pattern spanning a
 file offset. The utility's internal read sizes were not traced.
 
+### Check the arguments before processing the log
+
+For the 72 KiB sparse example, you can check how the Amiga CLI passes
+the arguments using only ALUDE and the [PSP probe](../../tests/fixtures/psp.asm)
+built by `make test`. Put `test-psp.com` beside ALUDE on your private drive.
+Use fresh filenames. These commands follow the selection-first order.
+Check each return code immediately. Each should be zero.
+
+```text
+ALUDE >DH0:p0.out test-psp.com "Warn  "
+ALUDE >DH0:p1.out test-psp.com \t ",  "
+ALUDE >DH0:p2.out test-psp.com /C, "\F1  "
+```
+
+After a binary transfer, check the three files in their own directory with
+Python 3. For the conversion-first order, exchange the first two expected
+tails. When capturing that order, also exchange the arguments after
+`test-psp.com` in the first two commands, keeping the output names fixed.
+The backslashes in these byte strings are literal.
+
+```python
+from pathlib import Path
+
+tails = [rb" Warn  ", rb" \t ,  ", rb" /C, \F1  "]
+for index, tail in enumerate(tails):
+    path = Path(f"p{index}.out")
+    expected = bytes([len(tail)]) + tail + bytes.fromhex("0d 31 00 12")
+    if path.read_bytes() != expected:
+        raise SystemExit(f"Check the arguments and memory setting for {path}")
+print("All three command tails match")
+```
+
+The first byte counts the tail including its leading space. The two final
+spaces belong to that count. The CR and the probe's entry byte 31h follow
+it. The last two bytes encode 1200h, the exclusive end segment for 72 KiB.
+A different memory setting changes those bytes even with identical quoting.
+
 ### Check the report after transfer
 
 Copy `0.in`, `m0.out`, `m1.out` and `m2.out` back together in binary mode.

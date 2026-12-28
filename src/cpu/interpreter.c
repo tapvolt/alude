@@ -97,8 +97,13 @@ static void flags_sub(Cpu *cpu, unsigned a, unsigned b, unsigned result,
         cpu->flags = (uint16_t)((cpu->flags & ~CPU_FLAG_CF) | old_cf);
 }
 
-static uint8_t increment_byte(Cpu *cpu, unsigned value)
+static uint8_t adjust_byte(Cpu *cpu, unsigned value, int decrement)
 {
+    if (decrement) {
+        uint8_t result = (uint8_t)(value - 1u);
+        flags_sub(cpu, value, 1, result, 8, 1);
+        return result;
+    }
     unsigned result = value + 1u;
     flags_add(cpu, value, 1, result, 8, 1);
     return (uint8_t)result;
@@ -843,13 +848,13 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
             return CPU_UNSUPPORTED;
         return test_byte_immediate(cpu, memory, mode, &modrm, prefix == 0x36 ? cpu->ss : cpu->es);
     }
-    if (next == 0xfe) { /* INC ES:m8 */
+    if (next == 0xfe) { /* INC/DEC ES:m8 */
         uint8_t *target;
-        if (!modrm.is_memory || modrm.reg != 0)
+        if (!modrm.is_memory || modrm.reg > 1)
             return CPU_UNSUPPORTED;
         if (!guest_borrow_mut(memory, cpu->es, modrm.offset, 1, &target))
             return CPU_MEMORY;
-        *target = increment_byte(cpu, *target);
+        *target = adjust_byte(cpu, *target, modrm.reg);
         return CPU_OK;
     }
     if (next == 0xff) { /* ES group 5 or SS memory INC/DEC/PUSH */
@@ -1515,12 +1520,7 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
             stop = read_rm(cpu, memory, GUEST_RAM_ONLY, &modrm, 8, &a);
             if (stop != CPU_OK)
                 goto fault;
-            if (modrm.reg) {
-                result = (a - 1u) & 0xffu;
-                flags_sub(cpu, a, 1, result, 8, 1);
-            } else {
-                result = increment_byte(cpu, a);
-            }
+            result = adjust_byte(cpu, a, modrm.reg);
             stop = write_rm(cpu, memory, &modrm, 8, result);
             if (stop != CPU_OK)
                 goto fault;

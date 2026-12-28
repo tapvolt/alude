@@ -50,7 +50,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [SS word increment](runtime.md#ss-word-increment) | `INC SS:m16` (`36 FF /0`), 24 memory forms, CF preserved. |
 | [SS word decrement](runtime.md#ss-word-decrement) | `DEC SS:m16` (`36 FF /1`), 24 memory forms, CF preserved. |
 | [ES word adjustment](runtime.md#es-word-adjustment) | `INC ES:m16` (`26 FF /0`) and `DEC ES:m16` (`26 FF /1`), 24 memory forms each, CF preserved. |
-| [ES byte increment](runtime.md#es-byte-increment) | `INC ES:m8` (`26 FE /0`), 24 memory forms, CF preserved. |
+| [ES byte increment and decrement](runtime.md#es-byte-increment-and-decrement) | `INC ES:m8` (`26 FE /0`) and `DEC ES:m8` (`26 FE /1`), 24 memory forms each, CF preserved. |
 | [ES byte masks](runtime.md#es-byte-masks) | `AND m8,imm8` (`26 80 /4`) and `OR m8,imm8` (`26 80 /1`), each with 24 memory forms. |
 | [SS word subtraction](runtime.md#ss-word-subtraction) | `SUB r16,SS:m16` (`36 2B /r`), 24 memory addresses × 8 destinations |
 | [SS word comparison](runtime.md#ss-word-comparison) | `CMP r16,SS:m16` (`36 3B /r`, 24 addresses × 8 registers), `CMP SS:m16,imm16` (`36 81 /7 iw`, 24 memory forms) and `CMP SS:m16,sign-extended imm8` (`36 83 /7 ib`, 24 memory forms) |
@@ -235,6 +235,11 @@ to 011Eh. The probe checks the flags, a zero mask, BP addressing and the
 unchanged byte before printing `SS TEST OK` plus CRLF.
 
 The [ES byte TEST probe](../../tests/fixtures/test-es-test.asm) executes `26 F6 47 28 01` at `0108h` against ES:014Eh. The zero byte takes JZ with CF clear. At `0119h`, ES:[BP+1] selects 81h at odd offset 014Fh, so mask 01h leaves ZF clear. Mask 81h at `0120h` sets SF and PF. The probe checks both source and decoy words before printing `ES TEST OK` plus CRLF.
+
+The [ES decrement probe](../../tests/fixtures/test-es-dec.asm) executes
+`26 FE 0E E6 0B` at 010Fh. A one becomes zero and JZ takes the branch with
+carry still set. The DS decoy remains 55h. The second DEC uses odd ES:[BP]
+to turn 80h into 7Fh with overflow set and carry clear.
 
 The [ES increment probe](../../tests/fixtures/test-es-inc.asm) uses `26 FE 07` to increment zero with carry set, then increments FFh through BP with carry clear. It then executes `26 FF 47 0C` at `0142h` with carry set and `26 FF 46 02` at `0155h` with carry clear. The odd ES words change from zero to one and FFFFh to zero respectively. At `018Dh`, `26 FF 4F 04` decrements zero to FFFFh and takes JS with CF set. At `019Fh`, `26 FF 4E 00` decrements one to zero with CF clear. It checks CF, ZF, the DS and SS decoys and the surrounding bytes before printing `ES INC OK` plus CRLF.
 

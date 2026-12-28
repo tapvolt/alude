@@ -406,7 +406,7 @@
 
 - [x] Compare a word register against [ES memory](docs/architecture/runtime.md#es-comparisons) (`26 3B /r`) during GREP startup.
 
-- [x] Increment a checked [ES byte](docs/architecture/runtime.md#es-byte-increment) (`26 FE /0`) for GREP.
+- [x] Increment a checked [ES byte](docs/architecture/runtime.md#es-byte-increment-and-decrement) (`26 FE /0`) for GREP.
 
 - [x] Subtract a checked [ES word](docs/architecture/runtime.md#es-word-subtraction) from a register (`26 2B /r`) for GREP.
 
@@ -541,6 +541,8 @@
 - [x] [Restore live FLAGS from SS:SP](docs/architecture/runtime.md#es-and-flags-stack-operations) with unprefixed POPF (`9D`) at WC IP 1547h.
 
 - [x] [Load ES from checked SS memory](docs/architecture/runtime.md#ss-word-register-loads) with `36 8E /0`. The pinned SEDMOD image has `36 8E 07` at the first reported prefix (IP 281Eh). This is a static decode.
+
+- [x] [Decrement a checked ES byte](docs/architecture/runtime.md#es-byte-increment-and-decrement) with `26 FE /1`. The SEDMOD image contains `26 FE 0E E6 0B` followed by JZ at the reported 372Bh stop. Only the prefix was observed at runtime.
 
 ## Later, not implemented
 

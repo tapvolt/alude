@@ -359,11 +359,22 @@ unit covers the instruction, advancing IP by 3–5 bytes on success.
 
 Store the result modulo 65536 before setting OF, SF, ZF, AF and low-byte PF. Preserve CF and every other flag. One budget unit includes the prefix. A missing encoding byte gives `CPU_FETCH`. Register forms and memory extensions other than INC, DEC, near CALL (`/2`) and PUSH (`/6`) give `CPU_UNSUPPORTED` reporting `26`. Faults restore the prefix IP and preserve registers, flags and guest memory.
 
-## ES byte increment
+## ES byte increment and decrement
 
-Unprefixed by any other override, `26 FE /0` increments one RAM byte through live ES, even for BP addressing. Fetch the entire ModR/M and displacement before rejecting registers and extensions `/1`–`/7` at the prefix. Validate the writable byte before changing flags or memory. Display and firmware date substitutes are read-only. Odd addresses and `FFFFh` are valid for a mapped byte.
+`26 FE /0` increments and `26 FE /1` decrements one checked byte through ES.
+Both accept all 24 memory forms, including BP addresses. Decode the entire
+address before rejecting registers or fields /2 through /7. Check that the
+byte is writable before changing it or FLAGS. Odd offsets and FFFFh work
+when mapped. Synthetic display and date reads grant no write permission.
 
-Use bare INC byte arithmetic. Preserve CF and all non-arithmetic flags, set PF, AF, ZF, SF and OF from the increment, and store the low byte. Preserve every register except IP. Charge one unit including the prefix. Truncation gives `CPU_FETCH`, an inaccessible byte gives `CPU_MEMORY`, and rejected forms give `CPU_UNSUPPORTED` reporting `26`. All failures preserve the prefix IP, registers, flags and guest bytes.
+Use the same arithmetic as bare INC and DEC. Preserve CF and non-arithmetic
+flags. Update PF, AF, ZF, SF and OF, leaving all registers except IP intact.
+Decrementing 01h gives zero with ZF set.
+00h becomes FFh and 80h becomes 7Fh with OF set only in the latter case.
+
+The whole instruction costs one unit. Truncated code gives `CPU_FETCH`,
+unmapped data gives `CPU_MEMORY` and invalid forms report `CPU_UNSUPPORTED`
+at 26h. Faults preserve the prefix IP, registers, FLAGS and guest bytes.
 
 ## ES byte masks
 

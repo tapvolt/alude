@@ -94,6 +94,12 @@ printf 'Amiga\r\n' | ./build/alude build/test-stdin.com
 
 `build/alude` runs on the development machine. Only `build/amiga/ALUDE` runs on the Amiga.
 
+### Find errors in a log
+
+Use [SEDMOD to print line numbers or full matching records](docs/research/everyday-filters.md#find-errors-in-a-64-line-log).
+The 64-line examples passed in stock A500 emulation with 128 KiB of guest
+RAM. The 4,103-byte line-number test timed out on that profile.
+
 ### Count records or drop blank lines
 
 Use [AWK with redirected input](docs/research/everyday-filters.md#count-rows-and-remove-blank-lines-on-an-a500)

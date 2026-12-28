@@ -1697,6 +1697,29 @@ REPORT took 39.6 seconds and CLEAN took 38.6 seconds including boot and
 teardown.
 The smaller cases leave the longer test below unresolved.
 
+#### Print the matching records
+
+Change `=` to `p` to copy the full matching lines instead of printing
+their positions. Use either 64-line input above as `DH0:0.in` with a fresh
+output file. Keep the two spaces after `p` inside the quotes.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out SEDMOD.EXE -n "/ERR/p  "
+```
+
+With `report.in`, the file contains `ERR\r\nERR\r\n` (10 bytes).
+Both matching records survive even though their text is identical.
+With `clear.in`, the command creates an empty file. Check the return
+code immediately in either case.
+
+At `c7e59ed` both cases matched FreeDOS on the host, 68000 vamos and
+the same emulated A500 at 128 KiB guest RAM. The host and vamos returned
+zero with empty stderr. The A500 control boot verified both 17-byte
+argument probes and both 258-byte input echoes. Each utility boot saved
+a zero return byte and reached its completion marker. REPORT took 39.1
+seconds and CLEAN took 38.1 seconds including boot and shutdown. These
+timings cover the short logs only.
+
 ### Find error lines around byte 4096
 
 These two files have the same length. Each begins with 1,023 copies of

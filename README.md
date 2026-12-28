@@ -100,6 +100,10 @@ Use [SEDMOD to print line numbers or full matching records](docs/research/everyd
 The 64-line examples passed in stock A500 emulation with 128 KiB of guest
 RAM. The 4,103-byte line-number test timed out on that profile.
 
+To [extract the details of matching events](docs/research/everyday-filters.md#extract-event-details-from-a-log),
+redirect SEDMOD’s output into a file and feed it to FAM. The Amiga CLI
+handles the files. A successful search with no matches gives an empty report.
+
 ### Count records or drop blank lines
 
 Use [AWK with redirected input](docs/research/everyday-filters.md#count-rows-and-remove-blank-lines-on-an-a500)

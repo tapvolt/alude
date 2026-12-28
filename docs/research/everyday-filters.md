@@ -1760,3 +1760,45 @@ a fresh boot. At cutoff `m0.out` was empty and neither the immediate
 return byte nor the completion marker existed. CLEAN was skipped.
 This leaves the stock result unresolved. The time limit covers the
 whole boot and cannot distinguish slow execution from a stall.
+
+### Extract event details from a log
+
+For these simple comma-separated logs, first keep the lines containing
+uppercase `ERR`. Then pick field 2, counting from zero. Field 0 is the
+time and field 1 is the event code. This example assumes each field is
+free of embedded commas. The search examines the whole line.
+
+| Case | Input with CRLF escaped | Intermediate bytes | Final report |
+|---|---|---:|---|
+| MATCH | `09:00,OK,start\r\n09:01,ERR,disk\r\n09:05,ERR,net\r\n` | 31 | `disk\r\nnet\r\n` |
+| CLEAN | `09:00,OK,start\r\n09:01,err,disk\r\n09:05,err,net\r\n` | 0 | empty file |
+
+Use 128 KiB of guest RAM. Put the [pinned SEDMOD](engines.md#sedmod-line-numbering)
+and [FAM](#external-files) in the current directory. For each case, start
+with a fresh writable test drive and save the 47 input bytes as `DH0:0.in`.
+Use real CRLF pairs. Preserve the two spaces before each closing quote.
+
+```text
+ALUDE <DH0:0.in >DH0:m0.out SEDMOD.EXE -n "/ERR/p  "
+ALUDE <DH0:m0.out >DH0:m1.out FAM.COM /C, "\F2  "
+```
+
+Check the return code immediately after each command. Continue only when
+the first command returned zero and created `m0.out`. In MATCH, open
+`m1.out` to see `disk` and `net` on separate lines. In CLEAN, lowercase
+`err` leaves both files empty. A missing file or a failed command makes
+the report incomplete. The Amiga CLI redirects the files, so the DOS
+programs need no filenames.
+
+At `754dd80` the host, 68000 vamos (2 MiB) and FS-UAE A500 (Kickstart
+1.3, 68000, 512 KiB Chip only) matched both FreeDOS stages. FAM read the
+actual file SEDMOD wrote. The host and vamos captured empty stderr and
+zero exit codes. On the emulated A500 each command returned byte 00 and
+both case boots reached their final marker. The control boot checked
+the 17- and 15-byte argument probes and all four input echoes.
+The ROM profile had no separate stderr capture.
+
+The FreeDOS verifier initially compared the first 31-byte intermediate
+file with the expected 11-byte final report. The saved file passed an
+offline check and fed FAM directly. A stale vamos reference path was
+corrected before any guest started. No utility stage was repeated.

@@ -600,7 +600,8 @@
 ## Host directory mappings
 
 - [x] Section-aware launch settings and DOS profile precedence.
-- [ ] Lazy, contained drive table and DOS navigation.
+- [x] Per-drive DOS state and bounded search protocol against an injected read-only listing.
+- [ ] Bind configured roots on demand through checked native metadata adapters.
 - [ ] Bounded real-directory enumeration and compatibility checks.
 
 ## Later, not implemented

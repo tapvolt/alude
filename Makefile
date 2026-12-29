@@ -6,7 +6,7 @@ AMIGA_CC ?= $(or $(wildcard build/tools/m68k-amigaos-gcc-16.2/bin/m68k-amigaos-g
 AMIGA_FLAGS = -m68000 -msoft-float -mcrt=nix13 -Os -s
 VAMOS ?= $(or $(wildcard build/vamos/bin/vamos),vamos)
 CPU = src/cpu/interpreter.c src/guest_memory.c
-CORE = src/dos/document.c src/dos/keyboard.c $(CPU) src/text_display.c src/dos/video.c src/dos/com.c src/dos/search.c src/dos/input.c src/dos/output.c src/dos/blocks.c
+CORE = src/dos/mapped.c src/dos/document.c src/dos/keyboard.c $(CPU) src/text_display.c src/dos/video.c src/dos/com.c src/dos/search.c src/dos/input.c src/dos/output.c src/dos/blocks.c
 ALLOC_TEST_SRC = tests/host_alloc.c src/ram.c
 RAM_HEADERS = include/ram.h include/host.h include/dos_layout.h
 ALLOC_TEST_DEPS = $(ALLOC_TEST_SRC) $(RAM_HEADERS) Makefile
@@ -19,7 +19,7 @@ BLOCK_TEST_DEPS = $(BLOCK_TEST_SRC) include/dos_blocks.h include/guest_memory.h 
 MEMORY_TEST_DEPS = tests/guest_memory.c src/guest_memory.c include/guest_memory.h Makefile
 CPU_TEST_DEPS = tests/cpu.c tests/8088.inc $(CPU) include/cpu.h include/com.h include/dos_layout.h include/guest_memory.h Makefile
 COM_TEST_DEPS = tests/com.c build/test-drive-search.inc build/test-version-run.inc $(CORE) $(HEADERS) Makefile
-HEADERS = include/document.h include/keyboard.h include/console.h include/text_display.h include/bios_video.h include/cpu.h include/com.h include/dos_layout.h include/host.h include/guest_memory.h include/dos_blocks.h src/dos/search.h
+HEADERS = include/mapped.h include/document.h include/keyboard.h include/console.h include/text_display.h include/bios_video.h include/cpu.h include/com.h include/dos_layout.h include/host.h include/guest_memory.h include/dos_blocks.h src/dos/search.h
 CLI_CORE = $(CORE) src/render.c src/font.c src/ram.c src/ram_config.c
 CLI_HEADERS = $(HEADERS) include/presentation.h include/render.h include/ram.h include/ram_config.h
 CLI = src/main.c $(CLI_CORE)

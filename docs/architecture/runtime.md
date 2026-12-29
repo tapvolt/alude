@@ -1570,3 +1570,30 @@ use the same fetch, charge and fault rules as their ordinary forms.
 4300h and 56h only inside an explicit document launch. The name operands
 are checked in guest RAM up to and including the terminator at both endpoints.
 Read-only launches never obtain a stage. No names reach native file APIs.
+
+## Mapped-drive service boundary
+
+[Decision 0053](../decisions/0053-mapped-metadata.md) is an additional
+metadata source. One optional owner-supplied table behind ComConfig lives
+outside guest memory. An absent table keeps the original empty C: or
+validated catalog semantics. A new launch always starts at the configured
+root. The record table and this service do not share cursor formats.
+
+AH=19h returns the current zero-based letter without touching media. AH=0Eh
+takes zero-based DL, returns the span through the highest configured letter
+and changes the default only on success. AH=3Bh changes the addressed
+drive's current directory without implicitly switching. AH=47h DL and
+AX=6900h BL are one-based, zero selects current. The former copies a checked
+NUL-terminated path without letter or initial slash. No volume serial, disk
+space information or labels are fabricated. An absent letter gives DOS 15.
+No file handles or streams arise from this dispatch.
+
+AH=4Eh reads a bounded ASCIIZ pattern at DS:DX. AX=4Fxx resumes from the
+checked 43-byte DTA irrespective of the current directory. Only bytes
+0..7 identify drive, slot, ordinal, directory filter and issue number.
+Metadata starts at 21, unsigned little-endian size at 26 and the zero-ended
+name at 30. Reissue a fresh directory read and compare its change stamp
+before continuing. No native address is part of DOS memory. Error 18 means
+end or invalid search. The saved directory remains independent of any
+later drive selection. The launch can hold 40 searches needing another
+record. Exhaustion returns 8. A completed cursor can release its slot.

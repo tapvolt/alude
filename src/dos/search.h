@@ -2,6 +2,7 @@
 #define ALUDE_DOS_SEARCH_H
 
 #include "com.h"
+int dos_short_name(const char *name);
 
 /* Internal dispatch only. Validate the non-null drive once before startup.
  * The immutable table must stay separate from all guest-writable memory. */

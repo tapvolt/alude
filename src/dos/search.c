@@ -7,7 +7,7 @@ static char upper(char c)
 }
 
 /* One canonical spelling per component, including reserved device stems. */
-static int valid_name(const char *name)
+int dos_short_name(const char *name)
 {
     size_t n = 0;
     while (name[n] && name[n] != '.') {
@@ -36,7 +36,7 @@ int dos_drive_valid(const DosDrive *drive)
         return 0;
     for (unsigned i = 0; i < drive->count; ++i) {
         const DosEntry *e = &drive->entries[i];
-        if (!memchr(e->name, 0, sizeof e->name) || !valid_name(e->name) ||
+        if (!memchr(e->name, 0, sizeof e->name) || !dos_short_name(e->name) ||
             (e->attr & ~0x31u) || ((e->attr & 16) && e->size))
             return 0;
         if (e->parent > i || (e->parent && !(drive->entries[e->parent - 1].attr & 16)))
@@ -83,7 +83,7 @@ static int resolve(const DosDrive *drive, unsigned id, char *path, int search)
                 return -1;
             id = drive->entries[id - 1].parent;
         } else if (strcmp(path, ".")) {
-            if (!valid_name(path))
+            if (!dos_short_name(path))
                 return -1;
             unsigned i;
             for (i = 0; i < drive->count; ++i) {

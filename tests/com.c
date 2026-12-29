@@ -1,6 +1,7 @@
 #include "../src/dos/search.h"
 #include "dos_blocks.h"
 #include "host.h"
+#include "mapped.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1167,7 +1168,7 @@ static void empty_search(DosVector *pairs)
 
 static void dbcs_query(DosVector *pairs)
 {
-    const ComConfig four = {NULL, DOS_400, NULL};
+    const ComConfig four = {.drive=NULL, .version=DOS_400};
     uint8_t other[] = {0xb8, 1, 0x63, 0xcd, 0x21};
     for (unsigned al = 1; al <= 0xff; ++al) {
         other[1] = (uint8_t)al;
@@ -1892,7 +1893,7 @@ static int nested_default(void)
 
 static ComResult multiplex_run(DosVector *pairs, const uint8_t *image, size_t size, DosVersion v)
 {
-    const ComConfig config = {NULL, v, NULL};
+    const ComConfig config = {.drive=NULL, .version=v};
     memcpy(bytes + ENV_BYTES + COM_ENTRY, image, size);
     return com_run_configured(&memory, SEGMENT_SIZE, size, NULL, 0, pairs, NULL, &config);
 }
@@ -2064,7 +2065,7 @@ static void message_queries(DosVector *pairs)
 static void version_runs(DosVector *pairs)
 {
     const DosDrive drive = {NULL, 0};
-    const ComConfig defaults = {0}, four = {NULL, DOS_400, NULL}, mapped = {&drive, DOS_400, NULL};
+    const ComConfig defaults = {0}, four = {.drive=NULL, .version=DOS_400}, mapped = {.drive=&drive, .version=DOS_400};
     const ComConfig *cases[] = {&four, NULL, &mapped, &defaults};
     uint8_t startup[ENV_BYTES + COM_ENTRY];
     polls = 0;
@@ -2080,7 +2081,7 @@ static void version_runs(DosVector *pairs)
         assert(!memcmp(bytes, startup, ENV_BYTES + 0x81));
         assert(!memcmp(bytes + ENV_BYTES + 0x83, startup + ENV_BYTES + 0x83, COM_ENTRY - 0x83));
     }
-    const ComConfig invalid = {NULL, (DosVersion)2, NULL};
+    const ComConfig invalid = {.drive=NULL, .version=(DosVersion)2};
     polls = 0;
     bytes[ENV_BYTES] = 0x55;
     bytes[0] = 0xaa;
@@ -2291,8 +2292,81 @@ static void drive_search(DosVector *pairs)
     assert(cpu.reg[AX] == 18 && (cpu.flags & CPU_FLAG_CF));
 }
 
+static unsigned removable, enumerations;
+static MappedDrives bindings;
+
+static unsigned fixture_scan(const char *root, const char *path, HostListing *items)
+{
+    ++enumerations;
+    if (!strcmp(root,"DF0:")) return 21;
+    if (!strcmp(root,"DH0:")) {
+        if (!strcmp(path, "DIR")) return 0;
+        if (*path) return 3;
+        unsigned rc = mapped_add(items,NULL,"two",1,0,0);
+        assert(!rc);
+        assert(!mapped_add(items,NULL,"Dir",1,0,0));
+        if (removable) ++items->identity;
+        return 0;
+    }
+    assert(!strcmp(root, "DH1:"));
+    return 0;
+}
+
+static void drive_table(void)
+{
+    DriveSettings settings = {.current = 2, .count = 3};
+    settings.root[0] = (const uint8_t *)"DF0:";
+    settings.root[2] = (const uint8_t *)"DH0:";
+    settings.root[3] = (const uint8_t *)"DH1:";
+    settings.length[0] = settings.length[2] = settings.length[3] = 4;
+    mapped_init(&bindings,&settings);
+    bindings.scan = fixture_scan;
+    GuestMemory ram = {.bytes=bytes, sizeof bytes, 0, sizeof bytes};
+    Cpu c = {0};
+    DosDta dta = {0,256};
+    const char *fault = NULL;
+    assert(mapped_service(&bindings,&c,&ram,dta,0x19,&fault));
+    assert(c.reg[AX] == 2 && !enumerations);
+    c.reg[DX] = 0;
+    assert(mapped_service(&bindings,&c,&ram,dta,0x0e,&fault));
+    assert(c.reg[AX] == 4 && bindings.current == 2 && enumerations == 1);
+    c.reg[AX] = 0x4e00;
+    c.reg[CX] = 16;
+    c.reg[DX] = 4;
+    memcpy(bytes+4,"*.*",4);
+    assert(mapped_service(&bindings,&c,&ram,dta,0x4e,&fault));
+    assert(!c.reg[AX] && !strcmp((char *)bytes+286, "DIR"));
+    memcpy(bytes+4,"dir",4);
+    assert(mapped_service(&bindings,&c,&ram,dta,0x3b,&fault));
+    assert(!strcmp(bindings.cwd[2],"DIR"));
+    c.reg[DX] = 3;
+    assert(mapped_service(&bindings,&c,&ram,dta,0x0e,&fault) && bindings.current == 3);
+    memcpy(bytes+316,bytes+256,43);
+    assert(mapped_service(&bindings,&c,&ram,dta,0x4f,&fault));
+    assert(!strcmp((char *)bytes+286,"TWO") && !c.reg[AX]);
+    assert(mapped_service(&bindings,&c,&ram,dta,0x4f,&fault) && c.reg[AX] == 18);
+    c.reg[DX] = 3;
+    c.reg[SI] = 128;
+    assert(mapped_service(&bindings,&c,&ram,dta,0x47,&fault));
+    assert(!fault && !strcmp((char *)bytes+128,"DIR"));
+    c.reg[DX] = 2;
+    assert(mapped_service(&bindings,&c,&ram,dta,0x47,&fault) && c.reg[AX] == 15);
+    memset(bytes+256,0xff,43);
+    assert(mapped_service(&bindings,&c,&ram,dta,0x4f,&fault) && c.reg[AX] == 18);
+    memcpy(bytes+4,"C:\\*.*",7);
+    c.reg[AX] = 0x4e00;
+    c.reg[DX] = 4;
+    assert(mapped_service(&bindings,&c,&ram,dta,0x4e,&fault) && !c.reg[AX]);
+    removable = 1;
+    assert(mapped_service(&bindings,&c,&ram,dta,0x4f,&fault) && c.reg[AX] == 21);
+    memcpy(bytes+4,"D:\\..",6);
+    assert(mapped_service(&bindings,&c,&ram,dta,0x3b,&fault) && c.reg[AX] == 3);
+    assert(!bindings.cwd[3][0]);
+}
+
 int main(void)
 {
+    drive_table();
     startup(65536, 4096, 0x1200);
     startup(65552, 4097, 0x1201); /* one extra paragraph, nonzero low byte */
     startup(66560, 4160, 0x1240);

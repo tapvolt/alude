@@ -140,6 +140,7 @@ ComResult com_run_with_drive(GuestMemory *memory, size_t program_bytes, size_t s
  * NULL or a zeroed configuration selects the original CLI defaults. */
 typedef struct {
     const DosDrive *drive;
+    struct MappedDrives *mapped;
     DosVersion version;
     Console *console;
 } ComConfig;

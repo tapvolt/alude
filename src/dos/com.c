@@ -1,3 +1,4 @@
+#include "mapped.h"
 #include "host.h"
 #include "search.h"
 #include "bios_video.h"
@@ -685,6 +686,12 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
         if (result.value == 0x59 && cpu.reg[BX] == 0) {
             extended_error(&cpu, last_error);
             continue;
+        }
+        if (config && config->mapped &&
+            mapped_service(config->mapped, &cpu, memory, dta, result.value, &result.error)) {
+            if (result.error) return result;
+            if (result.value == 0x19 || result.value == 0x0e) continue;
+            goto dos_status;
         }
         if (result.value == 0x19) {
             dos_current_drive(&cpu);

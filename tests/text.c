@@ -14,6 +14,17 @@ static void bios(void)
 {
     Cpu cpu = {.flags=0x203};
     uint16_t *r = cpu.reg;
+    for (unsigned selector = 0; selector <= 255; ++selector) {
+        r[AX] = 0x12ab;
+        r[BX] = 0xff00 | selector;
+        r[CX] = 0x5aa5;
+        r[DX] = 0xabcd;
+        int ok = bios_video(NULL, &cpu);
+        assert(ok == (selector == 0x10));
+        assert(r[AX] == 0x12ab && r[DX] == 0xabcd && cpu.flags == 0x203);
+        assert(r[BX] == (ok ? 0 : (0xff00 | selector)));
+        assert(r[CX] == (ok ? 7 : 0x5aa5));
+    }
     r[AX] = 3;
     assert(bios_video(&d,&cpu) && r[AX] == 0x30);
     r[AX] = 0x500 + 3;

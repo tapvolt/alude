@@ -98,12 +98,22 @@ int guest_dbcs_available(const GuestMemory *memory)
  * No IVT, hardware or writable low-memory mapping. */
 static int video_info(const GuestMemory *m, GuestDataMode mode, uint32_t address, uint8_t *out)
 {
-    if (!m || !m->console || !m->console->display || !out ||
+    if (!m || !m->console || !out ||
         (mode != GUEST_DOS_DATA && mode != GUEST_DOS4_DATA) ||
         !(m->console->mapped || m->console->active || m->console->bios) ||
         !guest_valid(m) || m->base < 0x487)
         return 0;
     const TextDisplay *d = m->console->display;
+    /* The installed adapter and switches are independent of page storage.
+     * Do not fabricate a word spanning the start of actual guest RAM. */
+    if (address == 0x487 || address == 0x488) {
+        if (m->base < 0x489)
+            return 0;
+        *out = address == 0x487 ? 0 : 7;
+        return 1;
+    }
+    if (!d)
+        return 0;
     switch (address) {
     case 0x449: *out = 3; break;
     case 0x44a: *out = TEXT_COLS; break;

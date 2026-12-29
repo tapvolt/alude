@@ -4,6 +4,6 @@
 #include "cpu.h"
 #include "text_display.h"
 
-/* Default BIOS mode 03h. Return false without modifying registers on rejection. */
+/* Only AH=12h may take a null display. Return false without modifying registers on rejection. */
 int bios_video(TextDisplay *d, Cpu *cpu);
 #endif

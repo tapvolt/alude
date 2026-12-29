@@ -579,6 +579,15 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
                     result.error = "unsupported BIOS video mode";
                     return result;
                 }
+                if (fn == 0x12) {
+                    if (bios_video(con->display, &cpu)) {
+                        con->bios = 1;
+                        continue;
+                    }
+                    result.value = fn;
+                    result.error = "unsupported INT 10h function or argument";
+                    return result;
+                }
                 if (fn == 14 && !con->active && !con->dos_out) {
                     uint8_t ch = cpu.reg[AX];
                     if (!host_write(&ch, 1)) {

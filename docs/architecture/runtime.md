@@ -1525,3 +1525,17 @@ one-million-unit execution allowance while live and still check breaks
 at slice boundaries. Ordinary stream sessions remain bounded. Explicit
 screen acquisition fails before guest entry if a native surface is
 unavailable. The caller owns cleanup on faults, cancellation and exit.
+
+### Installed colour text adapter
+
+Default INT 10h AH=12h accepts BL=10h only. Return BX=0000h and CX=0007h
+with AX and flags preserved. This represents an active primary colour
+80-column text adapter, minimal EGA memory class, feature bits zero.
+The [function fields](https://www.bitsavers.org/components/video7/700-0242_V7_VGA_Technical_Reference_Manual_Jun88.pdf#page=156)
+and [switch values](https://book.martypc.net/appendices/video/ega-switches)
+describe the logical profile. No additional planes become guest-accessible.
+A query marks BIOS information available without allocating pages or
+asking the presentation backend to open. It does not alter page or cursor.
+Unsupported selectors still stop. The [video option bytes](https://numberformat.github.io/helppc_reference_library_html/tables/video_information.html)
+at 0040:0087h and 0088h read as 00h and 07h in the selected DOS view.
+The mode, page and cursor remain dependent on the live text state.

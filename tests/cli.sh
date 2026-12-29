@@ -496,6 +496,7 @@ check_startup_quoted_second
 check_startup_quoted_middle
 check_startup_quoted_pair
 check_output '' build/test-display.com
+check_output '' build/video_info.com
 check_output '' --display=cli build/video_cursor.com
 check_output '' --display=cli build/video_memory.com
 check_output '' --display=cli build/video_transfer.com

@@ -43,7 +43,8 @@ build/alude "--document=$tmp/input" build/interactive_file.com >"$tmp/ro" || rc=
 test "$rc" -eq 1 && test ! -s "$tmp/ro"
 echo 'Document insert, save, cancel and read-only probes OK'
 build/alude "--document=$tmp/input" build/document_check.com
-printf '\033[DZ' | build/alude --display=screen build/keyboard_bytes.com >"$tmp/out"
+printf '\033[DZ' >"$tmp/keys"
+build/alude --display=screen build/keyboard_bytes.com <"$tmp/keys" >"$tmp/out"
 test ! -s "$tmp/out"
 build/alude "--document=$tmp/input" --save-stdout build/document_dup.com >"$tmp/replaced"
 printf OK | cmp - "$tmp/replaced"

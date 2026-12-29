@@ -325,15 +325,30 @@ XT suitability suggests an 8088-class candidate. Verify the actual image
 before claiming ISA coverage. The small 128 KiB screen profile is too small.
 The [earlier TED2 notice](https://files.mpoli.fi/unpacked/software/programm/asm/asm_n-z.zip/ted2.doc)
 explicitly discusses continuing magazine copyright. A matching source,
-distribution grant and authenticated original executable remain unresolved.
-No editor code, font data or binary from those packages has been imported.
+redistribution grant and authoritative reference image remain unresolved.
 
-For a private original supplied with permission to run it, retain the
-archive and executable SHA-256 values, name, version, size, provenance,
-terms and documented system requirements. Check its startup and access
-needs before using an isolated test document, then record the first
-unhandled operation in the existing fault format. Add a minimal original
-regression before extending general services. Recheck the untouched
-guest through native save and Shell return. No TED execution or checksum
-has been established. The one-line editor in tests/dos is an independent
-fixture for file and keyboard behaviour.
+### Private TED 3.0 launch
+
+The operator specified [Internet Archive item msdos_TED3_shareware](https://archive.org/details/msdos_TED3_shareware)
+and its [ZIP](https://archive.org/download/msdos_TED3_shareware/TED3.zip).
+The private copy passed CRC and byte comparison. TED3.DOC (27,957 bytes)
+identifies Tiny EDitor 3.0, March 1991, and credits King in the revision log.
+The manual supplies no clear redistribution grant. Keep the entire archive
+and extracted files private and external, including all test media. Do not
+ship them or include them in CI. These digests identify the received files
+without claiming a publisher signature.
+
+```text
+b60bd7de07fb82d2ec75a8659e1b2e0aaa4c5bbc8a44959d9f694e45d555f961  TED3.zip
+94b7d6e4e8891cdb717a9ef8a4de0d1d5564b8dba5cc61756a22d89d8d3b8f84  TED3.COM (12,320 bytes)
+```
+
+The first isolated run used the unchanged COM with EDIT.TXT and a two-byte
+document on the hosted interpreter. At b6b7390 it stopped at 188Ch,
+unsupported INT 10h, status 10, zero export. The call site selects AH=12h
+and BL=10h. Original assembly probes exercise the service independently.
+
+After the register reply, the next private stop at 1893h was a read
+of the video subsystem inactive bit at 0040:0087h. With the checked
+adapter status view the next stop was a CS override at 189Ah. These
+are static call-site decodes with saved host faults, not register traces.

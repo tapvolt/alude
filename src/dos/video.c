@@ -4,6 +4,15 @@ int bios_video(TextDisplay *d, Cpu *cpu)
 {
     unsigned ax = cpu->reg[AX], bx = cpu->reg[BX], dx = cpu->reg[DX];
     uint8_t ch = ax, page = bx >> 8, attr = bx;
+    /* Colour text profile, base EGA memory class, feature bits clear,
+     * 80-column colour switches. No page access or mode transition. */
+    if ((ax >> 8) == 0x12) {
+        if ((bx & 0xff) != 0x10)
+            return 0;
+        cpu->reg[BX] = 0;
+        cpu->reg[CX] = 7;
+        return 1;
+    }
     switch (ax >> 8) {
     case 0:
         if ((ch & 0x7f) != 3)

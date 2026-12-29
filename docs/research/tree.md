@@ -92,6 +92,65 @@ binary stdin and catalog lookups using the same relative redirections.
 The A500 captures include one zero byte per immediate status and a
 completion marker on each drive.
 
+## Start at a subdirectory
+
+Use the same five records for both commands. LOGS and TMP are siblings
+at the root. SUB belongs to LOGS. The first listing finishes SUB and then
+returns to the root to print TMP. The second starts at `\LOGS`, so A.LOG
+and SUB move left by one level and TMP disappears. The leading backslash
+selects a path on guest C:.
+
+On the host, keep the path and switches in one argument with two final
+spaces. Use the same setup as above and check each exit status.
+
+```sh
+./build/alude --dos=4.00 --catalog D:0:LOGS D:1:SUB D:0:TMP F:1:A.LOG:5 F:2:N.ERR:7 -- TREE.COM '/A /F  ' </dev/null >root.out
+./build/alude --dos=4.00 --catalog D:0:LOGS D:1:SUB D:0:TMP F:1:A.LOG:5 F:2:N.ERR:7 -- TREE.COM '\LOGS /A /F  ' </dev/null >logs.out
+```
+
+On the emulated A500 use the same short names as above. Run each pair
+on its own fresh drive. Save `m` as `root.out` on the first drive and
+`logs.out` on the second using binary transfer. Check each `m.rc` for
+one zero byte.
+
+```text
+A <e >m --dos=4.00 --catalog D:0:LOGS D:1:SUB D:0:TMP F:1:A.LOG:5 F:2:N.ERR:7 -- T "/A /F  "
+RC >DH0:m.rc
+A <e >m --dos=4.00 --catalog D:0:LOGS D:1:SUB D:0:TMP F:1:A.LOG:5 F:2:N.ERR:7 -- T "\LOGS /A /F  "
+RC >DH0:m.rc
+```
+
+Check the raw reports with Python. The bars in the root report show
+where the next sibling will appear. The NUL follows the path in each
+heading. The spaces on the separator lines are part of the output.
+
+```python
+from pathlib import Path
+
+title = b"Directory PATH listing\r\n"
+root = (title + b"C:.\x00\r\n"
+        + b"+---LOGS\r\n"
+        + b"|   |   A.LOG\r\n"
+        + b"|   |" + b" " * 16 + b"\r\n"
+        + b"|   \\---SUB\r\n"
+        + b"|           N.ERR\r\n"
+        + b"|" + b" " * 24 + b"\r\n"
+        + b"\\---TMP\r\n")
+logs = (title + b"C:\\LOGS\x00\r\n"
+        + b"|   A.LOG\r\n"
+        + b"|" + b" " * 16 + b"\r\n"
+        + b"\\---SUB\r\n"
+        + b"        N.ERR\r\n"
+        + b" " * 21 + b"\r\n")
+assert len(root) == 146 and Path("root.out").read_bytes() == root
+assert len(logs) == 111 and Path("logs.out").read_bytes() == logs
+```
+
+The host, 68000 vamos and emulated A500 matched both reports exactly.
+All six TREE calls returned zero. The A500 control boot verified the
+two command tails, redirected input and catalog before the two utility
+boots. The A500 commands measured 92 and 98 bytes before the line feed.
+
 ## What passed
 
 At `9b056eb` each target returned zero. The native CLI and 68000 vamos

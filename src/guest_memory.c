@@ -94,12 +94,48 @@ int guest_dbcs_available(const GuestMemory *memory)
                                   memory->base + memory->length <= DBCS_LINEAR);
 }
 
+/* A read-only BIOS data view for a session that has already selected text.
+ * No IVT, hardware or writable low-memory mapping. */
+static int video_info(const GuestMemory *m, GuestDataMode mode, uint32_t address, uint8_t *out)
+{
+    if (!m || !m->console || !m->console->display || !out ||
+        (mode != GUEST_DOS_DATA && mode != GUEST_DOS4_DATA) ||
+        !(m->console->mapped || m->console->active || m->console->bios) ||
+        !guest_valid(m) || m->base < 0x487)
+        return 0;
+    const TextDisplay *d = m->console->display;
+    switch (address) {
+    case 0x449: *out = 3; break;
+    case 0x44a: *out = TEXT_COLS; break;
+    case 0x44b: case 0x44c: case 0x44e: *out = 0; break;
+    case 0x44d: *out = TEXT_PAGE >> 8; break;
+    case 0x44f: *out = d->page * (TEXT_PAGE >> 8); break;
+    case 0x460: *out = d->end; break;
+    case 0x461: *out = d->start; break;
+    case 0x462: *out = d->page; break;
+    case 0x463: *out = 0xd4; break;
+    case 0x464: *out = 3; break;
+    case 0x465: *out = d->blink ? 0x29 : 9; break;
+    case 0x484: *out = TEXT_ROWS - 1; break;
+    case 0x485: *out = 8; break;
+    case 0x486: *out = 0; break;
+    default:
+        if (address < 0x450 || address >= 0x460)
+            return 0;
+        TextCursor p = d->cursor[(address - 0x450) / 2];
+        *out = (address & 1) ? p.row : p.col;
+    }
+    return 1;
+}
+
 int guest_data8(const GuestMemory *memory, GuestDataMode mode, uint16_t segment,
                 uint16_t offset, uint8_t *value)
 {
     if (guest_read8(memory, segment, offset, value))
         return 1;
     uint32_t linear = (uint32_t)segment * 16ul + offset;
+    if (video_info(memory, mode, linear, value))
+        return 1;
     int unavailable_date = (mode == GUEST_DOS_DATA || mode == GUEST_DOS4_DATA) &&
                            guest_valid(memory) &&
                            linear >= 0xffff5ul && linear <= 0xffffcul;
@@ -116,6 +152,13 @@ int guest_data16(const GuestMemory *memory, GuestDataMode mode, uint16_t segment
 {
     if (guest_read16(memory, segment, offset, value))
         return 1;
+    uint32_t linear = (uint32_t)segment * 16ul + offset;
+    uint8_t lo, hi;
+    if (offset != 0xffff && value && video_info(memory, mode, linear, &lo) &&
+        video_info(memory, mode, linear+1, &hi)) {
+        *value = lo | ((uint16_t)hi << 8);
+        return 1;
+    }
     int table = mode == GUEST_DOS4_DATA && offset != 0xffff &&
                 (uint32_t)segment * 16ul + offset == DBCS_LINEAR && guest_dbcs_available(memory);
     if (!value || (!table && !unavailable_display(memory, mode, segment, offset, 2)))

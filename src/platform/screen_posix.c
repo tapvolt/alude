@@ -9,6 +9,7 @@
 
 static struct termios saved;
 static int terminal, first;
+static FILE *ui;
 static TextFrame frame;
 static unsigned long last;
 static const TextDisplay *visible;
@@ -32,7 +33,8 @@ int screen_live(void)
 int screen_open(void)
 {
     first = 1;
-    terminal = screen_interactive(1) && screen_interactive(0);
+    ui = screen_interactive(1) ? stdout : stderr;
+    terminal = screen_interactive(0) && isatty(fileno(ui));
     if (terminal) {
         if (tcgetattr(0, &saved))
             return 0;
@@ -43,8 +45,8 @@ int screen_open(void)
         raw.c_cc[VTIME] = 0;
         if (tcsetattr(0, TCSANOW, &raw))
             return 0;
-        fputs("\033[?1049h\033[?25l",stdout);
-        fflush(stdout);
+        fputs("\033[?1049h\033[?25l",ui);
+        fflush(ui);
     }
     return 1;
 }
@@ -54,7 +56,7 @@ static void paint(void *ctx, unsigned x, unsigned y, uint8_t ch,
 {
     static const unsigned colors[] = {0,4,2,6,1,5,3,7};
     (void)ctx;
-    printf("\033[%u;%uH\033[0;%u;%u%sm",y+1,x+1,(fg&8?90:30)+colors[fg&7],
+    fprintf(ui, "\033[%u;%uH\033[0;%u;%u%sm",y+1,x+1,(fg&8?90:30)+colors[fg&7],
            (bg&8?100:40)+colors[bg&7],cursor?";7":"");
     if (ch >= 176 && ch <= 223) {
         static const char *const lines[] = {
@@ -62,9 +64,9 @@ static void paint(void *ctx, unsigned x, unsigned y, uint8_t ch,
             "└","┴","┬","├","─","┼","╞","╟","╚","╔","╩","╦","╠","═","╬","╧",
             "╨","╤","╥","╙","╘","╒","╓","╫","╪","┘","┌","█","▄","▌","▐","▀"
         };
-        fputs(lines[ch-176],stdout);
+        fputs(lines[ch-176],ui);
     } else
-        putchar(ch >= 32 && ch < 127 ? ch : ' ');
+        fputc(ch >= 32 && ch < 127 ? ch : ' ', ui);
 }
 
 void screen_present(const TextDisplay *d, int force)
@@ -80,7 +82,7 @@ void screen_present(const TextDisplay *d, int force)
         return;
     last = ms;
     if (text_render(&frame,d,first,force || !(ms / 500 % 2),paint,NULL))
-        fflush(stdout);
+        fflush(ui);
     first = 0;
 }
 
@@ -88,8 +90,8 @@ void screen_close(void)
 {
     if (terminal) {
         tcsetattr(0,TCSANOW,&saved);
-        fputs("\033[0m\033[?25h\033[?1049l",stdout);
-        fflush(stdout);
+        fputs("\033[0m\033[?25h\033[?1049l",ui);
+        fflush(ui);
         terminal = 0;
         visible = NULL;
     }

@@ -13,7 +13,7 @@ typedef struct Console {
     int running;
     unsigned empty_polls;
     void (*idle)(void);
-    int mapped;
+    int mapped, bios;
     Keyboard keyboard;
     Document *document;
     void (*refresh)(const TextDisplay *, int);

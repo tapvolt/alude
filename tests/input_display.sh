@@ -43,3 +43,5 @@ build/alude "--document=$tmp/input" build/interactive_file.com >"$tmp/ro" || rc=
 test "$rc" -eq 1 && test ! -s "$tmp/ro"
 echo 'Document insert, save, cancel and read-only probes OK'
 build/alude "--document=$tmp/input" build/document_check.com
+printf '\033[DZ' | build/alude --display=screen build/keyboard_bytes.com >"$tmp/out"
+test ! -s "$tmp/out"

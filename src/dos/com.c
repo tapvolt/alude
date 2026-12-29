@@ -574,6 +574,11 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
             } else if (vector == 0x10 && config && config->console) {
                 Console *con = config->console;
                 unsigned fn = cpu.reg[AX] >> 8;
+                if (fn == 0 && (uint8_t)(cpu.reg[AX] & 127) != 3) {
+                    result.value = cpu.reg[AX] & 255;
+                    result.error = "unsupported BIOS video mode";
+                    return result;
+                }
                 if (fn == 14 && !con->active && !con->dos_out) {
                     uint8_t ch = cpu.reg[AX];
                     if (!host_write(&ch, 1)) {
@@ -586,7 +591,9 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
                     cpu.reg[BX] &= 255;
                     continue;
                 }
-                int present = fn != 14 && fn != 3 && fn != 8;
+                int present = fn != 14 && fn != 3 && fn != 8 && fn != 15;
+                if (present)
+                    con->bios = 1;
                 if (!con->display || (present && !con->active))
                     con->display = con->acquire(present);
                 if (!con->display || !bios_video(con->display, &cpu)) {
@@ -627,7 +634,18 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
         }
 
         Console *con = config ? config->console : NULL;
-        if (con && con->dos_in && (result.value == 1 || result.value == 7 ||
+        if (con && result.value == 6 && (uint8_t)cpu.reg[DX] != 255) {
+            uint8_t ch = (uint8_t)cpu.reg[DX];
+            if (con->dos_out)
+                text_tty(con->display, ch);
+            else if (!host_write(&ch, 1)) {
+                result.error = "console write failed";
+                return result;
+            }
+            cpu.reg[AX] = 0x0600 | ch;
+            continue;
+        }
+        if (con && (con->dos_in || result.value == 6 || result.value == 11) && (result.value == 1 || result.value == 7 ||
             result.value == 8 || result.value == 11 ||
             (result.value == 6 && (uint8_t)cpu.reg[DX] == 255))) {
             if (con->active && result.value != 6 && result.value != 11)
@@ -646,6 +664,8 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
                 result.error = "console write failed";
                 return result;
             }
+            if (result.value == 1 && con->dos_out)
+                text_tty(con->display, ch);
             cpu.reg[AX] = (cpu.reg[AX] & 0xff00) | ch;
             continue;
         }

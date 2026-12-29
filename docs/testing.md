@@ -500,3 +500,17 @@ probe assumes a specific hidden shape and register result. The other three
 use a near RET to the PSP and the teletype case lacks a visual readback.
 The automated ALUDE checks additionally compare the literal Hi and CRLF.
 No firmware image or DOS distribution belongs in the test sources.
+
+### Keyboard preview timing
+
+For a host-only responsiveness check, start the drawing COM with
+`--display=screen` on a fresh Linux pseudo-terminal in a private HOME.
+Drain the first frame through the initial @. Write one byte at a time,
+alternating lowercase x and y, using monotonic time from the master write
+until the matching glyph reaches the master. At b2ed396, 24 sequential
+samples measured **0.063 ms median** (0.056–0.292 ms range) on this
+x86-64 Linux host with the normal optimized build. Escape returned zero
+and the saved terminal flags matched. These are blocking-read forced
+frames, excluding physical keyboard, monitor, PAL/NTSC and Amiga input.
+The 40 ms paced path applies to ordinary ongoing execution. Use the
+hardware checklist for the end-to-end comparison.

@@ -74,7 +74,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Byte shift right by one](runtime.md#byte-register-shift-right-by-one) | Register `SHR r8,1` (`D0 E8`–`D0 EF`). |
 | [Byte shifts by CL](runtime.md#byte-shifts-by-cl) | Register `SHL r8,CL` (`D2 E0`–`D2 E7`) and `SHR r8,CL` (`D2 E8`–`D2 EF`). |
 | [Word shifts](runtime.md#word-shifts-by-cl) | Register `SHL r16,imm8` (`C1 E0`–`C1 E7`, 80186+), unprefixed `SHL`/`SAL r16,CL` (`D3 E0`–`D3 E7`) and `SHR r16,CL` (`D3 E8`–`D3 EF`), `SAR r16,CL` (`D3 F8`–`D3 FF`), plus `RCR r16,1` (`D1 D8`–`D1 DF`), `SHL r16,1` (`D1 E0`–`D1 E7`), `SHR r16,1` (`D1 E8`–`D1 EF`) and `SAR r16,1` (`D1 F8`–`D1 FF`) |
-| [Immediate TEST](runtime.md#register-immediate-test) | `TEST ES:m8,imm8` and `TEST SS:m8,imm8` (`26 F6 /0` and `36 F6 /0`, memory only), unprefixed `TEST r/m8,imm8` (`F6 /0`) and `TEST r/m16,imm16` (`F7 /0`, unprefixed) |
+| [Immediate TEST](runtime.md#register-immediate-test) | `TEST ES:m16,imm16` (`26 F7 /0`, memory only), `TEST ES:m8,imm8` and `TEST SS:m8,imm8` (`26 F6 /0` and `36 F6 /0`, memory only), unprefixed `TEST r/m8,imm8` (`F6 /0`) and `TEST r/m16,imm16` (`F7 /0`, unprefixed) |
 | [Register complement](runtime.md#register-complement) | Unprefixed `NOT r16` (`F7 /2` with `mod=11b`, `F7 D0`–`F7 D7`) |
 | [Byte and word negation](runtime.md#register-negation) | Unprefixed `NEG r/m8` (`F6 /3`) and `NEG r/m16` (`F7 /3`), eight registers per width and all 24 memory forms. |
 | Relative control flow | Short and near relative `JMP` (`EB`, `E9`), all short `Jcc`, `LOOP`, `LOOPE`, `LOOPNE`, `JCXZ` |
@@ -171,7 +171,7 @@ code and zero-filled space past EOF. A byte fetch at `FFFFh` advances IP to
 odd offsets, and reject a word starting at `FFFFh` instead of wrapping its high
 byte to `0000h`; this is an intentional safety difference from an 8086.
 
-Unsupported: segment overrides other than the CS memory forms and DS forms listed above, ES word ADC, ES indirect far CALL, ES comparisons, byte and word addition, word subtraction, byte and word increments, word decrement, word shift by one, immediate byte TEST and byte masks, `26 AC`, `26 AD`, `2E AC`, `36 AC`, `36 A3`, `36 C4 /r`, `36 C5 /r`, `36 88 /r`, `36 89 /r`, `36 8A /r`, `36 8B /r`, `36 8C /2`, `36 8C /3`, `36 8E /0` and `36 8E /3`, prefix chains,
+Unsupported: segment overrides other than the CS memory forms and DS forms listed above, ES word ADC, ES indirect far CALL, ES comparisons, byte and word addition, word subtraction, byte and word increments, word decrement, word shift by one, immediate byte and word TEST and byte masks, `26 AC`, `26 AD`, `2E AC`, `36 AC`, `36 A3`, `36 C4 /r`, `36 C5 /r`, `36 88 /r`, `36 89 /r`, `36 8A /r`, `36 8B /r`, `36 8C /2`, `36 8C /3`, `36 8E /0` and `36 8E /3`, prefix chains,
 MOV to CS, `POP SS`, `HLT`, guest free (AH=49h), 80186+ instructions,
 hardware interrupt delivery, other BIOS calls, DOS files and all PC devices. Each run has a fixed
 [one-million-unit budget](runtime.md#execution-bounds): one per instruction,
@@ -244,6 +244,12 @@ The [SS byte TEST probe](../../tests/fixtures/test-ss-test.asm) executes
 while DS and ES hold 00h and 80h. JNE at 0112h takes the 0Ah displacement
 to 011Eh. The probe checks the flags, a zero mask, BP addressing and the
 unchanged byte before printing `SS TEST OK` plus CRLF.
+
+The [ES word TEST probe](../../tests/fixtures/test-es-word-test.asm)
+runs `26 F7 47 02 20 00` at 0109h. ES:0159h holds 8020h while DS:0159h
+holds zero. BP selects the same ES word with an 8000h mask. The probe
+checks carry, overflow, sign, parity, zero and the unchanged word.
+CPU tests cover all ModR/M bytes, short fetches, partial reads and wrap.
 
 The [ES byte TEST probe](../../tests/fixtures/test-es-test.asm) executes `26 F6 47 28 01` at `0108h` against ES:014Eh. The zero byte takes JZ with CF clear. At `0119h`, ES:[BP+1] selects 81h at odd offset 014Fh, so mask 01h leaves ZF clear. Mask 81h at `0120h` sets SF and PF. The probe checks both source and decoy words before printing `ES TEST OK` plus CRLF.
 

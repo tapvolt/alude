@@ -426,6 +426,7 @@ check_probe_line build/test-es-inc.com 'ES INC OK'
 check_probe_line build/test-word-mask.com 'WORD MASK OK'
 check_probe_line build/test-ss-test.com 'SS TEST OK'
 check_probe_line build/test-es-test.com 'ES TEST OK'
+check_probe_line build/test-es-word-test.com 'ES WORD TEST OK'
 check_probe_line build/test-es-shl.com 'ES SHL OK'
 check_output 'MOV SS OK\r\n' build/test-mov-ss.com
 check_output 'CLI STI OK\r\n' build/test-cli-sti.com
@@ -582,6 +583,7 @@ check_probe_line build/test-es-inc.com 'ES INC OK'
 check_probe_line build/test-word-mask.com 'WORD MASK OK'
 check_probe_line build/test-ss-test.com 'SS TEST OK'
 check_probe_line build/test-es-test.com 'ES TEST OK'
+check_probe_line build/test-es-word-test.com 'ES WORD TEST OK'
 check_probe_line build/test-es-shl.com 'ES SHL OK'
 check_output 'MOV SS OK\r\n' build/test-mov-ss.com
 check_output 'CLI STI OK\r\n' build/test-cli-sti.com

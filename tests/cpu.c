@@ -4496,7 +4496,7 @@ static void es_byte_masks(void)
 static void segment_memory_modrm(uint8_t prefix, uint8_t op)
 {
     static const uint8_t sources[] = {1, 2, 3, 9, 0x91, 0x42, 0x63, 0}; /* AL through BH */
-    unsigned width = op == 0x81 || op == 0x83 ? 2 : 1;
+    unsigned width = op == 0x81 || op == 0x83 || op == 0xf7 ? 2 : 1;
     /* CS, DS, SS, ES in separate 32-byte windows. Expected offsets for
      * no displacement (direct 9), disp8 -2 and disp16 -3 respectively. */
     enum { E = 96 };
@@ -4530,12 +4530,13 @@ static void segment_memory_modrm(uint8_t prefix, uint8_t op)
         }
         if (op == 0x80 || op == 0x83)
             bytes[length++] = 0xff;
-        else if (op == 0x81) {
+        else if (op == 0x81 || (op == 0xf7 && !reg && mod != 3)) {
             memcpy(bytes + length, "\x39\x8b", 2);
             length += 2;
         }
         int mask = op == 0x80 && (reg == 1 || reg == 4);
-        int supported = mod != 3 && (mask || op == 0x8a || op == 0x38 || op == 0x3a || reg == 7);
+        int supported = mod != 3 && (op == 0xf7 ? reg == 0 :
+            mask || op == 0x8a || op == 0x38 || op == 0x3a || reg == 7);
         unsigned data = supported ? (prefix == 0x26 ? E : 0) + offsets[mod][rm] : 0;
         if (supported) {
             if (op == 0x8a)
@@ -4544,7 +4545,7 @@ static void segment_memory_modrm(uint8_t prefix, uint8_t op)
                 bytes[data] = 0x81;
             else if (op == 0x83)
                 memcpy(bytes + data, "\xff\xff", 2);
-            else if (op == 0x81)
+            else if (op == 0x81 || op == 0xf7)
                 memcpy(bytes + data, "\x39\x8b", 2);
             else
                 bytes[data] = op == 0x80 ? 0xff : sources[reg];
@@ -4576,7 +4577,7 @@ static void segment_memory_modrm(uint8_t prefix, uint8_t op)
                 unsigned dest = reg & 3;
                 expected.reg[dest] = (expected.reg[dest] & ~(0xffu << shift)) | (0xdeu << shift);
             } else {
-                expected.flags = 0xf72a | CPU_FLAG_PF | (mask ? CPU_FLAG_SF : CPU_FLAG_ZF);
+                expected.flags = 0xf72a | CPU_FLAG_PF | ((mask || op == 0xf7) ? CPU_FLAG_SF : CPU_FLAG_ZF);
             }
             if (mask && reg == 1)
                 original[data] = 0xff;
@@ -8207,7 +8208,8 @@ static void split_faults(void)
         {{0xf7, 0x46, 0, 0, 2}, 5, 0x303, 0x3202, CPU_MEMORY},
         {{0xf7, 0x84, 2, 0, 0, 2}, 6, 0x303, 6, CPU_MEMORY},
         {{0xf7, 0x0c}, 2, 0x303, 2, CPU_UNSUPPORTED},
-        {{0x26, 0xf7}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x26, 0xf7}, 2, 0x303, 2, CPU_FETCH},
+        {{0x26, 0xf7, 0x47, 2, 0x20, 0}, 6, 0x303, 0x1f05, CPU_MEMORY},
         {{0x26, 0xa2, 1, 3}, 4, 0x303, 0x2201, CPU_MEMORY},
         {{0x36, 0x89, 0xa6, 0, 0}, 5, 0x303, 0x3202, CPU_MEMORY},
         {{0x36, 0x89, 0x26, 0xff, 0xff}, 5, 0x303, 0x3203, CPU_MEMORY},
@@ -9947,7 +9949,7 @@ static void lodsb_prefix_faults(uint8_t prefix)
         if (next == 0xac || next == 0xc4 || (prefix == 0x36 && (next == 0x8a || next == 0xf6 || next == 0xc7 || next == 0xff || next == 0x0e || next == 0xf7 || next == 0x2b || next == 0x3b || next == 0x81 || next == 0x83 || next == 0xc5 || next == 0xa0 || next == 0xa1 || next == 0xa3 || next == 0x88 || next == 0x8b || next == 0x8c || next == 0x8e || next == 0x89)) || (prefix == 0x26 &&
             (next == 0xad || next == 0x01 || next == 0x02 || next == 0x03 || next == 0x13 || next == 0x89 || next == 0x8a || next == 0xc7 ||
              next == 0x80 || next == 0x81 || next == 0x83 || next == 0x38 || next == 0x3a || next == 0x8b || next == 0x8e ||
-             next == 0x0b || next == 0x2b || next == 0x39 || next == 0x3b || next == 0xc6 || next == 0x88 || next == 0xd1 || next == 0xf6 || next == 0xfe || next == 0xff ||
+             next == 0x0b || next == 0x2b || next == 0x39 || next == 0x3b || next == 0xc6 || next == 0x88 || next == 0xd1 || next == 0xf6 || next == 0xf7 || next == 0xfe || next == 0xff ||
              next == 0xa0 || next == 0xa1 || next == 0xa2 || next == 0xa3 || next == 0x8c)))
             continue;
         segment[1] = next;
@@ -12480,6 +12482,43 @@ static void les_es_source(void)
     check_cpu(&load, &expected);
 }
 
+static void es_test_word(void)
+{
+    Cpu cpu = copy_cpu;
+    cpu.es = cpu.cs;
+    cpu.reg[BX] = 0xfffc;
+    cpu.flags = 0xffff;
+    Cpu expected = cpu;
+    memcpy(segment + COM_ENTRY, "\x26\xf7\x47\x02\x20\x00", 6);
+    segment[0xfffe] = 0x20;
+    segment[0xffff] = 0x80;
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET);
+    check_cpu(&cpu, &expected);
+    budget = 1;
+    assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip += 6;
+    expected.flags = 0xf72a;
+    check_cpu(&cpu, &expected);
+    assert(segment[0xfffe] == 0x20 && segment[0xffff] == 0x80);
+
+    cpu.ip = COM_ENTRY;
+    cpu.reg[BX] = 0xfffd;
+    expected = cpu;
+    assert(step(&cpu, com_map) == CPU_MEMORY);
+    check_cpu(&cpu, &expected);
+    assert(segment[0xffff] == 0x80);
+    cpu.reg[BX] = 0xffff;
+    expected = cpu;
+    segment[1] = 0xdf;
+    segment[2] = 0x80;
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip += 6;
+    expected.flags |= CPU_FLAG_ZF | CPU_FLAG_PF;
+    check_cpu(&cpu, &expected);
+}
+
 static void cs_byte_load(void)
 {
     Cpu cpu = copy_cpu;
@@ -13599,6 +13638,7 @@ int main(void)
     es_byte_adjustment();
     es_byte_masks();
     segment_memory_modrm(0x26, 0x80);
+    segment_memory_modrm(0x26, 0xf7);
     segment_memory_modrm(0x26, 0x81);
     segment_memory_modrm(0x26, 0x83);
     es_cmp_signed_byte();
@@ -13770,6 +13810,7 @@ int main(void)
     ss_far_load(0xc5);
     lds_ss_then_ds();
     les_es_source();
+    es_test_word();
     cs_byte_load();
     ss_byte_load();
     es_byte_load();

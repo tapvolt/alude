@@ -560,6 +560,22 @@ static CpuStop load_far_pointer(Cpu *cpu, const GuestMemory *memory, const CpuMo
     return CPU_OK;
 }
 
+static CpuStop test_word_immediate(Cpu *cpu, const GuestMemory *memory, GuestDataMode mode,
+                                   const CpuModRm *modrm, uint16_t segment)
+{
+    uint16_t mask, source;
+    if (!fetch_word(memory, cpu->cs, &cpu->ip, &mask))
+        return CPU_FETCH;
+    if (modrm->is_memory) {
+        if (!guest_data16(memory, mode, segment, modrm->offset, &source))
+            return CPU_MEMORY;
+    } else {
+        source = cpu->reg[modrm->rm];
+    }
+    flags_logic(cpu, source & mask, 16);
+    return CPU_OK;
+}
+
 static CpuStop test_byte_immediate(Cpu *cpu, const GuestMemory *memory, GuestDataMode mode,
                                    const CpuModRm *modrm, uint16_t segment)
 {
@@ -845,7 +861,7 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
                            next != 0x38 && next != 0x39 && next != 0x3a &&
                            next != 0x0b &&
                            next != 0xc6 &&
-                           next != 0xd1 && next != 0xf6 && next != 0xfe && next != 0xff))
+                           next != 0xd1 && next != 0xf6 && next != 0xf7 && next != 0xfe && next != 0xff))
         return CPU_UNSUPPORTED;
     if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
         return CPU_FETCH;
@@ -862,9 +878,11 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         word[1] = (uint8_t)(result >> 8);
         return CPU_OK;
     }
-    if (next == 0xf6) { /* TEST through ES or SS */
+    if (next == 0xf6 || next == 0xf7) { /* Byte through ES or SS, word through ES */
         if (!modrm.is_memory || modrm.reg != 0)
             return CPU_UNSUPPORTED;
+        if (next == 0xf7)
+            return test_word_immediate(cpu, memory, mode, &modrm, cpu->es);
         return test_byte_immediate(cpu, memory, mode, &modrm, prefix == 0x36 ? cpu->ss : cpu->es);
     }
     if (next == 0xfe) { /* INC/DEC ES:m8 */
@@ -1376,22 +1394,14 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
             CpuModRm modrm;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
                 goto fetch_fault;
-            if (op == 0xf6 && modrm.reg == 0) { /* TEST r/m8,imm8 */
+            if (modrm.reg == 0) { /* TEST r/m,imm */
                 uint16_t segment = modrm.uses_ss ? cpu->ss : cpu->ds;
-                stop = test_byte_immediate(cpu, memory, mode, &modrm, segment);
+                stop = op == 0xf6 ? test_byte_immediate(cpu, memory, mode, &modrm, segment)
+                                  : test_word_immediate(cpu, memory, mode, &modrm, segment);
                 if (stop == CPU_FETCH)
                     goto fetch_fault;
                 if (stop != CPU_OK)
                     goto fault;
-            } else if (modrm.reg == 0) { /* TEST r/m16,imm16 */
-                uint16_t immediate;
-                if (!fetch_word(memory, cpu->cs, &cpu->ip, &immediate))
-                    goto fetch_fault;
-                unsigned source;
-                stop = read_rm(cpu, memory, mode, &modrm, 16, &source);
-                if (stop != CPU_OK)
-                    goto fault;
-                flags_logic(cpu, source & immediate, 16);
             } else if (modrm.reg == 2 && !modrm.is_memory) { /* NOT preserves all flags. */
                 unsigned bits = op == 0xf6 ? 8u : 16u;
                 write_reg(cpu, modrm.rm, bits, ~read_reg(cpu, modrm.rm, bits));

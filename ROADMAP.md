@@ -565,6 +565,7 @@
 - [x] Keep [drive selection and missing media ID](docs/architecture/runtime.md#catalog-drive-selection-and-media-id) scoped to the synthetic catalog.
 - [x] Handle [five default-vector message address queries](docs/architecture/runtime.md#optional-message-addresses) in the 4.00 profile after the initial host stop at 1323h.
 - [x] Accept [AX=4401h on redirected streams](docs/decisions/0044-set-stream-info.md) for DH=0 or 1 after the saved stop at 13D2h.
+- [x] [Test a checked ES word against an immediate](docs/architecture/runtime.md#register-immediate-test) after the saved 4f27e44 stop at 0EA8h (`26 F7 47 02 20 00`, BX+2 masked by 0020h).
 - [x] [Load a byte register through CS](docs/architecture/runtime.md#cs-byte-register-loads) after the saved b1cce62 stop at 150Ch (`2E 8A 4D 03`, CL from CS:[DI+3]).
 - [x] Support [CMP CS:m8,r8](docs/architecture/runtime.md#cs-byte-comparison) after the saved 24b94b6 stop at 1507h (`2E 38 35`, CS:[DI] minus DH).
 - [x] Accept [APPEND off](docs/decisions/0046-append-off.md) on the default vector for B707h with zero BX under both profiles after the saved 0498h stop.

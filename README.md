@@ -193,6 +193,8 @@ Use `ALUDE [--dos=3.30|--dos=4.00] [--catalog record ... --] program [arguments 
 Supply the version switch first. It selects the INT 21h/AH=30h reply.
 The 4.00 profile also preserves the caller’s fallback for five optional
 [message address queries](docs/architecture/runtime.md#optional-message-addresses).
+[Immediate TEST](docs/architecture/runtime.md#register-immediate-test) accepts
+an ES memory word and a full 16-bit mask (`26 F7 /0`).
 A [CS byte load](docs/architecture/runtime.md#cs-byte-register-loads) can
 target any low or high byte register (`2E 8A /r`).
 The CPU supports [byte comparison through CS](docs/architecture/runtime.md#cs-byte-comparison)

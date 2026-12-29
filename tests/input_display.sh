@@ -49,3 +49,9 @@ test ! -s "$tmp/out"
 build/alude "--document=$tmp/input" --save-stdout build/document_dup.com >"$tmp/replaced"
 printf OK | cmp - "$tmp/replaced"
 printf ab | cmp - "$tmp/input"
+build/alude "--document=$tmp/input" --save-stdout build/document_stage.com >"$tmp/staged"
+printf abc | cmp - "$tmp/staged"
+printf ab | cmp - "$tmp/input"
+rc=0
+build/alude "--document=$tmp/input" build/document_stage.com >"$tmp/forbidden" || rc=$?
+test "$rc" -eq 1 && test ! -s "$tmp/forbidden"

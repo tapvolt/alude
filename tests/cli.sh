@@ -497,6 +497,7 @@ check_startup_quoted_middle
 check_startup_quoted_pair
 check_output '' build/test-display.com
 check_output '' build/video_info.com
+check_output '' build/word_math.com
 check_output '' --display=cli build/video_cursor.com
 check_output '' --display=cli build/video_memory.com
 check_output '' --display=cli build/video_transfer.com
@@ -1000,7 +1001,7 @@ printf '\366\330\303' > "$image" # NEG AL; RET
 check_output '' "$image"
 printf '\366\320\303' > "$image" # NOT AL; RET
 check_output '' "$image"
-printf '\366\340' > "$image" # MUL AL
+printf '\366\350' > "$image" # IMUL AL remains unsupported
 reject 'unsupported opcode (IP=0100, value=F6)'
 printf '\323\340\303' > "$image" # SHL AX,CL with CL=0; RET via the PSP
 check_output '' "$image"

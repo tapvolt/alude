@@ -762,9 +762,15 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
         }
         Document *doc = con ? con->document : NULL;
         int opening = result.value == 0x3d || result.value == 0x3c;
-        if (doc && (opening || result.value == 0x43 || ((result.value == 0x3f || result.value == 0x40 ||
+        int changing = result.value == 0x41 || result.value == 0x56;
+        if (doc && (opening || changing || result.value == 0x43 || ((result.value == 0x3f || result.value == 0x40 ||
             result.value == 0x42) && dos_stream(&handles, cpu.reg[BX]) == DOS_DOCUMENT))) {
             unsigned slot = 0xffff;
+            if (changing && memchr(handles.slots, DOS_DOCUMENT, sizeof handles.slots)) {
+                cpu.reg[AX] = 5;
+                cpu.flags |= CPU_FLAG_CF;
+                goto dos_status;
+            }
             if (opening) {
                 for (unsigned i = 0; i < DOS_HANDLE_COUNT; ++i) {
                     if (handles.slots[i] == DOS_DOCUMENT) {
@@ -792,10 +798,14 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
             int closing = (result.value == 0x3e || result.value == 0x46) &&
                 dos_stream(&handles, cpu.reg[result.value == 0x46 ? CX : BX]) == DOS_DOCUMENT;
             dos_change_handle(&cpu, &handles);
-            if (doc && closing && !(cpu.flags & CPU_FLAG_CF) && doc->dirty &&
+            if (doc && closing && !(cpu.flags & CPU_FLAG_CF) &&
                 !memchr(handles.slots,DOS_DOCUMENT,sizeof handles.slots)) {
-                doc->saved = 1;
-                doc->dirty = 0;
+                Document *closed = document_active(doc);
+                if (closed->dirty) {
+                    closed->saved = 1;
+                    closed->dirty = 0;
+                }
+                doc->staging = 0;
             }
             goto dos_status;
         }

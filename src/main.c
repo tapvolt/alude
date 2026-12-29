@@ -224,13 +224,15 @@ int main(int argc, char **argv)
     HostAllocation file = {0};
     HostAllocation table = {0};
     if (document_path) {
-        file = host_ram.try_alloc(RAM_ANY, sizeof(Document));
+        size_t storage = (publish ? 2u : 1u) * sizeof(Document);
+        file = host_ram.try_alloc(RAM_ANY, storage);
         if (!file.bytes) {
             fputs("ALUDE: document allocation failed\n", stderr);
             goto cleanup;
         }
         Document *doc = (Document *)file.bytes;
-        memset(doc,0,sizeof *doc);
+        memset(doc,0,storage);
+        doc->exists = 1;
         long bytes = host_read(document_path,doc->data,sizeof doc->data);
         if (bytes < 0 || bytes > DOCUMENT_LIMIT) {
             fputs("ALUDE: cannot read document or exceeds 16384 bytes\n",stderr);
@@ -308,7 +310,7 @@ static int run_program(const char *path, const uint8_t *tail, size_t length, Wor
     }
     if (size >= 0 && !result.error && !result.interrupted && !result.value && publish) {
         Document *doc = console.document;
-        if (!doc->saved || doc->dirty)
+        if (!doc->exists || !doc->saved || doc->dirty)
             result.error = "document was not saved and closed";
         else if (doc->size && !host_write(doc->data,doc->size))
             result.error = "cannot export edited document";

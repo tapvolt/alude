@@ -1172,14 +1172,19 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
             if (next != 0x03 && next != 0x0a && next != 0x2b && next != 0x38 && next != 0x3a && next != 0x3b &&
                 next != 0x83 && next != 0x88 && next != 0x8a &&
                 next != 0x80 && next != 0x89 && next != 0x8b && next != 0x8c && next != 0x8e && next != 0x8f &&
-                next != 0xc6 && next != 0xc7 && next != 0xf7 && next != 0xff)
+                next != 0xc6 && next != 0xc7 && next != 0xf6 && next != 0xf7 && next != 0xff)
                 goto unsupported;
             if (cpu_decode_modrm(cpu, memory, &cpu->ip, &modrm) != CPU_OK)
                 goto fetch_fault;
             if (!modrm.is_memory)
                 goto unsupported;
-            if (next == 0xc7) {
-                stop = store_immediate_word(cpu, memory, cpu->cs, &modrm);
+            if (next == 0xf6 || next == 0xc7) {
+                if (modrm.reg != 0)
+                    goto unsupported;
+                stop = next == 0xf6 ? test_byte_immediate(cpu, memory, mode, &modrm, cpu->cs)
+                                    : store_immediate_word(cpu, memory, cpu->cs, &modrm);
+                if (stop == CPU_FETCH)
+                    goto fetch_fault;
                 if (stop != CPU_OK)
                     goto fault;
             } else if (next == 0xf7) { /* MUL CS:m16 */
@@ -1240,12 +1245,21 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                     }
                     flags_add(cpu, word, immediate, sum, 16, 0);
                 }
-            } else if (next == 0x80 || next == 0xc6) { /* SUB or MOV CS:m8,imm8 */
+            } else if (next == 0x80 || next == 0xc6) { /* OR, SUB, CMP or MOV CS:m8,imm8 */
                 uint8_t immediate, *target;
-                if (modrm.reg != (next == 0x80 ? 5 : 0))
+                if (next == 0xc6 ? modrm.reg != 0 : (modrm.reg != 1 && modrm.reg != 5 && modrm.reg != 7))
                     goto unsupported;
                 if (!fetch_byte(memory, cpu->cs, &cpu->ip, &immediate))
                     goto fetch_fault;
+                if (modrm.reg == 7) {
+                    uint8_t lhs;
+                    if (!guest_data8(memory, mode, cpu->cs, modrm.offset, &lhs)) {
+                        stop = CPU_MEMORY;
+                        goto fault;
+                    }
+                    flags_sub(cpu, lhs, immediate, lhs - immediate, 8, 0);
+                    continue;
+                }
                 if (!guest_operand_mut(memory, cpu->cs, modrm.offset, 1, &target)) {
                     stop = CPU_MEMORY;
                     goto fault;
@@ -1254,13 +1268,18 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                     *target = immediate;
                     continue;
                 }
+                if (modrm.reg == 1) {
+                    *target |= immediate;
+                    flags_logic(cpu, *target, 8);
+                    continue;
+                }
                 unsigned result = *target - immediate;
                 flags_sub(cpu, *target, immediate, result, 8, 0);
                 *target = (uint8_t)result;
             } else if (next == 0xff) {
                 uint16_t word;
-                if (modrm.reg == 1) {
-                    stop = adjust_memory_word(cpu, memory, cpu->cs, modrm.offset, 1);
+                if (modrm.reg <= 1) {
+                    stop = adjust_memory_word(cpu, memory, cpu->cs, modrm.offset, modrm.reg);
                     if (stop != CPU_OK)
                         goto fault;
                     continue;

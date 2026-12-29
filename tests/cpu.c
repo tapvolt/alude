@@ -1001,6 +1001,20 @@ static void cs_byte_immediate(void)
 {
     GuestMemory map = split_map();
     Cpu cpu = split_cpu;
+    memcpy(segment, "\x2e\x80\x3e\x01\x03\x43", 6);
+    assert(step(&cpu,map) == CPU_BUDGET && cpu.ip == 0x106);
+    assert((cpu.flags & 0x8d5) == 0x44 && segment[0x201] == 'C');
+    cpu = split_cpu;
+    memcpy(segment, "\x2e\xf6\x46\x00\x10", 5); /* SS has bit four set. */
+    assert(step(&cpu,map) == CPU_BUDGET && cpu.ip == 0x105);
+    assert(!(cpu.flags & (CPU_FLAG_CF | CPU_FLAG_OF)) && segment[0x201] == 'C');
+    assert(cpu.flags & CPU_FLAG_ZF);
+    cpu = split_cpu;
+    memcpy(segment, "\x2e\x80\x0e\x01\x03\x80", 6);
+    assert(step(&cpu,map) == CPU_BUDGET && segment[0x201] == 0xc3);
+    assert((cpu.flags & 0x8c5) == 0x84 && segment[0x1201] == 'D');
+    segment[0x201] = 'C';
+    cpu = split_cpu;
     cpu.ip = 0x1e1;
     memcpy(segment + 0xe1, "\x2e\xc6\x06\xe7\x01\x72\xf4\x02\x90", 9);
     segment[0x10e7] = 0x55; /* DS:01E7 */
@@ -3311,6 +3325,7 @@ static void cs_memory_arithmetic(void)
         {{0x2e, 0x3a, 6, 1, 3}, 5, 0xab01, 0xab01, 0x80, 0x80, 0x810},
         {{0x2e, 0x83, 6, 1, 3, 2}, 6, 0x7ffe, 0x8000, 0, 0, 0x894},
         {{0x2e, 0x83, 0x3e, 1, 3, 0xff}, 6, 0, 0, 0, 0, 0x011},
+        {{0x2e, 0xff, 0x06, 1, 3}, 5, 0xffff, 0, 0, 0, 0x055},
         {{0x2e, 0xff, 0x0e, 1, 3}, 5, 0, 0xffff, 0, 0, 0x095},
         {{0x2e, 0x03, 0x46, 0}, 4, 1, 1, 0xffff, 0, 0x055},
         {{0x2e, 0x2b, 7}, 3, 1, 1, 0x8000, 0x7fff, 0x814}
@@ -6830,7 +6845,7 @@ static void unsupported_word_prefixes(uint8_t op, uint8_t modrm)
             continue;
         if (prefixes[i] == 0x36 && op == 0xff && (modrm == 0x36 || modrm == 0x0e || modrm == 0x06))
             continue; /* PUSH, DEC and INC through SS */
-        if (prefixes[i] == 0x2e && (op == 0xc7 || op == 0x8f || (op == 0xff && (modrm == 0x26 || modrm == 0x16 || modrm == 0x36 || modrm == 0x0e))))
+        if (prefixes[i] == 0x2e && (op == 0xc7 || op == 0x8f || (op == 0xff && (modrm == 0x26 || modrm == 0x16 || modrm == 0x36 || modrm == 0x0e || modrm == 0x06))))
             continue; /* POP, DEC, PUSH, near CALL and JMP support CS memory. */
         memcpy(segment, code, sizeof code);
         size_t budget = 2;

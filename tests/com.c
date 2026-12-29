@@ -1167,7 +1167,7 @@ static void empty_search(DosVector *pairs)
 
 static void dbcs_query(DosVector *pairs)
 {
-    const ComConfig four = {NULL, DOS_400};
+    const ComConfig four = {NULL, DOS_400, NULL};
     uint8_t other[] = {0xb8, 1, 0x63, 0xcd, 0x21};
     for (unsigned al = 1; al <= 0xff; ++al) {
         other[1] = (uint8_t)al;
@@ -1892,7 +1892,7 @@ static int nested_default(void)
 
 static ComResult multiplex_run(DosVector *pairs, const uint8_t *image, size_t size, DosVersion v)
 {
-    const ComConfig config = {NULL, v};
+    const ComConfig config = {NULL, v, NULL};
     memcpy(bytes + ENV_BYTES + COM_ENTRY, image, size);
     return com_run_configured(&memory, SEGMENT_SIZE, size, NULL, 0, pairs, NULL, &config);
 }
@@ -2064,7 +2064,7 @@ static void message_queries(DosVector *pairs)
 static void version_runs(DosVector *pairs)
 {
     const DosDrive drive = {NULL, 0};
-    const ComConfig defaults = {0}, four = {NULL, DOS_400}, mapped = {&drive, DOS_400};
+    const ComConfig defaults = {0}, four = {NULL, DOS_400, NULL}, mapped = {&drive, DOS_400, NULL};
     const ComConfig *cases[] = {&four, NULL, &mapped, &defaults};
     uint8_t startup[ENV_BYTES + COM_ENTRY];
     polls = 0;
@@ -2080,7 +2080,7 @@ static void version_runs(DosVector *pairs)
         assert(!memcmp(bytes, startup, ENV_BYTES + 0x81));
         assert(!memcmp(bytes + ENV_BYTES + 0x83, startup + ENV_BYTES + 0x83, COM_ENTRY - 0x83));
     }
-    const ComConfig invalid = {NULL, (DosVersion)2};
+    const ComConfig invalid = {NULL, (DosVersion)2, NULL};
     polls = 0;
     bytes[ENV_BYTES] = 0x55;
     bytes[0] = 0xaa;

@@ -1,4 +1,5 @@
 #include "com.h"
+#include <stdlib.h>
 #include "guest_memory.h"
 #include "ram_config.h"
 #include <stdio.h>
@@ -91,11 +92,26 @@ static bool reserved(const char *arg)
 static int run_program(const char *path, const uint8_t *tail, size_t length, Workspace *work,
                        const ComConfig *config);
 
+/* Single-task CLI. A normal DOS filter never allocates text pages. */
+static Console console;
+
+static TextDisplay *acquire_display(int present)
+{
+    (void)present;
+    if (!console.display) {
+        console.display = malloc(sizeof *console.display);
+        if (console.display)
+            text_reset(console.display, 0);
+    }
+    return console.display;
+}
+
 int main(int argc, char **argv)
 {
     uint8_t tail[COM_TAIL_MAX];
     size_t length = 0;
-    ComConfig config = {0};
+    console = (Console){.acquire = acquire_display};
+    ComConfig config = {.console = &console};
     int program = 1;
     if (program < argc && !strncmp(argv[program], "--dos=", 6)) {
         const char *value = argv[program++] + 6;
@@ -204,6 +220,8 @@ static int run_program(const char *path, const uint8_t *tail, size_t length, Wor
     if (size >= 0)
         result = com_run_configured(&memory, allocation.size - ENV_BYTES, (size_t)size, tail, length,
                                     work->pairs, take_break, config);
+    free(console.display);
+    console.display = NULL;
     host_ram.release(allocation);
     if (size < 0) {
         fputs("ALUDE: cannot read program\n", stderr);

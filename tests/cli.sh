@@ -496,6 +496,8 @@ check_startup_quoted_second
 check_startup_quoted_middle
 check_startup_quoted_pair
 check_output '' build/test-display.com
+check_output '' build/video_cursor.com
+check_output 'Hi\r\n' build/video_hello.com
 check_output '' build/test-date.com
 check_output '' build/test-dbcs.com
 check_output '' --dos=4.00 build/test-dbcs4.com
@@ -1029,7 +1031,7 @@ reject 'unsupported opcode (IP=0100, value=F3)'
 printf '\373\364' > "$image" # STI; HLT
 reject 'unsupported opcode (IP=0101, value=F4)'
 printf '\372\315\020' > "$image" # CLI; INT 10h
-reject 'unsupported interrupt (IP=0101, value=10)'
+reject 'unsupported INT 10h function or argument (IP=0101, value=00)'
 printf '\365\365\303' > "$image" # CMC twice; RET
 check_output '' "$image"
 printf '\363\370' > "$image" # REP CLC
@@ -1055,7 +1057,7 @@ reject 'unsupported opcode (IP=0100, value=F0)'
 printf '\364' > "$image"
 reject 'unsupported opcode (IP=0100, value=F4)'
 printf '\315\020' > "$image"
-reject 'unsupported interrupt (IP=0100, value=10)'
+reject 'unsupported INT 10h function or argument (IP=0100, value=00)'
 printf '\315\032\303' > "$image" # INT 1Ah with initial AH=0; RET via the PSP
 check_output '' "$image"
 printf '\264\001\315\032' > "$image"

@@ -587,7 +587,7 @@
 ## Phase 2 — [interactive text](docs/decisions/0051-interactive-text.md)
 
 - [x] Portable character and attribute pages and cursor tests.
-- [ ] INT 10h text services and COM checks.
+- [x] INT 10h text services and COM checks.
 - [ ] Checked B800 data and string transfers.
 - [ ] Native Amiga screen, glyphs and incremental refresh.
 - [ ] BIOS and DOS keyboard queue.

@@ -1500,3 +1500,15 @@ original operands and final result. Register NOT (F6 /2) complements only the
 selected byte and preserves flags. Unprefixed MUL (F7 /4) samples AX and a register or checked memory word (SS for BP, DS otherwise)
 before writing DX:AX. Set CF and OF for nonzero DX, preserving undefined flags.
 The [byte shifts by CL](#byte-shifts-by-cl) use the original count even for CH or CL. A zero count preserves all flags.
+
+## Text BIOS
+
+The CLI installs lazy INT 10h services on the default vector. A guest vector
+still wins. Mode 03h (83h preserves bytes), functions 01h–03h, 05h–0Ah,
+0Eh, 0Fh and AX=1003h (BX=0/1) operate on eight colour pages. Rows and
+columns start at zero, scroll windows include both corners. Unavailable
+modes and out-of-range coordinates fail at the INT. Repeats clip at the
+visible page end without moving the cursor. The active page receives
+teletype output. BEL is silent. Before full-screen activation it also
+writes the literal byte to stdout. Other DOS handles retain their stream
+semantics. Low-level callers can omit the console to test bare vectors.

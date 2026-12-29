@@ -1,4 +1,6 @@
+#include "host.h"
 #include "search.h"
+#include "bios_video.h"
 #include "dos_blocks.h"
 #include <string.h>
 
@@ -509,6 +511,31 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
                     result.error = "invalid guest memory access";
                     return result;
                 }
+            } else if (vector == 0x10 && config && config->console) {
+                Console *con = config->console;
+                unsigned fn = cpu.reg[AX] >> 8;
+                if (fn == 14 && !con->active) {
+                    uint8_t ch = cpu.reg[AX];
+                    if (!host_write(&ch, 1)) {
+                        result.error = "console write failed";
+                        return result;
+                    }
+                }
+                if (fn == 15 && !con->display) {
+                    cpu.reg[AX] = 0x5003;
+                    cpu.reg[BX] &= 255;
+                    continue;
+                }
+                int present = fn != 14 && fn != 3 && fn != 8;
+                if (!con->display || (present && !con->active))
+                    con->display = con->acquire(present);
+                if (!con->display || !bios_video(con->display, &cpu)) {
+                    result.value = fn;
+                    result.error = con->display ? "unsupported INT 10h function or argument"
+                                                : "text display unavailable";
+                    return result;
+                }
+                continue;
             } else if (vector == 0x2f &&
                        (cpu.reg[AX] == 0xb700 ||
                         (cpu.reg[AX] == 0xb707 && cpu.reg[BX] == 0))) {

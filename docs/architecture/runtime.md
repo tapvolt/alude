@@ -80,6 +80,32 @@ Neither service reads, checks or writes the pointed-to bytes. Selecting a
 new DTA leaves the PSP tail in place. Any future transfer must check its
 own guest range before use.
 
+## Extended error query
+
+INT 21h AH=59h accepts BX=0000h in both profiles and ignores AL.
+Return AX (last DOS error), BH (class), BL (action) and CH (locus).
+Clear carry, preserve CL, all other flags and other registers including
+ES:DI. The query costs one INT unit and accesses no guest buffer.
+Nonzero BX stops as an unsupported function at the interrupt.
+
+Each run starts with AX, BX and CH results zero. Successful calls and
+queries leave the saved error available. Only carry-set DOS failures
+with an AX error code replace it. This includes searches, mapped drive
+and directory calls, handle changes, reads, writes, seeks, allocation,
+resize and unavailable country information. The AL-only 6300h response,
+inherited carry on character output, host failures and interpreter stops
+do not supply an AX code. See [decision 0047](../decisions/0047-extended-error.md).
+
+| AX decimal | Meaning | BH | BL | CH |
+|---|---|---|---|---|
+| 1, 6 | Invalid function or handle | 7 | 4 | 1 |
+| 3, 15, 18 | Missing path, invalid drive or exhausted search | 8 | 3 | 2 |
+| 4 | Handle table full | 1 | 4 | 1 |
+| 8 | Insufficient memory | 1 | 4 | 5 |
+| 9 | Invalid block | 7 | 4 | 5 |
+| 13 | Invalid data | 9 | 4 | 1 |
+| 25 | Seek failure | 5 | 1 | 2 |
+
 ## Empty file searches
 
 With ordinary `com_run` and both CLIs without a catalog, INT 21h/AH=4Eh (Find First) and AH=4Fh (Find Next) set CF and return

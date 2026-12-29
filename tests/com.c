@@ -1876,6 +1876,30 @@ static ComResult multiplex_run(DosVector *pairs, const uint8_t *image, size_t si
     return com_run_configured(&memory, SEGMENT_SIZE, size, NULL, 0, pairs, NULL, &config);
 }
 
+static void error_query(DosVector *pairs)
+{
+    for (unsigned version = 0; version < 2; ++version) {
+        DosVersion profile = version ? DOS_400 : DOS_330;
+        for (unsigned bit = 0; bit < 16; ++bit) {
+            uint16_t selector = 1u << bit;
+            uint8_t rejected[] = {
+                0xb4, 0x4f, 0xcd, 0x21, 0xbb, (uint8_t)selector, (uint8_t)(selector >> 8),
+                0xb4, 0x59, 0xcd, 0x21
+            };
+            ComResult r = multiplex_run(pairs, rejected, sizeof rejected, profile);
+            assert(r.error && !strcmp(r.error, "unsupported INT 21h function"));
+            assert(r.value == 0x59 && r.ip == COM_ENTRY + 9);
+        }
+        /* A second run using the same storage starts with no saved error. */
+        const uint8_t fresh[] = {
+            0xbb, 0, 0, 0xb8, 0xff, 0x59, 0xb9, 0, 0, 0xcd, 0x21,
+            0x0b, 0xc3, 0x0b, 0xc1, 0x74, 1, 0xf4, 0xcd, 0x20
+        };
+        ComResult r = multiplex_run(pairs, fresh, sizeof fresh, profile);
+        assert(!r.error && !r.value);
+    }
+}
+
 static void append_query(DosVector *pairs)
 {
     /* Unusable SP and unrelated nonzero DX. Only AL=0 is a query. */
@@ -2239,6 +2263,7 @@ int main(void)
     empty_search(pairs);
     catalog_media(pairs);
     drive_search(pairs);
+    error_query(pairs);
     append_query(pairs);
     message_queries(pairs);
     version_runs(pairs);

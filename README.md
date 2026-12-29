@@ -200,6 +200,10 @@ target any low or high byte register (`2E 8A /r`).
 The CPU supports [byte comparison through CS](docs/architecture/runtime.md#cs-byte-comparison)
 in both operand orders (`2E 38` and `2E 3A`).
 
+Both DOS profiles support [extended error retrieval](docs/architecture/runtime.md#extended-error-query)
+with AH=59h and BX=0. A failed search with no more files returns error 18
+even after an intervening successful handle query.
+
 Both profiles report [APPEND absent](docs/architecture/runtime.md#append-installation-query)
 on the default vector and accept a request to turn it off with BX=0. Catalog searches stay within the selected directory.
 A catalog needs 1–64 records followed by a literal `--`. Use `D:parent:NAME`

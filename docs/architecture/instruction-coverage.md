@@ -1,5 +1,11 @@
 # 8086 instruction coverage
 
+The [extended error fixture](../../tests/fixtures/test-error-query.asm)
+checks a fresh run, volume search failure, a successful handle query,
+an invalid close, exhausted Find Next and insufficient memory. Both CLIs
+run it under 3.30 and mapped 4.00. The COM tests reject each nonzero
+single-bit BX selector and check fresh state across runs.
+
 The [set information probe](../../tests/fixtures/test-ioctl-set.asm)
 queries stdin, sets bit zero of DH, then requests zero. An opaque duplicate
 accepts DX=01FFh, rejects 0200h with AX=13 decimal and still reports zero.

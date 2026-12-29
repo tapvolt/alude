@@ -360,6 +360,48 @@ void dos_change_handle(Cpu *cpu, DosHandles *handles)
     cpu->flags &= ~CPU_FLAG_CF;
 }
 
+/* INT 21h AH=59h, BX=0. Only scalar results, never a device pointer. */
+static void extended_error(Cpu *cpu, uint16_t error)
+{
+    uint16_t classification = 0; /* BH class, BL action */
+    unsigned locus = 0;
+    switch (error) {
+    case 0: break;
+    case 1: case 6: /* Application error, abort */
+        classification = 0x0704;
+        locus = 1;
+        break;
+    case 3: case 15: case 18: /* Not found, ask user, disk */
+        classification = 0x0803;
+        locus = 2;
+        break;
+    case 4: case 8: /* Resources exhausted, abort */
+        classification = 0x0104;
+        locus = error == 8 ? 5 : 1;
+        break;
+    case 9: /* Invalid memory block */
+        classification = 0x0704;
+        locus = 5;
+        break;
+    case 13: /* Invalid data */
+        classification = 0x0904;
+        locus = 1;
+        break;
+    case 25: /* Seek failure */
+        classification = 0x0501;
+        locus = 2;
+        break;
+    default: /* Unclassified DOS error */
+        classification = 0x0d05;
+        locus = 1;
+        break;
+    }
+    cpu->reg[AX] = error;
+    cpu->reg[BX] = classification;
+    cpu->reg[CX] = (locus << 8) | (cpu->reg[CX] & 0xff);
+    cpu->flags &= ~CPU_FLAG_CF;
+}
+
 typedef struct {
     size_t remaining;
     int (*take_break)(void);
@@ -407,6 +449,7 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
     DosVectors vectors = {.pairs = pairs};
     DosDta dta = {PSP_SEGMENT, 0x80}; /* Initially shared with the command tail. */
     uint8_t cwd = 0;
+    uint16_t last_error = 0;
     ComResult result = {0};
     if (!pairs) {
         result.error = "missing DOS vector storage";
@@ -496,6 +539,10 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
             result.value = (uint8_t)cpu.reg[AX];
             return result;
         }
+        if (result.value == 0x59 && cpu.reg[BX] == 0) {
+            extended_error(&cpu, last_error);
+            continue;
+        }
         if (result.value == 0x19) {
             dos_current_drive(&cpu);
             continue;
@@ -535,24 +582,24 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
             uint8_t number = (uint8_t)cpu.reg[BX];
             cpu.reg[AX] = number && number != CURRENT_DRIVE + 1 ? 15 : 1;
             cpu.flags |= CPU_FLAG_CF;
-            continue;
+            goto dos_status;
         }
         if (drive && result.value == 0x3b) {
             dos_chdir(&cpu, memory, drive, &cwd);
-            continue;
+            goto dos_status;
         }
         if (drive && result.value == 0x47) {
             result.error = dos_getcwd(&cpu, memory, drive, cwd);
             if (result.error)
                 return result;
-            continue;
+            goto dos_status;
         }
         if (result.value == 0x4e || result.value == 0x4f) {
             if (drive)
                 dos_search_validated(&cpu, memory, dta, drive, cwd);
             else
                 dos_no_more_files(&cpu);
-            continue;
+            goto dos_status;
         }
         if (cpu.reg[AX] == 0x6300) { /* No DBCS lead-byte table. */
             cpu.reg[AX] = 0x63ff;
@@ -562,16 +609,16 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
         if (cpu.reg[AX] == 0x6506) { /* No extended country collating table. */
             cpu.reg[AX] = 1; /* DOS invalid function */
             cpu.flags |= CPU_FLAG_CF;
-            continue;
+            goto dos_status;
         }
         if (result.value == 0x3e || cpu.reg[AX] == 0x4400 || cpu.reg[AX] == 0x4401 ||
             result.value == 0x45 || result.value == 0x46) {
             dos_change_handle(&cpu, &handles);
-            continue;
+            goto dos_status;
         }
         if (result.value == 0x42) {
             dos_seek_input(&cpu, &handles);
-            continue;
+            goto dos_status;
         }
         if (result.value == 0x3f) {
             /* A synchronous host read may return an error on Ctrl+C. */
@@ -590,6 +637,13 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
             result.error = dos_output(&cpu, memory, &handles);
         if (result.error)
             return result;
+        /* Character output preserves the caller's carry. */
+        if (result.value == 0x02 || result.value == 0x09)
+            continue;
+dos_status:
+        /* Only services reporting a DOS error in AX participate. */
+        if (cpu.flags & CPU_FLAG_CF)
+            last_error = cpu.reg[AX];
     }
 interrupted:
     result.interrupted = 1;

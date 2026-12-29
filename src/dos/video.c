@@ -43,9 +43,16 @@ int bios_video(TextDisplay *d, Cpu *cpu)
         d->page = ch;
         break;
     case 6:
-    case 7:
-        return text_scroll(d, cpu->reg[CX] & 255, cpu->reg[CX] >> 8, dx & 255,
-                           dx >> 8, ch, (ax >> 8) == 7, page);
+    case 7: {
+        /* Clip the inclusive lower corner before performing any arithmetic. */
+        unsigned right = dx & 255, bottom = dx >> 8;
+        if (right >= TEXT_COLS)
+            right = TEXT_COLS - 1;
+        if (bottom >= TEXT_ROWS)
+            bottom = TEXT_ROWS - 1;
+        return text_scroll(d, cpu->reg[CX] & 255, cpu->reg[CX] >> 8, right,
+                           bottom, ch, (ax >> 8) == 7, page);
+    }
     case 8: {
         uint8_t c, a;
         if (page >= TEXT_PAGES ||

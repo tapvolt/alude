@@ -70,6 +70,15 @@ static void bios(void)
     text_repeat(&d, 3, '!', 5, 0xffff);
     text_tty(&d, '!');
     check(3,79,24,' ',3);
+    r[AX] = 0x0600;
+    r[BX] = 0x1e00;
+    r[CX] = 0x184f;
+    r[DX] = 0x1850;
+    assert(bios_video(&d,&cpu));
+    check(3,79,24,' ',0x1e);
+    check(3,78,24,' ',3);
+    r[CX] = 0x1850;
+    assert(!bios_video(&d,&cpu));
     r[AX] = 0x1003;
     r[BX] = 0;
     assert(bios_video(&d,&cpu) && !d.blink);

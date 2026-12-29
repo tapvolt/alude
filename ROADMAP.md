@@ -578,6 +578,7 @@
 - [x] [Check sibling traversal and a rooted path](docs/research/tree.md#start-at-a-subdirectory) with TREE /A /F. The root and `\LOGS` listings match across host, vamos and emulated A500 at 146 and 111 bytes respectively.
 - [x] [Distinguish empty and missing directories by status](docs/research/tree.md#distinguish-an-empty-directory-from-a-missing-path) on the host, vamos and emulated A500. Both reports end with the same notice. The missing-path diagnostic text remains absent on the host.
 - [x] [List a Linux snapshot with TREE](docs/research/tree.md#list-an-exported-snapshot) using only exported records. The 124-byte report matched on the host, vamos and emulated A500.
+- [x] [Report root file sizes](README.md#list-root-file-sizes) from catalog metadata with an original 8086 COM and exact host and vamos CLI comparisons through 4,294,967,295 bytes.
 - [ ] Compare the same catalog under Microsoft TREE on an independent DOS 4.00 system, including the raw root line and exit code.
 
 ## Later, not implemented

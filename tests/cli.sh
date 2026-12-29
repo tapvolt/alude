@@ -347,6 +347,12 @@ grep -F 'unsupported interrupt (IP=010B, value=2F)' "$tmp/out" >/dev/null
 check_output 'MEDIA OK\r\n' --catalog D:0:LOGS -- build/test-media.com
 check 10 build/test-media.com
 grep -F 'unsupported INT 21h function' "$tmp/out" >/dev/null
+# Root files only, in record order. A small result follows a full 32-bit size.
+check_output 'Z.BIN,4294967295\r\nA,0\r\nB.ZIP,65537\r\n' --dos=4.00 --catalog \
+    D:0:S F:1:H:4 F:0:Z.BIN:4294967295 F:0:A:0 F:0:B.ZIP:65537 -- build/test-manifest.com < /dev/null
+check_output '' --catalog D:0:S D:1:T -- build/test-manifest.com < /dev/null
+check_output '' --catalog D:0:S F:1:H:1 -- build/test-manifest.com < /dev/null
+check_output '' build/test-manifest.com < /dev/null
 check_output '4.00\r\nLOGS\r\n  ERR.TXT\r\n  OK\r\n' --dos=4.00 --catalog D:0:LOGS F:1:ERR.TXT:42 F:1:OK:4294967295 -- build/test-catalog.com < /dev/null
 check_output '3.30\r\nLOGS\r\n' --catalog D:0:LOGS -- build/test-catalog.com < /dev/null
 check_output '4.00\r\n' --dos=4.00 build/test-catalog.com

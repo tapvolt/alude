@@ -230,6 +230,28 @@ name, attributes and declared size to the guest. It grants no file contents
 or host directory access. Only the program operand names a host image.
 Shell redirection still controls standard input and output.
 
+### List root file sizes
+
+Build the [8086 report](tests/fixtures/test-manifest.asm) with
+`make build/test-manifest.com`. On the host, try:
+
+```sh
+./build/alude --catalog F:0:A.ZIP:0 F:0:B.ZIP:65537 -- build/test-manifest.com
+```
+
+The report writes `A.ZIP,0` then `B.ZIP,65537`, each followed by CRLF.
+It lists only root files in catalog order using unsigned decimal byte sizes.
+Names and sizes come entirely from DOS search metadata. The program never
+opens the listed files. An empty report succeeds. Check for exit status zero
+before using the output because an error can leave a partial line.
+
+For a short Amiga command, put a copy of the COM in the current directory
+as M and use a fresh report name:
+
+```text
+ALUDE >report --catalog F:0:A.ZIP:0 F:0:B.ZIP:65537 -- M
+```
+
 ### Export a private Linux snapshot
 
 Build with `make build/catalog-export` and check with `make test-catalog-export`.

@@ -584,6 +584,17 @@
 - [x] [Count each size across the whole listing](docs/research/everyday-filters.md#count-each-size-across-the-whole-listing) with FreeDOS SORT and UNIQ on the host, vamos and emulated A500.
 - [ ] Compare the same catalog under Microsoft TREE on an independent DOS 4.00 system, including the raw root line and exit code.
 
+## Phase 2 — [interactive text](docs/decisions/0051-interactive-text.md)
+
+- [ ] Portable character and attribute pages and cursor tests.
+- [ ] INT 10h text services and COM checks.
+- [ ] Checked B800 data and string transfers.
+- [ ] Native Amiga screen, glyphs and incremental refresh.
+- [ ] BIOS and DOS keyboard queue.
+- [ ] Auto, CLI and Screen selection.
+- [ ] Interactive regression applications and measurements.
+- [ ] Private unmodified TED evaluation after provenance and file gates.
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.

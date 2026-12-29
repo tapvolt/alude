@@ -1,0 +1,58 @@
+# 0051 — Interactive text on the existing interpreter
+
+## Baseline and plan before implementation (0697d6c)
+
+The runtime and guest-memory invariants and instruction coverage remain the
+starting point. The C99 interpreter decodes 8086 instructions, ModR/M and
+selected prefixes, charges REP per iteration and returns to the DOS loop
+at INT. It supports integer ALU, branches, stack, segment, string and
+selected multiply/divide forms. Unsupported encodings fault at the original
+IP. There is no JIT, hardware interrupt scheduler, port bus or FPU. The
+one-million-unit limit and 1024-unit break callback bound batch work.
+
+The CLI stages COM or bounded relocated MZ at PSP 0200h with environment
+01FFh. One checked RAM span starts at 01FF0h and ends at or below A0000h.
+Little-endian accesses check the whole width, reject offset wrap and use
+individual bytes. DOS data reads additionally expose zero display geometry,
+unavailable ROM date and a DOS 4 empty lead-byte list. Code, stack and bulk
+DOS transfers have distinct checks. DOS 3.30 or 4.00 supplies termination,
+stream handles, stdin read/seek, raw stdout, memory allocation/resize,
+vectors, version, directory navigation and DTA searches on an optional
+read-only 64-record metadata catalog. No guest file contents or writable
+mount. INT 1Ah returns fixed ticks; INT 10h and 16h have no default services.
+Installed guest vectors matter. DOS input blocks in the host and standard
+output preserves arbitrary binary data.
+
+The POSIX and Amiga adapters share main, strict bounded configuration
+(MinRAM, MaxRAM, PreferFast and SystemReserve), allocation and loader.
+Kickstart 1.3 uses native DOS streams, Exec memory and Ctrl+C polling.
+The Amiga build is a plain soft-float 68000 Hunk. Host and vamos suites
+exercise CPU, memory, loader, arenas, services and CLI fixtures. ROM tests
+exercise a CLI with redirected streams. Neither proves interactive graphics
+or physical hardware. No mission manifest is selected in this working tree;
+ROADMAP and this decision track the work.
+
+## Sequence and proof
+
+1. Standalone caller-owned byte pairs, page-local cursors, attributes,
+   checked regions, text operations. Test without opening anything.
+2. Route default INT 10h through the same state. Test with original COM
+   programs, preserving installed handlers and raw CLI teletype output.
+3. Map only bounded video data outside RAM. Check aliases, words, REP,
+   failure atomicity and BIOS coherence. Compare snapshots at presentation
+   time rather than remembering writes in every CPU instruction.
+4. Provide an optional Intuition/graphics backend and original bitmap art,
+   portable difference detection and resource cleanup. Respect OCS hires
+   plane limits. Exercise both display standards where possible.
+5. Share a bounded key queue between BIOS and console calls. Poll at
+   execution boundaries, wait for events on blocking reads, retain Ctrl+C.
+6. Integrate Auto, CLI and Screen via settings and launch override. Keep
+   regular redirected streams separate from the display. Reserve a backend
+   seam for a future window.
+7. Add integrated editing and explicit private file tests. No implicit
+   guest filesystem. Identify an editor by documented rights, architecture
+   and checksum before any original guest trial. Record stops as stops.
+
+For each change check locally on the host, cross-build, run 68000 vamos
+and inspect the Hunk where applicable. Use fresh isolated volumes for ROM
+checks. Record measured configuration and distinguish hardware from emulation.

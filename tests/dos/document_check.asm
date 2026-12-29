@@ -2,6 +2,11 @@ cpu 8086
 bits 16
 org 100h
     mov dx, traversal
+    mov ax,4300h
+    int 21h
+    jnc fail
+    cmp ax,2
+    jne fail
     mov ax,3d00h
     int 21h
     jnc fail
@@ -16,6 +21,16 @@ org 100h
     int 21h
     jnc fail
     mov dx,leaf
+    mov ax,4300h
+    int 21h
+    jc fail
+    cmp cx,1
+    jne fail
+    mov ax,4301h
+    int 21h
+    jnc fail
+    cmp ax,1
+    jne fail
     mov ax,3d00h
     int 21h
     jc fail

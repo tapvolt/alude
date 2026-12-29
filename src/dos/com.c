@@ -762,7 +762,7 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
         }
         Document *doc = con ? con->document : NULL;
         int opening = result.value == 0x3d || result.value == 0x3c;
-        if (doc && (opening || ((result.value == 0x3f || result.value == 0x40 ||
+        if (doc && (opening || result.value == 0x43 || ((result.value == 0x3f || result.value == 0x40 ||
             result.value == 0x42) && dos_stream(&handles, cpu.reg[BX]) == DOS_DOCUMENT))) {
             unsigned slot = 0xffff;
             if (opening) {

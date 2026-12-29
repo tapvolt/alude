@@ -33,6 +33,12 @@ unsigned document_io(Document *f, GuestMemory *m, Cpu *cpu, unsigned handle)
 {
     uint16_t *r = cpu->reg;
     unsigned fn = r[AX] >> 8;
+    if (fn == 0x43) {
+        if (r[AX] != 0x4300) return 1;
+        if (!matches_name(cpu,m)) return 2;
+        r[CX] = f->writable ? 0 : 1;
+        return 0;
+    }
     if (fn == 0x3d || fn == 0x3c) {
         unsigned access = fn == 0x3c ? 2 : (r[AX] & 7);
         if (!matches_name(cpu,m)) return 2;

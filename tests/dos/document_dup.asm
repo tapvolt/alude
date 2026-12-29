@@ -2,6 +2,11 @@ cpu 8086
 bits 16
 org 100h
     mov dx, name
+    mov ax, 4300h
+    int 21h
+    jc failed
+    or cx, cx
+    jnz failed
     xor cx, cx
     mov ah, 3ch
     int 21h

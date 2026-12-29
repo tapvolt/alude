@@ -439,7 +439,7 @@ static size_t refill_slice(void *context)
     Console *con = slices->console;
     if (con && con->active) {
         con->refresh(con->display, 0);
-        if (keyboard_poll(&con->keyboard, 0) < 0)
+        if ((con->running ? keyboard_pump(&con->keyboard) : keyboard_poll(&con->keyboard, 0)) < 0)
             return 0;
         if (!slices->remaining && con->running)
             slices->remaining = COM_EXECUTION_BUDGET;
@@ -779,9 +779,11 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
         }
         if (result.value == 0x3e || cpu.reg[AX] == 0x4400 || cpu.reg[AX] == 0x4401 ||
             result.value == 0x45 || result.value == 0x46) {
-            int closing = result.value == 0x3e && dos_stream(&handles,cpu.reg[BX]) == DOS_DOCUMENT;
+            /* Force-duplicate implicitly closes its target on success. */
+            int closing = (result.value == 0x3e || result.value == 0x46) &&
+                dos_stream(&handles, cpu.reg[result.value == 0x46 ? CX : BX]) == DOS_DOCUMENT;
             dos_change_handle(&cpu, &handles);
-            if (doc && closing && doc->dirty &&
+            if (doc && closing && !(cpu.flags & CPU_FLAG_CF) && doc->dirty &&
                 !memchr(handles.slots,DOS_DOCUMENT,sizeof handles.slots)) {
                 doc->saved = 1;
                 doc->dirty = 0;

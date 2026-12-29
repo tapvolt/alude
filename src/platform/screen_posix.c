@@ -8,7 +8,7 @@
 #include <time.h>
 
 static struct termios saved;
-static int terminal, first;
+static int terminal, first, pending = -1;
 static FILE *ui;
 static TextFrame frame;
 static unsigned long last;
@@ -32,6 +32,7 @@ int screen_live(void)
 
 int screen_open(void)
 {
+    pending = -1;
     first = 1;
     ui = screen_interactive(1) ? stdout : stderr;
     terminal = screen_interactive(0) && isatty(fileno(ui));
@@ -99,6 +100,11 @@ void screen_close(void)
 
 static int next(int ms)
 {
+    if (pending >= 0) {
+        int ch = pending;
+        pending = -1;
+        return ch;
+    }
     fd_set readfds;
     FD_ZERO(&readfds);
     FD_SET(0,&readfds);
@@ -158,7 +164,8 @@ int screen_poll(int wait, uint16_t *word, uint8_t *mods)
                 *word = scan << 8;
                 return 1;
             }
-        }
+        } else if (prefix >= 0)
+            pending = prefix;
         *word = 0x011b;
         return 1;
     }

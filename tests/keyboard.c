@@ -21,6 +21,14 @@ static int poll_key(int wait, uint16_t *word, uint8_t *shift)
     return 1;
 }
 
+static int burst(int wait, uint16_t *word, uint8_t *mods)
+{
+    assert(!wait);
+    *mods = 0;
+    *word = ++calls;
+    return calls == 20 ? -1 : 1;
+}
+
 int main(void)
 {
     Keyboard k = {.poll = poll_key};
@@ -41,6 +49,13 @@ int main(void)
     assert(console_byte(&k,0,&byte)==1 && byte==0);
     assert(console_byte(&k,1,&byte)==1 && byte==0x48 && calls==3);
     assert(console_byte(&k,1,&byte)<0 && calls==4);
+    k = (Keyboard){.poll = burst};
+    calls = 0;
+    for (int i = 0; i < 19; ++i)
+        assert(keyboard_pump(&k) == 1 && k.key == 1);
+    for (int i = 1; i < 16; ++i)
+        assert(console_byte(&k,0,&byte) == 1 && byte == i);
+    assert(k.key == 16 && keyboard_pump(&k) == -1 && k.stopped);
     puts("keyboard OK");
     return 0;
 }

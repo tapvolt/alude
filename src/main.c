@@ -172,6 +172,10 @@ int main(int argc, char **argv)
         }
         if (program < argc && !strcmp(argv[program], "--save-stdout")) {
             ++program;
+            if (screen_interactive(1)) {
+                fputs("ALUDE: redirect --save-stdout to a fresh file\n", stderr);
+                return 10;
+            }
             publish = 1;
         }
     }

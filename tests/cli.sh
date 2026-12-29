@@ -502,8 +502,14 @@ check_output '' --display=cli build/video_transfer.com
 check_output '' --display=cli build/video_scroll.com
 check_output '' --display=cli build/video_bda.com
 check_output '' --display=cli build/video_palette.com
-printf ab >"$tmp/doc"
-check_output '' "--document=${prefix}${tmp#build/}/doc" build/document_check.com
+doc="$tmp/doc"
+if [ "$1" = amiga ]; then
+    doc=S:doc
+    printf ab >"$settings/doc"
+else
+    printf ab >"$doc"
+fi
+check_output '' "--document=$doc" build/document_check.com
 check_output 'Hi\r\n' build/video_hello.com
 check_output '' build/test-date.com
 check_output '' build/test-dbcs.com

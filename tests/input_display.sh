@@ -45,3 +45,6 @@ echo 'Document insert, save, cancel and read-only probes OK'
 build/alude "--document=$tmp/input" build/document_check.com
 printf '\033[DZ' | build/alude --display=screen build/keyboard_bytes.com >"$tmp/out"
 test ! -s "$tmp/out"
+build/alude "--document=$tmp/input" --save-stdout build/document_dup.com >"$tmp/replaced"
+printf OK | cmp - "$tmp/replaced"
+printf ab | cmp - "$tmp/input"

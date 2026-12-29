@@ -1424,6 +1424,16 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                 if (stop != CPU_OK)
                     goto fault;
                 flags_sub(cpu, 0, source, result, bits, 0);
+            } else if (op == 0xf6 && modrm.reg == 4) { /* MUL r/m8 */
+                unsigned source;
+                stop = read_rm(cpu, memory, mode, &modrm, 8, &source);
+                if (stop != CPU_OK)
+                    goto fault;
+                unsigned product = (cpu->reg[AX] & 0xffu) * source;
+                cpu->reg[AX] = (uint16_t)product;
+                cpu->flags &= ~(CPU_FLAG_CF | CPU_FLAG_OF);
+                if (product > 255)
+                    cpu->flags |= CPU_FLAG_CF | CPU_FLAG_OF;
             } else if (op == 0xf7 && modrm.reg >= 4) { /* MUL, IMUL, DIV, IDIV */
                 unsigned source;
                 stop = read_rm(cpu, memory, mode, &modrm, 16, &source);

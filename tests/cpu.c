@@ -1340,6 +1340,45 @@ static void cs_store_imm16(void)
     assert(!memcmp(segment + 0x30f8, "[Ss]", 4));
 }
 
+static void mul_byte(void)
+{
+    GuestMemory map = split_map();
+    segment[0] = 0xf6;
+    for (unsigned i = 0; i < 256; ++i) {
+        Cpu cpu = split_cpu;
+        cpu.flags = i & 1 ? 0x8d7 : 0x046;
+        cpu.reg[AX] = 0x2300 | i;
+        cpu.reg[DX] = 0x1201;
+        segment[1] = 0xe6; /* DH */
+        Cpu expected = cpu;
+        expected.reg[AX] = i * 18;
+        expected.flags &= ~(CPU_FLAG_CF | CPU_FLAG_OF);
+        if (i * 18 > 255)
+            expected.flags |= CPU_FLAG_CF | CPU_FLAG_OF;
+        expected.ip += 2;
+        size_t budget = 1;
+        uint8_t value;
+        assert(cpu_run(&cpu,&map,&budget,&value) == CPU_BUDGET && !budget);
+        check_cpu(&cpu, &expected);
+    }
+    Cpu cpu = split_cpu;
+    cpu.reg[AX] = 0xffff;
+    segment[1] = 0xe4; /* Both factors must be read before AX changes. */
+    assert(step(&cpu,map) == CPU_BUDGET && cpu.reg[AX] == 65025u);
+    cpu = split_cpu;
+    cpu.reg[BP] = 0x301;
+    cpu.reg[AX] = 3;
+    memcpy(segment, "\xf6\x66\x00", 3);
+    segment[0x3201] = 4;
+    segment[0x1201] = 5;
+    Cpu expected = cpu;
+    map.length = 0x3201;
+    assert(step(&cpu,map) == CPU_MEMORY);
+    check_cpu(&cpu,&expected);
+    map.length++;
+    assert(step(&cpu,map) == CPU_BUDGET && cpu.reg[AX] == 12);
+}
+
 static void cs_accumulator(void)
 {
     GuestMemory map = split_map();
@@ -12196,7 +12235,7 @@ static void f7_faults(void)
         {3, {0x36, 0xf6, 0x1c}}, {3, {0x36, 0xf7, 0x1c}},
         {3, {0x26, 0xf7, 0x1c}}, {3, {0xf0, 0xf7, 0x1c}},
         {2, {0xf7, 0xc8}},
-        {2, {0xf6, 0x24}}, {2, {0xf6, 0x2c}}, {2, {0xf6, 0xe8}}, {2, {0xf6, 0xf0}}, {2, {0xf6, 0x3f}}, {2, {0xf6, 0xf8}},
+        {2, {0xf6, 0x2c}}, {2, {0xf6, 0xe8}}, {2, {0xf6, 0xf0}}, {2, {0xf6, 0x3f}}, {2, {0xf6, 0xf8}},
         {2, {0xf6, 0x14}}, {3, {0xf0, 0xf7, 0xd0}}, {3, {0xf3, 0xf7, 0xd0}},
         {3, {0xf2, 0xf7, 0xd0}}, {3, {0x26, 0xf7, 0xd0}},
         {3, {0x26, 0xf6, 0x1c}}, {3, {0xf0, 0xf7, 0xd9}}, {3, {0xf3, 0xf7, 0xd9}},
@@ -13658,6 +13697,7 @@ int main(void)
     es_direct_byte();
     ds_store_al();
     cs_store_imm16();
+    mul_byte();
     cs_accumulator();
     cs_store_ax();
     es_store_ax();

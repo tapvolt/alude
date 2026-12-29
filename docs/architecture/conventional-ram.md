@@ -96,3 +96,7 @@ The fixed CLI was retained through step 5. Step 6 replaced it without adding a s
 6. **CLI integration — complete.** [CLI tests](../../tests/cli.sh) isolate POSIX `HOME` and vamos `S:`. Both verify missing and empty settings at 640 KiB with sufficient memory, partial and complete overrides, binary boundaries, unreadable and malformed files, argument precedence and all prior probes. The [recording host](../../tests/ownership.c) verifies silent fallback from 288 to 256 KiB, rejection one byte below the configured minimum backing, and exact cleanup across exits. Both [Kickstart profiles](../../tests/kick13.sh) run ten finite fixtures without settings, then the PSP and stdin probes on a separate drive configured for 73 KiB. `1240h` cannot result from default fallback.
 
 Phase 2J added the environment and program-only resize after 2I. Phase 2Q added [paragraph allocation](runtime.md#paragraph-allocation) via INT 21h/AH=48h. Banked memory, low-memory structures, guest MCBs and AH=49h remain out of scope.
+
+The [sectioned syntax](../drives.md) extends this legacy grammar. The
+installation locations, byte cap, allocation units and unsuffixed RAM
+settings remain compatible. Parsing and validation precede drive use.

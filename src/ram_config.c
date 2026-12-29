@@ -27,19 +27,80 @@ static bool space(uint8_t byte)
     return byte == ' ' || byte == '\t';
 }
 
-enum { MIN_RAM, MAX_RAM, PREFER_FAST, RESERVE, DISPLAY, KEY_COUNT };
+enum { MIN_RAM, MAX_RAM, PREFER_FAST, RESERVE, DISPLAY, VERSION, DEFAULT_DRIVE, KEY_COUNT };
+
+enum Section { LEGACY, GENERAL, MEMORY, DRIVES, SECTION_COUNT };
+
+static int letter(uint8_t ch)
+{
+    if (ch >= 'a' && ch <= 'z') ch -= 32;
+    return ch >= 'A' && ch <= 'Z' ? ch - 'A' : -1;
+}
+
+/* Syntax is checked on every platform, including for unused mappings.
+ * Root lookup and operating system checks happen later, never here. */
+static int absolute_root(const uint8_t *p, const uint8_t *end)
+{
+    if (end - p > HOST_ROOT_LIMIT)
+        return 0;
+    if (*p == '/') {
+        if (++p == end) return 1;
+    } else {
+        const uint8_t *colon = memchr(p, ':', end - p);
+        if (!colon || colon == p || colon - p > 30 || letter(*p) < 0)
+            return 0;
+        while (p < colon) {
+            if (letter(*p) < 0 && (*p < '0' || *p > '9') && *p != '_' && *p != '-')
+                return 0;
+            ++p;
+        }
+        if (++p == end) return 1;
+    }
+    for (;;) {
+        const uint8_t *part = p;
+        while (p < end && *p != '/') {
+            if (*p <= ' ' || strchr(":;#=\\*?\"|<>", *p))
+                return 0;
+            ++p;
+        }
+        if (part == p || matches(part,p,".") || matches(part,p,".."))
+            return 0;
+        if (p == end) return 1;
+        ++p;
+    }
+}
+
+typedef struct {
+    enum Section section;
+    unsigned seen;
+    unsigned lines[KEY_COUNT];
+    DriveSettings drives;
+} Parser;
 
 static const char *parse_line(const uint8_t *start, const uint8_t *end, RamSettings *settings,
-                              DisplayMode *mode, unsigned line, unsigned lines[KEY_COUNT])
+                              DisplayMode *mode, unsigned line, Parser *parser)
 {
     static const char *const names[KEY_COUNT] = {
         [MIN_RAM] = "MinRAM", [MAX_RAM] = "MaxRAM",
-        [PREFER_FAST] = "PreferFastRAM", [RESERVE] = "SystemReserve", [DISPLAY] = "Display"
+        [PREFER_FAST] = "PreferFastRAM", [RESERVE] = "SystemReserve", [DISPLAY] = "Display",
+        [VERSION] = "DOSVersion", [DEFAULT_DRIVE] = "DefaultDrive"
     };
     while (start < end && space(*start))
         ++start;
-    if (start == end || *start == '#')
+    if (start == end || *start == '#' || *start == ';')
         return NULL;
+    if (*start == '[') {
+        static const char *const sections[] = {"", "[General]", "[Memory]", "[Drives]"};
+        while (end > start && space(end[-1])) --end;
+        for (unsigned i = GENERAL; i < SECTION_COUNT; i++) {
+            if (!matches(start,end,sections[i])) continue;
+            if (parser->seen & (1u << i)) return "duplicate section";
+            parser->seen |= 1u << i;
+            parser->section = (enum Section)i;
+            return NULL;
+        }
+        return "invalid settings section";
+    }
     const uint8_t *equal = memchr(start, '=', end - start);
     if (!equal || equal == start)
         return "expected key=value";
@@ -53,14 +114,41 @@ static const char *parse_line(const uint8_t *start, const uint8_t *end, RamSetti
     if (value == end || memchr(value, '=', end - value))
         return "expected key=value";
 
+    DriveSettings *drives = &parser->drives;
+    if (parser->section == DRIVES) {
+        if (equal - start != 2 || start[1] != ':' || letter(*start) < 0)
+            return "expected drive letter and colon";
+        unsigned drive = letter(*start);
+        if (drives->root[drive]) return "duplicate drive mapping";
+        if (!absolute_root(value,end)) return "invalid or excessive drive root";
+        drives->root[drive] = value;
+        drives->length[drive] = (uint8_t)(end - value);
+        ++drives->count;
+        return NULL;
+    }
+
     unsigned key = 0;
     while (key < KEY_COUNT && !matches(start, equal, names[key]))
         ++key;
     if (key == KEY_COUNT)
         return "unknown RAM setting";
-    if (lines[key])
-        return "duplicate RAM setting";
-    lines[key] = line;
+    if ((key >= VERSION && parser->section != GENERAL) ||
+        (key < VERSION && key != DISPLAY && parser->section == GENERAL))
+        return "setting in wrong section";
+    if (parser->lines[key])
+        return key >= VERSION ? "duplicate general setting" : "duplicate RAM setting";
+    parser->lines[key] = line;
+    if (key == VERSION) {
+        if (matches(value,end,"4.00")) drives->version = DOS_400;
+        else if (!matches(value,end,"3.30")) return "DOSVersion must be 3.30 or 4.00";
+        return NULL;
+    }
+    if (key == DEFAULT_DRIVE) {
+        if (end-value != 2 || value[1] != ':' || letter(*value) < 0)
+            return "DefaultDrive must be A: through Z:";
+        drives->current = letter(*value);
+        return NULL;
+    }
 
     if (key == DISPLAY) {
         if (matches(value,end,"Auto"))
@@ -88,8 +176,8 @@ static const char *parse_line(const uint8_t *start, const uint8_t *end, RamSetti
     return NULL;
 }
 
-RamConfigResult settings_parse(const uint8_t *bytes, size_t length, RamSettings *out,
-                               DisplayMode *display)
+RamConfigResult launch_parse(const uint8_t *bytes, size_t length, RamSettings *out,
+                               DisplayMode *display, DriveSettings *drives)
 {
     if (length > RAM_CONFIG_MAX)
         return (RamConfigResult){"settings exceed 1024 bytes", 0};
@@ -97,7 +185,8 @@ RamConfigResult settings_parse(const uint8_t *bytes, size_t length, RamSettings 
         return (RamConfigResult){"invalid settings buffer", 0};
     RamSettings settings = ram_defaults;
     DisplayMode mode = DISPLAY_AUTO;
-    unsigned lines[KEY_COUNT] = {0};
+    Parser parser = {.drives.current = 2};
+    const unsigned *lines = parser.lines;
     unsigned line = 1;
     size_t pos = 0;
     while (pos < length) {
@@ -110,7 +199,7 @@ RamConfigResult settings_parse(const uint8_t *bytes, size_t length, RamSettings 
                 return (RamConfigResult){"expected printable ASCII, tab, LF or CRLF", line};
             ++pos;
         }
-        const char *error = parse_line(bytes + start, bytes + pos, &settings, &mode, line, lines);
+        const char *error = parse_line(bytes + start, bytes + pos, &settings, &mode, line, &parser);
         if (error)
             return (RamConfigResult){error, line};
         if (pos < length)
@@ -131,10 +220,19 @@ RamConfigResult settings_parse(const uint8_t *bytes, size_t length, RamSettings 
     case RAM_VALID:
         break;
     }
+    if (parser.drives.count && !parser.drives.root[parser.drives.current])
+        return (RamConfigResult){"default drive has no mapping", lines[DEFAULT_DRIVE]};
+    if (drives) *drives = parser.drives;
     *out = settings;
     if (display)
         *display = mode;
     return (RamConfigResult){0};
+}
+
+RamConfigResult settings_parse(const uint8_t *bytes, size_t length, RamSettings *out,
+                               DisplayMode *display)
+{
+    return launch_parse(bytes, length, out, display, NULL);
 }
 
 RamConfigResult ram_config_parse(const uint8_t *bytes, size_t length, RamSettings *out)

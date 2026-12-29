@@ -597,6 +597,12 @@
 - [x] [Private TED 3.0 file edit and native readback](docs/research/ted3.md) on host and expanded emulation with scripted keys.
 - [ ] Verify production Hunk TED interaction with real key events and investigate the 512 KiB editor stop.
 
+## Host directory mappings
+
+- [x] Section-aware launch settings and DOS profile precedence.
+- [ ] Lazy, contained drive table and DOS navigation.
+- [ ] Bounded real-directory enumeration and compatibility checks.
+
 ## Later, not implemented
 
 2. DOS utilities: choose the next capability against a concrete utility need. General filesystem mappings still require containment tests.

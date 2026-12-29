@@ -149,8 +149,38 @@ static void input_limit(void)
     reject(bytes + 1, 1024, 1016, "expected printable ASCII, tab, LF or CRLF");
 }
 
+static void sections(void)
+{
+    RamSettings settings;
+    DriveSettings opts;
+    DisplayMode mode;
+    RamConfigResult rc = launch_parse(TEXT(
+        "PreferFastRAM=No\n [General] \r\nDOSVersion = 4.00\nDefaultDrive=z:\n"
+        "[Drives]\na: = DF0:\nZ:=DH1:GAMES\nC:=/tmp/Test\n"
+        "[Memory]\nMinRAM=80\nMaxRAM=192\nDisplay=CLI\n"), &settings, &mode, &opts);
+    assert(!rc.error && opts.current == 25 && opts.count == 3 && opts.version == DOS_400);
+    assert(mode == DISPLAY_CLI && settings.min_kib == 80 && !settings.prefer_fast);
+    assert(opts.length[25] == 9 && !memcmp(opts.root[25], "DH1:GAMES", 9));
+    assert(opts.length[0] == 4 && !memcmp(opts.root[0], "DF0:", 4));
+    const char *bad[] = {"[Drives]\nC:=DH0:DOS\nc:=RAM:", "[General]\nDOSVersion=4",
+        "[General]\nDefaultDrive=AA:", "[Drives]\nC:=DH0:/etc", "[Drives]\nC:=ROOT",
+        "[Drives]\nC:=DH0:a/../b", "[Drives]\nC:=/tmp//b", "[Drives]\nC:=DH0:DOS:",
+        "[Drives]\nC:=DH0:DOS # files", "[Drives]\nC:=DH0:DOS/", "[General]\n[General]",
+        "[General]\nDefaultDrive=A:\n[Drives]\nC:=RAM:", "[Memory]\nDOSVersion=4.00"};
+    for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; ++i) {
+        rc = launch_parse((const uint8_t *)bad[i],strlen(bad[i]),&settings,&mode,&opts);
+        assert(rc.error && opts.count == 3 && opts.current == 25);
+    }
+    uint8_t long_root[268] = "[Drives]\nC:=/";
+    memset(long_root+13, 'a', sizeof long_root-13);
+    assert(launch_parse(long_root,sizeof long_root,&settings,&mode,&opts).error);
+    assert(!launch_parse(long_root,sizeof long_root-1,&settings,&mode,&opts).error);
+    assert(opts.length[2] == 255);
+}
+
 int main(void)
 {
+    sections();
     independent_defaults();
     mixed_lines();
     duplicate_settings();

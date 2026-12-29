@@ -539,6 +539,18 @@ mkdir "$config" # A directory is not a missing or empty file, even as root.
 check 10 "$args"
 printf 'ALUDE: %s: cannot read settings\n' "$location" | cmp - "$tmp/out"
 rmdir "$config"
+printf '[General]\nDOSVersion=4.00\n[Memory]\nMinRAM=72\nMaxRAM=640\n' >"$config"
+check_output '4' build/drive_profile.com
+check_output '3' --dos=3.30 build/drive_profile.com
+printf '[General]\nDOSVersion=3.30\n[Drives]\nC:=DH0:DOS\na:=DF0:\n' >"$config"
+check_output '4' --dos=4.00 --catalog D:0:TEST -- build/drive_profile.com
+check_output '3' --catalog D:0:TEST -- build/drive_profile.com
+printf '[General]\nDOSVersion=3.31\n' >"$config"
+check 10 --dos=4.00 build/drive_profile.com
+printf '[Drives]\nD:=DH1:\n' >"$config"
+check 10 build/drive_profile.com
+grep -q 'default drive has no mapping' "$tmp/out"
+
 : > "$config"
 check_output "\000\r1$launch_end" build/test-psp.com
 printf 'MaxRAM=72' > "$config" # Omitted MinRAM defaults to 72.

@@ -324,6 +324,8 @@ default empty drive.
 
 ## Optional RAM settings
 
+See [DOS version and drive settings](docs/drives.md) for sectioned configuration and legacy keys.
+
 No configuration file is needed. To override the defaults, use `S:ALUDE.cfg` on AmigaOS or `$HOME/.config/alude/ALUDE.cfg` on macOS and Linux:
 
 ```ini

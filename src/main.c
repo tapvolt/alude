@@ -12,7 +12,7 @@ typedef union {
     DosVector pairs[DOS_VECTOR_COUNT];
 } Workspace;
 
-static bool load_settings(RamSettings *settings, Workspace *work, DisplayMode *mode)
+static bool load_settings(RamSettings *settings, Workspace *work, DisplayMode *mode, DriveSettings *roots)
 {
     HostConfig file = host_read_config(work->config, sizeof work->config);
     if (!file.path) {
@@ -21,7 +21,7 @@ static bool load_settings(RamSettings *settings, Workspace *work, DisplayMode *m
     }
     RamConfigResult result = file.size < 0
         ? (RamConfigResult){"cannot read settings", 0}
-        : settings_parse(work->config, (size_t)file.size, settings, mode);
+        : launch_parse(work->config, (size_t)file.size, settings, mode, roots);
     if (!result.error)
         return true;
     fprintf(stderr, "ALUDE: %s", file.path);
@@ -97,7 +97,7 @@ static int run_program(const char *path, const uint8_t *tail, size_t length, Wor
 /* Single-task CLI. A normal DOS filter never allocates text pages. */
 static Console console;
 static DisplayMode mode, requested;
-static int override;
+static int override, explicit_dos;
 static HostAllocation pages;
 static RamSettings display_settings;
 static const char *document_path;
@@ -141,13 +141,14 @@ int main(int argc, char **argv)
     size_t length = 0;
     console = (Console){.acquire = acquire_display, .refresh = screen_present, .idle = screen_idle,
                         .keyboard = {.poll = screen_poll}};
-    override = 0;
+    override = explicit_dos = 0;
     mode = DISPLAY_AUTO;
     document_path = NULL;
     publish = 0;
     ComConfig config = {.console = &console};
     int program = 1;
     if (program < argc && !strncmp(argv[program], "--dos=", 6)) {
+        explicit_dos = 1;
         const char *value = argv[program++] + 6;
         if (!strcmp(value, "4.00"))
             config.version = DOS_400;
@@ -276,8 +277,17 @@ static int run_program(const char *path, const uint8_t *tail, size_t length, Wor
                        const ComConfig *config)
 {
     RamSettings settings;
-    if (!load_settings(&settings, work, &mode))
+    DriveSettings roots = {.current = 2};
+    if (!load_settings(&settings, work, &mode, &roots))
         return 10;
+    ComConfig launch = *config;
+    if (!explicit_dos)
+        launch.version = roots.version;
+    config = &launch;
+    if (roots.count && !launch.drive) {
+        fputs("ALUDE: mapped drive access not available in this build\n", stderr);
+        return 10;
+    }
     if (override)
         mode = requested;
     display_settings = settings;

@@ -36,6 +36,13 @@ build build/amiga:
 build/alude: $(CLI) src/platform/posix.c $(CLI_HEADERS) Makefile | build
 	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude $(CLI) src/platform/posix.c -o $@
 
+.PHONY: test-catalog-export
+build/catalog-export: tools/catalog-export.c src/dos/search.c $(HEADERS) | build
+	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -ffunction-sections -Wl,--gc-sections -Iinclude tools/catalog-export.c src/dos/search.c -o $@
+
+test-catalog-export: build/catalog-export build/alude build/test-catalog.com
+	sh tests/catalog-export.sh
+
 build/HELLO.COM: tests/fixtures/hello.asm | build
 	$(NASM) -f bin -o $@ $<
 build/RET.COM: tests/fixtures/ret.asm | build

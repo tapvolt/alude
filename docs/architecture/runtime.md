@@ -128,6 +128,11 @@ enumeration remain unsupported.
 
 ## Read-only C drive fixture
 
+The optional [Linux exporter](../../README.md#export-a-private-linux-snapshot)
+runs separately before launch. Only record words cross into the existing
+parser. [Decision 0050](../decisions/0050-offline-catalog.md) defines its
+snapshot assumptions and rejection rules.
+
 [com_run_with_drive](../../include/com.h) accepts a borrowed immutable
 table for one run. NULL selects empty searches. At most 64 entries use
 uppercase ASCII letters, digits, underscores and hyphens in 1–8 character

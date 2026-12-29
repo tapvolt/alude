@@ -230,6 +230,37 @@ name, attributes and declared size to the guest. It grants no file contents
 or host directory access. Only the program operand names a host image.
 Shell redirection still controls standard input and output.
 
+### Export a private Linux snapshot
+
+Build with `make build/catalog-export` and check with `make test-catalog-export`.
+Use Linux with openat2 and statx mount IDs (5.8+, suitable headers and libc).
+From a trusted working directory select **one immediate child** containing
+only your private, stable synthetic data. Keep the tree and mounts unchanged
+throughout. The exporter lists directory metadata and regular file sizes.
+It rejects links, mount crossings, special files, noncanonical names, oversized
+files and directories beyond 63 DOS path characters. Even hidden entries
+must qualify. Use uppercase 8.3 names as above. No names are shortened.
+
+For example, prepare a private directory named SNAP in the project root.
+Place your own MS-DOS 4.00 TREE.COM beside SNAP. In Bash, capture the
+complete result before constructing the command. This example requires
+at least one record.
+
+```bash
+records=$(./build/catalog-export SNAP) || exit 1
+[[ -n $records ]] || { echo "SNAP is empty" >&2; exit 1; }
+IFS=' ' read -r -a words <<< "$records" || exit 1
+./build/alude --dos=4.00 --catalog "${words[@]}" -- TREE.COM '/A /F  ' </dev/null >listing.out
+printf '%s\n' "$?"
+```
+
+An empty root yields a blank line. Omit the catalog option in that case
+to use the default empty drive. Keep the report outside SNAP. Discard all
+output on failure. Never evaluate the line as shell code. For Amiga use,
+check the whole command including redirection and quoted arguments. The
+stock TREE examples exercised 97-byte lines before LF. The 64-record
+catalog limit alone cannot guarantee a line will fit.
+
 ## Optional RAM settings
 
 No configuration file is needed. To override the defaults, use `S:ALUDE.cfg` on AmigaOS or `$HOME/.config/alude/ALUDE.cfg` on macOS and Linux:

@@ -405,6 +405,25 @@ o against the host, vamos and FreeDOS copies. The original setup can
 no longer be verified in full. The new boots used a separate directory
 with independently checked inputs.
 
+### Empty listing or zero-byte file?
+
+Check that each command succeeded and created a fresh output file.
+Then look at the sizes file **before sorting**. A zero-byte file has a
+size to count. A directory-only root has no file sizes to count.
+
+| Example | Sizes from FAM | What to look for |
+|---|---|---|
+| [BOX only](#extract-byte-sizes-from-a-root-listing) | Empty file (0 bytes) | No size rows |
+| A.ZIP and B.ZIP | `0\r\n65537\r\n` (10 bytes) | The first three bytes are the digit zero and CRLF |
+| Four files above | `65537\r\n65537\r\n0\r\n65537\r\n` (24 bytes) | The line `   1 0` in r counts one zero-byte file |
+
+The BOX test ended after FAM. A [separate clean-log test](#count-errors-across-the-whole-log)
+ran FreeDOS SORT without switches on an empty file, then ran UNIQ
+with `-c` on SORT’s empty output. Both commands returned zero and
+created distinct empty files. If an output is missing
+or a command failed, discard the result even if the redirect created
+an empty file.
+
 ## A two-command Amiga report
 
 To list the values from the Alpha rows of a simple comma-separated log,

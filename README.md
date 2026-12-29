@@ -255,6 +255,7 @@ ALUDE >report --catalog F:0:A.ZIP:0 F:0:B.ZIP:65537 -- M
 [Extract just the sizes with FAM](docs/research/everyday-filters.md#extract-byte-sizes-from-a-root-listing), including the difference between a zero-byte file and an empty report.
 Then [count consecutive files of the same size](docs/research/everyday-filters.md#count-adjacent-file-sizes) with UNIQ.
 [Sort before counting](docs/research/everyday-filters.md#count-each-size-across-the-whole-listing) to include matching sizes anywhere in the listing.
+Check [an empty listing versus a zero-byte file](docs/research/everyday-filters.md#empty-listing-or-zero-byte-file) before interpreting the counts.
 
 ### Export a private Linux snapshot
 

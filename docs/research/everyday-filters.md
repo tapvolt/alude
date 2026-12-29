@@ -187,6 +187,93 @@ score remains **0 of 4**. The matching search produced 20 bytes and returned
 empty. The fixes implement ordinary 8086 operations used by these programs.
 The argument parser, DOS services and executable images stayed the same.
 
+## Extract byte sizes from a root listing
+
+Use the [original 8086 report](../../README.md#list-root-file-sizes) to
+list root files, then use [FAM.COM](#external-files) to keep the second
+comma-separated field. The sizes are declared metadata. Neither stage
+opens an archive. This example shows why a zero-byte file and a directory
+with no root files give different results.
+
+Build the report with `make build/test-manifest.com`. In a private host
+directory with the production CLI, a copy of the report as M and your own
+matching FAM.COM, use fresh outputs and check each status. The two final
+spaces inside the quotes reproduce the FreeDOS tail.
+
+```sh
+./alude --catalog F:0:A.ZIP:0 F:0:B.ZIP:65537 -- M </dev/null >q || exit 1
+printf 'A.ZIP,0\r\nB.ZIP,65537\r\n' | cmp - q || exit 1
+./alude FAM.COM /C, '\F1  ' <q >o || exit 1
+printf '0\r\n65537\r\n' | cmp - o || exit 1
+```
+
+Check the saved file before starting FAM. On AmigaDOS use the following
+commands individually on a fresh drive. A is ALUDE, F is FAM.COM and e
+is an empty file. Use different names for the program and its report
+because AmigaDOS treats M and m as the same name. RC is a test helper
+that writes the low byte of the previous CLI status. For manual use,
+omit the RC lines and check each return code immediately in the Shell.
+
+```text
+A <e >q --catalog F:0:A.ZIP:0 F:0:B.ZIP:65537 -- M
+RC >DH0:q.rc
+A <q >o F /C, "\F1  "
+RC >DH0:o.rc
+```
+
+Check the first status before starting the second command. With RC,
+`q.rc` must contain one zero byte. Continue only on success with a fresh
+regular q containing the expected bytes. Check `o.rc` and o the same way. On another fresh drive try a root
+containing only the directory BOX:
+
+```text
+A <e >q --catalog D:0:BOX -- M
+RC >DH0:q.rc
+A <q >o F /C, "\F1  "
+RC >DH0:o.rc
+```
+
+| Root entries | Report q | Sizes o | Exit codes |
+|---|---|---|---|
+| Two files | `A.ZIP,0\r\nB.ZIP,65537\r\n` (22 bytes) | `0\r\n65537\r\n` (10 bytes) | 0, 0 |
+| BOX only | New empty file | Separate new empty file | 0, 0 |
+
+Here `\r\n` denotes bytes 0D 0A. The first file contributes the digit
+zero. The second size exceeds a 16-bit word. A directory contributes
+no file row. A missing report or a failed command invalidates the result.
+
+### What the file-size comparison checked
+
+At `896330a` the host, 68000 vamos with 2 MiB and the emulated A500 agreed
+on all four files. Each used a fixed 128 KiB guest and the default DOS
+3.30 profile. FreeDOS ran only FAM on the two frozen inputs. The expected
+report came from the synthetic catalog. The first FreeDOS checksum list
+included its own empty-file hash. A separate check verified all 16 saved
+files and preserved the original failed check.
+
+On the host and vamos the report file and FAM input shared the same
+device and inode. Both stages returned zero with empty stderr. The
+vamos driver opened the saved report read-only with OpenFromLock and
+selected it as input for RunCommand. An earlier driver stopped before
+loading ALUDE when vamos could not list the input directory.
+
+The first native command-tail probe omitted two trailing blanks. The
+corrected tail was `0A 20 2F 43 2C 20 5C 46 31 20 20 0D` through CR.
+The directory probe printed the DOS version and returned 1 when it found
+a file first. It requires a directory. Only the BOX case exercised that
+probe successfully. Separate input echoes matched all 22 bytes and the
+empty file.
+
+FS-UAE emulated a 68000 A500 with Kickstart 1.3, 512 KiB Chip RAM and
+no expansion RAM. The control boot checked both tails, both inputs and
+BOX. The first setup stopped before boot on the M and m name collision.
+The corrected scripts used q. Each report boot began with FAILHIGH and
+recorded both statuses before the final marker. In the scripts RC only
+recorded the status. FAM could start before the host noticed a failure.
+We checked both bytes and both reports after shutdown. The scripts fed
+q directly to FAM without a host rewrite. We captured no separate guest
+stderr on the A500.
+
 ## A two-command Amiga report
 
 To list the values from the Alpha rows of a simple comma-separated log,

@@ -252,6 +252,8 @@ as M and use a fresh report name:
 ALUDE >report --catalog F:0:A.ZIP:0 F:0:B.ZIP:65537 -- M
 ```
 
+[Extract just the sizes with FAM](docs/research/everyday-filters.md#extract-byte-sizes-from-a-root-listing), including the difference between a zero-byte file and an empty report.
+
 ### Export a private Linux snapshot
 
 Build with `make build/catalog-export` and check with `make test-catalog-export`.

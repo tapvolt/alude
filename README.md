@@ -261,6 +261,8 @@ check the whole command including redirection and quoted arguments. The
 stock TREE examples exercised 97-byte lines before LF. The 64-record
 catalog limit alone cannot guarantee a line will fit.
 
+See the [four-record TREE example](docs/research/tree.md#list-an-exported-snapshot) for the exact listing and Amiga command.
+
 ## Optional RAM settings
 
 No configuration file is needed. To override the defaults, use `S:ALUDE.cfg` on AmigaOS or `$HOME/.config/alude/ALUDE.cfg` on macOS and Linux:

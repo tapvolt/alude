@@ -197,6 +197,68 @@ absent from both native streams. [DOS handle 2](../architecture/runtime.md#redir
 is opaque. The native empty case used `9b056eb`, and both Amiga emulators
 used the same `7a6a59a` executable.
 
+## List an exported snapshot
+
+The [Linux exporter](../../README.md#export-a-private-linux-snapshot)
+can prepare a listing for another machine. Only four metadata records
+went into this test. The guest had no access to the source directory
+or file contents.
+
+To make an equivalent example in a trusted project root, use a new
+private directory. Keep the report and your own TREE.COM outside SNAP.
+Run the following in Bash after building the exporter and host CLI.
+
+```bash
+umask 077
+mkdir SNAP || exit 1
+mkdir SNAP/DOC SNAP/BIN || exit 1
+printf abc >SNAP/DOC/D.TXT || exit 1
+printf 12 >SNAP/BIN/B.DAT || exit 1
+records=$(./build/catalog-export SNAP) || exit 1
+[[ $records == 'D:0:BIN D:0:DOC F:1:B.DAT:2 F:2:D.TXT:3' ]] || exit 1
+IFS=' ' read -r -a words <<< "$records" || exit 1
+./build/alude --dos=4.00 --catalog "${words[@]}" -- TREE.COM '/A /F  ' </dev/null >listing.out
+printf '%s\n' "$?"
+```
+
+The exporter sorted BIN before DOC even though DOC was created first.
+The file records use parent IDs 1 and 2. Their sizes are in bytes.
+For the recorded runs we saved the exporter line first and split the
+verified ASCII records on spaces. On the emulated A500 we used the
+short names from the previous examples. The first line is 83 bytes
+before LF. Keep the two spaces after /F inside the quotes.
+
+```text
+A <e >m --dos=4.00 --catalog D:0:BIN D:0:DOC F:1:B.DAT:2 F:2:D.TXT:3 -- T "/A /F  "
+RC >DH0:m.rc
+```
+
+TREE returned zero on the host, 68000 vamos and emulated A500. The host
+and vamos captured empty stderr. A separate A500 control boot checked the
+command tail, binary input and the first directory with its file before
+the utility boot. The immediate status byte was zero after each command.
+Transfer `m` in binary mode as `listing.out` to check the report.
+
+```python
+from pathlib import Path
+
+listing = (b"Directory PATH listing\r\nC:.\x00\r\n"
+           + b"+---BIN\r\n|       B.DAT\r\n"
+           + b"|" + 20 * b" " + b"\r\n"
+           + b"\\---DOC\r\n        D.TXT\r\n"
+           + 21 * b" " + b"\r\n")
+assert len(listing) == 124 and Path("listing.out").read_bytes() == listing
+```
+
+The original 128-byte prediction failed on the host. It counted one
+extra indentation level after B.DAT. Both separators have an eight-byte
+prefix and a 13-byte blank name field. The first prefix starts with a
+bar. The [blank field](https://github.com/microsoft/MS-DOS/blob/2d04cacc5322951f187bb17e017c12920ac8ebe2/v4.0/src/CMD/TREE/TREE.ASM#L1005)
+and [name placement](https://github.com/microsoft/MS-DOS/blob/2d04cacc5322951f187bb17e017c12920ac8ebe2/v4.0/src/CMD/TREE/TREE.ASM#L1277)
+explain the 21-byte width. We kept the failed prediction and used the
+saved 124 host bytes for both Amiga comparisons. All three reports
+matched, including the NUL at offset 27 and eight CRLF pairs.
+
 ## Directory listing test setup
 
 At `9b056eb` each target returned zero. The native CLI and 68000 vamos

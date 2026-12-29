@@ -33,8 +33,8 @@ all: build/alude $(HOST_FIXTURES)
 build build/amiga:
 	mkdir -p $@
 
-build/alude: $(CLI) src/platform/screen_posix.c src/platform/posix.c $(CLI_HEADERS) Makefile | build
-	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude $(CLI) src/platform/screen_posix.c src/platform/posix.c -o $@
+build/alude: $(CLI) src/platform/screen_posix.c src/platform/dir_posix.c src/platform/posix.c $(CLI_HEADERS) Makefile | build
+	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude $(CLI) src/platform/screen_posix.c src/platform/dir_posix.c src/platform/posix.c -o $@
 
 .PHONY: test-catalog-export
 build/catalog-export: tools/catalog-export.c src/dos/search.c $(HEADERS) | build
@@ -91,11 +91,11 @@ build/test-alloc: $(ALLOC_TEST_DEPS) src/platform/posix.c | build
 build/test-main.o: src/main.c $(CLI_HEADERS) Makefile | build
 	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude -DALUDE_AMIGA_BREAK -Dmain=alude_main -c $< -o $@
 
-build/test-ownership: tests/ownership.c build/test-main.o src/platform/screen_posix.c $(CLI_CORE) $(CLI_HEADERS) Makefile | build
-	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude $< build/test-main.o src/platform/screen_posix.c $(CLI_CORE) -o $@
+build/test-ownership: tests/ownership.c build/test-main.o src/platform/screen_posix.c src/platform/dir_posix.c $(CLI_CORE) $(CLI_HEADERS) Makefile | build
+	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude $< build/test-main.o src/platform/screen_posix.c src/platform/dir_posix.c $(CLI_CORE) -o $@
 
 # Binary probes for tests only, not part of the Amiga deployment.
-PROBES = build/drive_profile.com build/word_math.com build/video_info.com build/video_bda.com build/video_scroll.com build/keyboard_bytes.com build/video_transfer.com build/document_stage.com build/document_dup.com build/document_check.com build/interactive_file.com build/video_palette.com build/keyboard_check.com build/interactive_screen.com build/video_memory.com build/video_cursor.com build/video_hello.com build/test-grant.exe build/test-allocate.com build/test-ioctl.com build/test-ioctl-set.com build/test-error-query.com build/test-dbcs.com build/test-dbcs4.com build/test-dbcs4.exe build/test-date.com build/test-handles.com build/test-saved-input.com build/test-display.com build/test-psp.com build/test-write.com build/test-stdin.com build/test-seek-stdin.com build/test-copy.com \
+PROBES = build/drive_map.com build/drive_profile.com build/word_math.com build/video_info.com build/video_bda.com build/video_scroll.com build/keyboard_bytes.com build/video_transfer.com build/document_stage.com build/document_dup.com build/document_check.com build/interactive_file.com build/video_palette.com build/keyboard_check.com build/interactive_screen.com build/video_memory.com build/video_cursor.com build/video_hello.com build/test-grant.exe build/test-allocate.com build/test-ioctl.com build/test-ioctl-set.com build/test-error-query.com build/test-dbcs.com build/test-dbcs4.com build/test-dbcs4.exe build/test-date.com build/test-handles.com build/test-saved-input.com build/test-display.com build/test-psp.com build/test-write.com build/test-stdin.com build/test-seek-stdin.com build/test-copy.com \
 	build/test-relocate.com build/test-xchg.com build/test-lods.com build/test-shr-byte.com build/test-sar-cl.com build/test-sar-one.com build/test-shl-one.com build/test-shr-one.com build/test-rotate-word.com build/test-rcl-word.com build/test-rcr-byte.com build/test-rol-byte.com build/test-xlat.com build/test-es-lodsb.com build/test-es-lodsw.com build/test-ds-load-al.com \
 	build/test-ss-lodsb.com build/test-cs-lodsb.com build/test-ss-byte-load.com build/test-ss-load.com build/test-ss-store-byte.com build/test-stosb.com build/test-rep-stosb.com build/test-repne-scasb.com \
 	build/test-stc.com build/test-lahf.com build/test-sahf.com build/test-cli-sti.com build/test-adc.com build/test-sbb-byte.com build/test-adc-byte-source.com build/test-adc-dest.com build/test-shift-cl.com build/test-not.com \
@@ -457,12 +457,13 @@ test: all build/test-keyboard build/test-render build/test-text build/test-memor
 	./build/test-com
 	./build/test-cpu
 	sh tests/cli.sh host
+	sh tests/mapped.sh
 	sh tests/input_display.sh
 
 amiga: build/amiga/ALUDE $(AMIGA_FIXTURES)
 
-build/amiga/ALUDE: $(RENDER) $(RENDER_H) src/platform/screen_amiga.c $(CLI) src/platform/amiga.c $(CLI_HEADERS) Makefile | build/amiga
-	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude -DALUDE_AMIGA_BREAK $(CLI) src/platform/amiga.c src/platform/screen_amiga.c -o $@
+build/amiga/ALUDE: $(RENDER) $(RENDER_H) src/platform/screen_amiga.c src/platform/dir_amiga.c $(CLI) src/platform/amiga.c $(CLI_HEADERS) Makefile | build/amiga
+	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude -DALUDE_AMIGA_BREAK $(CLI) src/platform/amiga.c src/platform/screen_amiga.c src/platform/dir_amiga.c -o $@
 
 build/amiga/%.COM: build/%.COM | build/amiga
 	cp $< $@
@@ -511,7 +512,7 @@ test-amiga: amiga build/test-keyboard-68k build/test-render-68k build/test-text-
 	$(VAMOS) -S -C 68000 build/test-cpu-68k
 	VAMOS="$(VAMOS)" sh tests/cli.sh amiga
 
-test-kick13: amiga build/test-psp.com build/test-stdin.com build/test-catalog.com
+test-kick13: amiga build/test-psp.com build/test-stdin.com build/test-catalog.com build/test-manifest.com
 	sh tests/kick13.sh
 
 verify-amiga-hunk: build/amiga/ALUDE
@@ -554,7 +555,7 @@ build/test-keyboard: tests/keyboard.c src/dos/keyboard.c include/keyboard.h incl
 build/test-keyboard-68k: tests/keyboard.c src/dos/keyboard.c include/keyboard.h include/cpu.h | build
 	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude tests/keyboard.c src/dos/keyboard.c -o $@
 
-build/drive_profile.com build/word_math.com build/keyboard_bytes.com build/document_stage.com build/document_dup.com build/document_check.com build/interactive_file.com build/keyboard_check.com build/interactive_screen.com: build/%.com: tests/dos/%.asm | build
+build/drive_map.com build/drive_profile.com build/word_math.com build/keyboard_bytes.com build/document_stage.com build/document_dup.com build/document_check.com build/interactive_file.com build/keyboard_check.com build/interactive_screen.com: build/%.com: tests/dos/%.asm | build
 	$(NASM) -f bin -o $@ $<
 
 .PHONY: bench-text

@@ -23,7 +23,7 @@ case "$1" in
         run() {
             # Preserve binary output (notably A0h) without console UTF-8 conversion.
             PYTHONIOENCODING=latin1 "$VAMOS" -S -C 68000 -m 2048 -V "DF1:$PWD/build/amiga" \
-                -V "S:$PWD/$tmp/S" -- DF1:ALUDE "$@"
+                -V "MAP:$PWD/$tmp" -V "S:$PWD/$tmp/S" -- DF1:ALUDE "$@"
         } ;;
     *) exit 2 ;;
 esac
@@ -545,6 +545,18 @@ check_output '3' --dos=3.30 build/drive_profile.com
 printf '[General]\nDOSVersion=3.30\n[Drives]\nC:=DH0:DOS\na:=DF0:\n' >"$config"
 check_output '4' --dos=4.00 --catalog D:0:TEST -- build/drive_profile.com
 check_output '3' --catalog D:0:TEST -- build/drive_profile.com
+mkdir -p "$tmp/c/box" "$tmp/d"
+printf abc >"$tmp/c/a.txt"
+: >"$tmp/c/R"
+: >"$tmp/d/Z"
+root=$PWD/$tmp/
+if test "$1" = amiga; then root=MAP:; fi
+printf '[Drives]\nC:=%sc\nD:=%sd\nA:=%sabsent\n' "$root" "$root" "$root" >"$config"
+check_output '' build/drive_map.com
+check_output 'A.TXT,3\r\nR,0\r\n' build/test-manifest.com
+printf '[General]\nDefaultDrive=D:\n[Drives]\nD:=%sd\nC:=%sc\n' "$root" "$root" >"$config"
+check_output 'Z,0\r\n' build/test-manifest.com
+check_output 'X,8\r\n' --catalog F:0:X:8 -- build/test-manifest.com
 printf '[General]\nDOSVersion=3.31\n' >"$config"
 check 10 --dos=4.00 build/drive_profile.com
 printf '[Drives]\nD:=DH1:\n' >"$config"

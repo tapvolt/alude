@@ -66,7 +66,7 @@ static unsigned resolve(MappedDrives *m, const Cpu *cpu, const GuestMemory *mem,
                         int find, unsigned *drive, char path[MAP_PATH])
 {
     uint16_t offset = cpu->reg[DX];
-    char raw[68];
+    char raw[MAP_PATH+7];
     unsigned n = 0;
     for (;;) {
         uint8_t b;
@@ -97,6 +97,8 @@ static unsigned resolve(MappedDrives *m, const Cpu *cpu, const GuestMemory *mem,
         if (end) *end = 0;
         if (!strcmp(part, "..")) {
             if (!*path) return 3;
+            unsigned err = scan(m,*drive,path);
+            if (err) return err;
             char *at = strrchr(path,'\\');
             if (at) *at = 0;
             else path[0] = 0;
@@ -165,15 +167,42 @@ static unsigned find_file(MappedDrives *m, Cpu *cpu, GuestMemory *mem, DosDta dt
         const MappedEntry *e = &m->list.items[next++];
         if ((e->attr & 16) && !dirs) continue;
 
+        /* Some callers save the first DTA, walk to the end to count
+         * siblings and then resume that saved DTA. Retain a completed
+         * search until another first-search actually reuses its slot. */
+        if (cursor)
+            cursor->finished = next == m->list.count;
         if (next < m->list.count) {
             if (!cursor) {
-                for (index = 0; index < MAP_SEARCHES; ++index)
-                    if (!m->searches[index].serial) break;
-                if (index == MAP_SEARCHES) return 8;
-                cursor = &m->searches[index];
+                /* Share immutable directory state between copies. During
+                 * recursion protect saved ancestor DTAs, even if a separate
+                 * counting pass has already reached the last sibling. */
+                unsigned slot = MAP_SEARCHES;
+                uint32_t stamp = listing_stamp(&m->list);
+                for (index = 0; index < MAP_SEARCHES; ++index) {
+                    MappedSearch *old = &m->searches[index];
+                    if (!old->serial) { slot = index; break; }
+                    if (old->drive == drive && !strcmp(old->path,path)) {
+                        if (old->stamp == stamp) { cursor = old; break; }
+                        slot = index;
+                        continue;
+                    }
+                    if (!old->finished) continue;
+                    size_t n = strlen(old->path);
+                    if (old->drive == drive && (!n ||
+                        (!strncmp(old->path,path,n) && path[n] == '\\'))) continue;
+                    if (slot == MAP_SEARCHES) slot = index;
+                }
+                if (!cursor) {
+                    if (slot == MAP_SEARCHES) return 8;
+                    index = slot;
+                    cursor = &m->searches[index];
+                    if (++m->sequence == 0) ++m->sequence;
+                    cursor->serial = m->sequence;
+                }
+                cursor->finished = 0;
                 cursor->drive = drive;
-                cursor->serial = ++m->sequence;
-                cursor->stamp = listing_stamp(&m->list);
+                cursor->stamp = stamp;
                 strcpy(cursor->path,path);
             }
             memset(out,0,43);
@@ -182,7 +211,6 @@ static unsigned find_file(MappedDrives *m, Cpu *cpu, GuestMemory *mem, DosDta dt
             out[3] = dirs;
             put32(out+4,cursor->serial);
         } else {
-            if (cursor) cursor->serial = 0;
             memset(out,0,43);
         }
         out[0] = drive+1;
@@ -191,7 +219,7 @@ static unsigned find_file(MappedDrives *m, Cpu *cpu, GuestMemory *mem, DosDta dt
         strcpy((char *)out+30,e->name);
         return 0;
     }
-    if (cursor) cursor->serial = 0;
+    if (cursor) cursor->finished = 1;
     return 18;
 }
 
@@ -242,6 +270,8 @@ int mapped_service(MappedDrives *m, Cpu *cpu, GuestMemory *mem, DosDta dta, unsi
         err = find_file(m,cpu,mem,dta);
         if (!err) cpu->reg[AX] = 0;
     } else return 0;
+    if (err == 8) *fault = "mapped directory or search limit exceeded";
+    if (err == 5) *fault = "unsafe or unreadable mapped directory";
     if (err) {
         cpu->reg[AX] = err;
         cpu->flags |= CPU_FLAG_CF;

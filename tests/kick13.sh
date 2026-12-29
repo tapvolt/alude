@@ -139,3 +139,15 @@ for name in empty short multi; do
     cmp "$dir/$name.expected" "$dir/drive/$name.out"
 done
 echo 'Kickstart 1.3 configured PSP and redirected stdin checks passed'
+
+# Exercise native locks, descent and DTA continuation on the 1.3 handler.
+new_drive
+mkdir -p "$dir/drive/DOS/SUB" "$dir/drive/DOS/BOX"
+cp build/test-manifest.com "$dir/drive/M.COM"
+printf 'abc' > "$dir/drive/DOS/SUB/a.txt"
+: > "$dir/drive/DOS/SUB/B"
+printf '[General]\nDOSVersion=4.00\n[Drives]\nC:=DH0:DOS/SUB\nA:=DF0:\n' > "$dir/drive/S/ALUDE.cfg"
+printf '%s\n' 'ALUDE >DH0:mapped.txt M.COM' > "$dir/drive/S/Startup-Sequence"
+printf 'A.TXT,3\r\nB,0\r\n' > "$dir/mapped.expected"
+boot mapped
+echo 'Kickstart 1.3 mapped directory checks passed'

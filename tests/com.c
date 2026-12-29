@@ -2345,6 +2345,9 @@ static void drive_table(void)
     assert(mapped_service(&bindings,&c,&ram,dta,0x4f,&fault));
     assert(!strcmp((char *)bytes+286,"TWO") && !c.reg[AX]);
     assert(mapped_service(&bindings,&c,&ram,dta,0x4f,&fault) && c.reg[AX] == 18);
+    memcpy(bytes+256, bytes+316, 43);
+    assert(mapped_service(&bindings,&c,&ram,dta,0x4f,&fault));
+    assert(!c.reg[AX] && !strcmp((char *)bytes+286,"TWO"));
     c.reg[DX] = 3;
     c.reg[SI] = 128;
     assert(mapped_service(&bindings,&c,&ram,dta,0x47,&fault));

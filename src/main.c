@@ -1,3 +1,4 @@
+#include "mapped.h"
 #include "com.h"
 #include "presentation.h"
 #include <stdlib.h>
@@ -284,15 +285,27 @@ static int run_program(const char *path, const uint8_t *tail, size_t length, Wor
     if (!explicit_dos)
         launch.version = roots.version;
     config = &launch;
+    HostAllocation mounts = {0};
     if (roots.count && !launch.drive) {
-        fputs("ALUDE: mapped drive access not available in this build\n", stderr);
-        return 10;
+        if (document_path) {
+            fputs("ALUDE: cannot combine mapped drives with a document\n", stderr);
+            return 10;
+        }
+        mounts = host_ram.try_alloc(RAM_ANY, sizeof(MappedDrives));
+        if (!mounts.bytes) {
+            fputs("ALUDE: cannot reserve mapped directory workspace\n", stderr);
+            return 10;
+        }
+        launch.mapped = (MappedDrives *)mounts.bytes;
+        mapped_init(launch.mapped, &roots);
+        launch.mapped->scan = host_directory;
     }
     if (override)
         mode = requested;
     display_settings = settings;
     const HostAllocation allocation = ram_acquire(settings, &host_ram);
     if (!allocation.bytes) {
+        if (mounts.bytes) host_ram.release(mounts);
         fputs("ALUDE: cannot allocate guest RAM; free memory or check MinRAM and SystemReserve\n", stderr);
         return 10;
     }
@@ -334,6 +347,7 @@ static int run_program(const char *path, const uint8_t *tail, size_t length, Wor
     pages = (HostAllocation){0};
     console.display = NULL;
     host_ram.release(allocation);
+    if (mounts.bytes) host_ram.release(mounts);
     if (size < 0) {
         fputs("ALUDE: cannot read program\n", stderr);
         return 10;

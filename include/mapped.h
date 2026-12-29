@@ -22,7 +22,7 @@ typedef struct {
 typedef struct {
     char path[MAP_PATH];
     uint32_t serial, stamp;
-    unsigned drive;
+    unsigned drive, finished;
 } MappedSearch;
 
 typedef struct MappedDrives {

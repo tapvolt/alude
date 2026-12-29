@@ -98,13 +98,16 @@ A key shortens this interval. Avoid redirecting stderr into an export.
   and held modifiers are approximations. DOS line editing, arbitrary
   national layouts, machine ports, hardware IRQs and window mode remain open.
 * Document opt-in loads up to 16,384 bytes from a trusted operator path.
-  DOS sees only EDIT.TXT with optional C: and root prefix. One open
+  The only operator document is EDIT.TXT with optional C: and root prefix. One open
   description, shared alias position. INT 21h AH=3Dh/3Fh/42h/3Eh open,
-  read, seek and close. Save opt-in adds 3Ch/40h create and write.
+  read, seek and close. AH=43h/AL=0 returns the virtual read-only bit. Save opt-in adds
+  3Ch/40h create and write and the limited 41h/56h staging steps.
   A successful final close, including replacement by force-dup, and
   successful guest exit publish the edited copy. Always choose a fresh,
   separate redirection target. The shell creates it before ALUDE starts.
-  Guests have no general pathname access, rename or temporary-file workflow.
+  Save mode can also use the fixed RAM-only staging name `EDIT.$$$`
+  for close, delete and replacement. Neither name is interpreted as a host
+  path. This adds one more 16 KiB buffer in write-enabled sessions.
 
 ## Verification
 
@@ -116,11 +119,10 @@ the 68000 logic and CLI in vamos. Native display checks need Intuition.
 See [measurements and evidence](testing.md#interactive-baseline).
 
 
-## Tests outside the fixture set
+## Original editor
 
-[The TED 3.0 candidate review](research/engines.md#tiny-editor-trial-gate)
-records the outstanding binary and licence questions. Real DOS programs
-can still hit missing 8086 encodings, unsupported interrupts, file requests
-or hardware access. Record the first stop with the launch options, RAM,
-status, function and IP. The mode 3 implementation adds no port I/O,
-graphics modes or extra instruction engine.
+The [TED 3.0 trial](research/ted3.md) covers opening, cursor movement,
+deletion, insertion, F7, confirmation and independent file readback.
+Other programs may still hit unsupported CPU operations, interrupts, DOS
+files or hardware. Record the first fault with the image hash, profile,
+function, registers and IP. There is no application-specific code path.

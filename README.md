@@ -8,6 +8,8 @@ ALUDE interprets the program’s x86 instructions and handles its DOS calls usin
 
 ## What you can try
 
+[Original TED 3.0 edit trial](docs/research/ted3.md) — A short file was opened, edited and saved under Linux and in expanded A500 emulation with scripted keys. An independent AmigaDOS reader checked the result. TED is supplied privately by the operator.
+
 [Try the interactive screen and one-line editor](docs/interactive.md). The original assembly examples exercise BIOS keys, direct video memory and a save-as operation. Ordinary redirected DOS filters keep their existing streams.
 
 The build includes [eleven example programs](tests/fixtures/). Here’s an Amiga Shell session with the files on `DF1:`:

@@ -1508,7 +1508,7 @@ The CLI installs lazy INT 10h services on the default vector. A guest vector
 still wins. Mode 03h (83h preserves bytes), functions 01h–03h, 05h–0Ah,
 0Eh, 0Fh and AX=1003h (BX=0/1) operate on eight colour pages. Rows and
 columns start at zero, scroll windows include both corners. Unavailable
-modes and out-of-range coordinates fail at the INT. Repeats clip at the
+modes and invalid pages fail at the INT. Cursor parking and scroll clipping are described below. Repeats clip at the
 visible page end without moving the cursor. The active page receives
 teletype output. BEL is silent. Before full-screen activation it also
 writes the literal byte to stdout. Other DOS handles retain their stream
@@ -1553,3 +1553,20 @@ coordinates beyond the 80×25 grid. AH=03h returns that position. While
 parked the cursor has no visible mask, writes by repetition and teletype
 are suppressed and AH=08h cannot obtain a cell. A valid position resumes
 normal drawing. This avoids aliasing column 80 onto the next row.
+
+
+### Further integer and document operations
+
+F6 /4 reads one unsigned r/m8 and the original AL before storing AX. DX
+is untouched. Set CF and OF when AH is nonzero and clear them otherwise.
+Retain the other, undefined arithmetic flags for deterministic tests.
+The 2E prefix now also admits FF /0 (INC memory word), F6 /0 (TEST memory
+byte with a mask) and 80 /1 and /7 (OR or CMP memory byte with an immediate).
+Use CS for effective addresses, including BP forms. TEST and CMP never
+store. OR uses the checked mutable path. INC keeps CF. All instructions
+use the same fetch, charge and fault rules as their ordinary forms.
+
+[Document policy](../decisions/0052-document-capability.md) adds AH=41h,
+4300h and 56h only inside an explicit document launch. The name operands
+are checked in guest RAM up to and including the terminator at both endpoints.
+Read-only launches never obtain a stage. No names reach native file APIs.

@@ -594,7 +594,8 @@
 - [x] Auto, CLI and Screen selection.
 - [x] [Interactive probes and measurements](docs/interactive.md), including bounded document save-as.
 - [ ] Physical PAL/NTSC input, screen timing, cleanup and memory measurements.
-- [ ] Private unmodified TED evaluation after provenance and file gates.
+- [x] [Private TED 3.0 file edit and native readback](docs/research/ted3.md) on host and expanded emulation with scripted keys.
+- [ ] Verify production Hunk TED interaction with real key events and investigate the 512 KiB editor stop.
 
 ## Later, not implemented
 

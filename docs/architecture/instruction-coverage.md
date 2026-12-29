@@ -58,7 +58,7 @@ DS, ES and SS can change, but every offset remains 16 bits.
 | [Signed word multiplication](runtime.md#signed-word-multiplication) | Bare one-operand `IMUL r/m16` (`F7 /5`), eight registers and 24 memory forms. DX:AX receives the full product. |
 | [Signed word division](runtime.md#signed-word-division) | Unprefixed `IDIV r/m16` (`F7 /7`), eight register and 24 memory forms. AX receives the signed quotient and DX the remainder. |
 | [Unsigned word division](runtime.md#unsigned-word-division) | Unprefixed `DIV r/m16` (`F7 /6`) uses DX:AX and a checked register or memory divisor. The SS override `36 F7 /6` selects a checked SS word in all 24 memory forms. Divide errors stop before writing either result. |
-| [SORT arithmetic](runtime.md#sort-startup-arithmetic) | Register ADC byte (`10`), NOT byte (`F6 /2`), unsigned MUL AX by r/m16 (`F7 /4`, register or memory), SBB r8,r/m8 (`1A /r`, bare register destination), SBB r/m16,imm8 (`83 /3`), SBB r16,r/m16 (`1B /r`) and SBB r/m16,r16 (`19 /r`) |
+| [SORT arithmetic](runtime.md#sort-startup-arithmetic) | Register ADC byte (`10`), NOT byte (`F6 /2`), unsigned MUL AL by r/m8 (F6 /4) and AX by r/m16 (`F7 /4`, register or memory), SBB r8,r/m8 (`1A /r`, bare register destination), SBB r/m16,imm8 (`83 /3`), SBB r16,r/m16 (`1B /r`) and SBB r/m16,r16 (`19 /r`) |
 | [DOS display data](guest-memory.md#unavailable-display-geometry) | The [display probe](../../tests/fixtures/display.asm) reads column and page-size values through ES. CPU-only tests retain strict mapping by default. |
 | ES memory override | `26` with direct `MOV AL,ES:moffs8` (`A0 iw`), `MOV AX,ES:moffs16` (`A1 iw`), `MOV ES:moffs8,AL` (`A2 iw`) and `MOV ES:moffs16,AX` (`A3 iw`), ADD (`01`), [ADD r8,ES:m8](runtime.md#es-byte-addition) (`02`, memory only), [ADD r16,ES:m16](runtime.md#es-word-addition) (`03`, memory only), MOV (`88`, `89`, `8A`, `8B`, `8C /0` and `8C /3` memory-only ES and DS stores, `8E /0` memory-only ES load through old ES, `C6 /0`, `C7 /0`), OR (`0B`), [SUB r16,ES:m16](runtime.md#es-word-subtraction) (`2B`, memory only), LES (`C4`) and memory-only near CALL (`FF /2`), far CALL (`FF /3`) and PUSH (`FF /6`) |
 | [Memory POP](runtime.md#popping-a-word-into-memory) | Unprefixed `POP m16` (`8F /0`, `mod` ≠ `11b`), DS or BP-based SS destination only |
@@ -769,3 +769,12 @@ The [LES probe](../../tests/fixtures/test-les.asm) fills the segment word of an 
 The [LDS probe](../../tests/fixtures/test-lds.asm) saves vector `06h` at DS:0169h, replaces it and verifies the change. `C5 16 69 01` at `012Eh` loads the saved offset and segment into DX and DS. AH=25h restores the unmapped pair without reading through it. After `POP DS`, the probe checks SP, DS and both words returned by AH=35h before printing `LDS OK` plus CRLF and returning via the PSP.
 
 `tests/cpu.c` uses a one-unit budget to replay [selected 8088 captures](../research/engines.md#test-only-data-singlesteptests8088) at `0100h`. It checks general registers, instruction length, flags (except undefined AF on `TEST`) and the word stored by `PUSH SP` (`54` only, not `FF F4`). The DEC captures cover `48` and `FE /1`, not `FF /1`. These replays use a base-zero map, not the captured segment layout. Separate tests use distinct CS, DS, ES and SS values to check segment selection, truncated accesses and fault ordering. Neither suite validates prefetch, bus timing or every supported opcode.
+
+
+### Interactive editor operands
+
+The [direct moves](runtime.md#code-segment-data-moves) and
+[arithmetic additions](runtime.md#further-integer-and-document-operations)
+have original coverage in [word_math](../../tests/dos/word_math.asm) and
+the split-segment CPU tests. This extends the supported CS memory subset.
+No general segment prefix decoder or signed byte multiplication is implied.

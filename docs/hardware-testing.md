@@ -107,3 +107,15 @@ key delay, font defects and any failure to restore the Shell. An optional
 `build/bench-text-68k` measures execution and in-memory painting. It needs
 additional memory. A stopwatch on the real editor and Chip RAM before,
 during and after a session give separate evidence of actual usability.
+
+## Original editor on an expanded A500
+
+Use [the private TED 3.0 checklist](research/ted3.md), an authorised local
+copy of the listed image and a fresh writable test drawer. Start with the
+normal production Hunk and the 256 KiB profile there. The keyboard check
+on real equipment must use actual keys. Report Right, Delete, Shift+Z,
+F7 and Return individually, typed contents after returning to AmigaShell,
+the OLD and NEW byte lengths, immediate exit code, PAL or NTSC and free RAM.
+A guest can fill its working buffer without writing any output. On
+failure keep OLD and capture the fault and startup settings. Do not include
+the editor, its text, a ROM or an emulator disk image in your report.

@@ -514,3 +514,17 @@ and the saved terminal flags matched. These are blocking-read forced
 frames, excluding physical keyboard, monitor, PAL/NTSC and Amiga input.
 The 40 ms paced path applies to ordinary ongoing execution. Use the
 hardware checklist for the end-to-end comparison.
+
+### Editor acceptance gate
+
+The private [trial report](research/ted3.md) separates the production
+Linux run, instrumented Intuition input and native AmigaDOS comparison.
+The repository suites require only original applications. At 6bd737b
+the host, isolated ASan/UBSan suite, full 68000 vamos CLI and CPU suites,
+Hunk checks and both 1.3 smoke profiles passed. In vamos explicit checks
+also compared the three bytes written by the replacement probe and
+observed clean returns from the adapter and unsigned multiply probes.
+A stale test Hunk from before the model-byte change rejected the updated
+adapter fixture. Rebuilding ALUDE and all fixtures together and running
+the complete suite fixed that version mismatch. The two CLI smoke tests
+are separate from the screen trials.

@@ -347,8 +347,15 @@ The first isolated run used the unchanged COM with EDIT.TXT and a two-byte
 document on the hosted interpreter. At b6b7390 it stopped at 188Ch,
 unsupported INT 10h, status 10, zero export. The call site selects AH=12h
 and BL=10h. Original assembly probes exercise the service independently.
+See the [completed edit and compatibility limits](ted3.md).
 
 After the register reply, the next private stop at 1893h was a read
 of the video subsystem inactive bit at 0040:0087h. With the checked
 adapter status view the next stop was a CS override at 189Ah. These
 are static call-site decodes with saved host faults, not register traces.
+
+[The private launch report](ted3.md) records the subsequent interpreter
+and save trials. The untouched COM remains optional. Keep an independent
+minimal fixture for each implemented instruction or service, and compare
+the native output bytes with a separate read of the original. Never treat
+an editor name, a banner or a zero exit as a file-service oracle.

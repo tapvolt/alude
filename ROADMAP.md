@@ -572,7 +572,8 @@
 - [x] Support [CMP CS:m8,r8](docs/architecture/runtime.md#cs-byte-comparison) after the saved 24b94b6 stop at 1507h (`2E 38 35`, CS:[DI] minus DH).
 - [x] Accept [APPEND off](docs/decisions/0046-append-off.md) on the default vector for B707h with zero BX under both profiles after the saved 0498h stop.
 - [x] Report [APPEND absent](docs/decisions/0045-append-installation.md) for the exact default B700h installation probe in both profiles after the saved 0447h stop.
-- [ ] Compare Microsoft TREE with an independent DOS reference once the program and required services are available.
+- [x] [List LOGS and its child SUB](docs/research/tree.md) with MS-DOS 4.00 TREE /A on the host, 68000 vamos and stock A500 emulation. All three return zero and emit the same 53 bytes.
+- [ ] Compare the same catalog under Microsoft TREE on an independent DOS 4.00 system, including the raw root line and exit code.
 
 ## Later, not implemented
 

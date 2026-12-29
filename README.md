@@ -189,6 +189,8 @@ On the host, run `./build/alude --catalog D:0:LOGS -- build/test-catalog.com`
 to see the default version and an empty directory. The probe prints the first
 root directory and its immediate files in catalog order.
 
+For a nested example, [list LOGS and its child SUB with Microsoft TREE](docs/research/tree.md#list-two-nested-directories). The example includes a byte check for redirected output.
+
 Use `ALUDE [--dos=3.30|--dos=4.00] [--catalog record ... --] program [arguments ...]`.
 Supply the version switch first. It selects the INT 21h/AH=30h reply.
 The 4.00 profile supplies a [read-only empty lead-byte list](docs/architecture/runtime.md#dbcs-lead-byte-table)

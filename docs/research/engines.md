@@ -169,6 +169,15 @@ Keep downloads, disassembly, guest drives and captures outside this checkout.
 Use original probes in the build. No upstream program, source or include file
 is needed to build or distribute ALUDE. See the [inventory and comparison](msdos-2.md).
 
+## Microsoft MS-DOS 4.0 TREE
+
+Use the [pinned source](https://github.com/microsoft/MS-DOS/tree/2d04cacc5322951f187bb17e017c12920ac8ebe2/v4.0/src/CMD/TREE) for
+private compatibility research. The [v4.0 MIT licence](https://github.com/microsoft/MS-DOS/blob/2d04cacc5322951f187bb17e017c12920ac8ebe2/v4.0/LICENSE)
+names IBM and Microsoft Corporation. Retain the copyright and permission
+notice with copies or substantial portions. Keep historical tools, build
+products and guest media outside the repository. ALUDE needs none of
+them to build. See the [directory listing case](tree.md).
+
 ## Everyday text filters
 
 External research only. The FreeDOS 1.4 [XGREP 1.03a package](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.4/unix/xgrep.zip)

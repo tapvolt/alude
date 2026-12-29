@@ -33,6 +33,10 @@ int main(void)
     d.page = 1;
     assert(text_render(&f,&d,0,1,sample,&d) == 1);
     assert(text_render(&f,&d,0,0,sample,&d) == 0);
+    d.cursor[1].col = 80;
+    d.cursor[1].row = 0;
+    d.bytes[1][160] = 65;
+    assert(text_render(&f,&d,0,1,sample,&d) == 1 && mask == 0);
     unsigned row = 0;
     for (unsigned i = 0; i < 8; ++i) {
         row |= text_font[0xc4][i];

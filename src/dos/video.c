@@ -25,7 +25,12 @@ int bios_video(TextDisplay *d, Cpu *cpu)
         d->end = cpu->reg[CX];
         break;
     case 2:
-        return text_locate(d, page, dx & 255, dx >> 8);
+        if (page >= TEXT_PAGES)
+            return 0;
+        /* BIOS stores both raw cursor bytes. A program may park the
+         * cursor just beyond the right edge without touching any cell. */
+        d->cursor[page] = (TextCursor){dx & 255, dx >> 8};
+        break;
     case 3:
         if (page >= TEXT_PAGES)
             return 0;

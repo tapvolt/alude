@@ -57,6 +57,8 @@ void text_repeat(TextDisplay *d, unsigned p, uint8_t ch, int attr, unsigned coun
     if (p >= TEXT_PAGES)
         return;
     TextCursor pos = d->cursor[p];
+    if (!valid(p, pos.col, pos.row))
+        return;
     unsigned left = TEXT_CELLS - (pos.row * TEXT_COLS + pos.col);
     fill(cell(d, p, pos.col, pos.row), count < left ? count : left, ch, attr);
 }
@@ -83,6 +85,8 @@ int text_scroll(TextDisplay *d, unsigned l, unsigned t, unsigned r,
 void text_tty(TextDisplay *d, uint8_t ch)
 {
     TextCursor *pos = &d->cursor[d->page];
+    if (!valid(d->page, pos->col, pos->row))
+        return;
     switch (ch) {
     case 7: return;
     case 8:

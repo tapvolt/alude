@@ -14,7 +14,8 @@ unsigned text_render(TextFrame *f, const TextDisplay *d, int force, int phase,
                      PaintCell paint, void *ctx)
 {
     TextCursor pos = d->cursor[d->page];
-    unsigned cursor = pos.row * TEXT_COLS + pos.col;
+    unsigned cursor = pos.col < TEXT_COLS && pos.row < TEXT_ROWS
+        ? pos.row * TEXT_COLS + pos.col : TEXT_CELLS;
     uint8_t mask = phase ? cursor_rows(d) : 0;
     unsigned count = 0;
     const uint8_t *src = d->bytes[d->page];

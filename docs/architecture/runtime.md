@@ -1547,3 +1547,9 @@ checked little-endian CS store. Reject nonzero groups and register operands.
 2E A0 through A3 override the segment of the direct accumulator transfers,
 including byte stores and both load widths. The prefix and opcode share one
 unit. Neither form changes flags. Fetch and data faults retain the prefix IP.
+
+AH=02h retains both cursor bytes verbatim for an existing page, including
+coordinates beyond the 80×25 grid. AH=03h returns that position. While
+parked the cursor has no visible mask, writes by repetition and teletype
+are suppressed and AH=08h cannot obtain a cell. A valid position resumes
+normal drawing. This avoids aliasing column 80 onto the next row.

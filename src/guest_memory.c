@@ -146,6 +146,12 @@ int guest_data8(const GuestMemory *memory, GuestDataMode mode, uint16_t segment,
     uint32_t linear = (uint32_t)segment * 16ul + offset;
     if (video_info(memory, mode, linear, value))
         return 1;
+    /* XT-class system model, data only. Actual mapped bytes won above. */
+    if (linear == 0xffffeul && value && guest_valid(memory) &&
+        (mode == GUEST_DOS_DATA || mode == GUEST_DOS4_DATA)) {
+        *value = 0xfe;
+        return 1;
+    }
     int unavailable_date = (mode == GUEST_DOS_DATA || mode == GUEST_DOS4_DATA) &&
                            guest_valid(memory) &&
                            linear >= 0xffff5ul && linear <= 0xffffcul;

@@ -224,3 +224,11 @@ and requires the map to leave these addresses free. The earlier zero geometry
 reply is retained for cold filters. Querying INT 10h/AH=0Fh alone can report
 mode 03h without activating the view. No BIOS data area writes, IVT alias,
 port access or direct native framebuffer pointers are exposed.
+
+### PC system model
+
+In both DOS data profiles a byte data read at physical FFFFEh, including
+aliases, returns FEh (PC/XT class). Existing mapped RAM takes precedence.
+This is a single read-only value, independent of DOS version and display
+allocation. Adjacent words, writes, fetches and borrowed ranges gain no
+ROM access. See the [model table](https://www.vtda.org/books/Computing/Programming/SystemBIOSforIBMPC_XT_ATComputersandCompatibles_Phoenix.pdf#page=290).

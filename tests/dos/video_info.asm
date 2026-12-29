@@ -24,6 +24,12 @@ org 100h
     mov ax,[87h]
     cmp ax,0700h
     jne fail
+    mov ax,0f000h
+    mov es,ax
+    mov di,0fffeh
+    mov al,[es:di]
+    cmp al,0feh
+    jne fail
     mov ax,4c00h
     int 21h
 fail:

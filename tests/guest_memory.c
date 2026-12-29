@@ -182,6 +182,13 @@ static void unavailable_date(void)
         assert(guest_data8(&map, GUEST_DOS_DATA, 0xffff, 5 + i, &byte) && !byte);
     }
     byte = 0xaa;
+    assert(guest_data8(&map, GUEST_DOS_DATA, 0xf000, 0xfffe, &byte) && byte == 0xfe);
+    assert(guest_data8(&map, GUEST_DOS4_DATA, 0xffff, 14, &byte) && byte == 0xfe);
+    assert(!guest_data8(&map, GUEST_RAM_ONLY, 0xffff, 14, &byte));
+    assert(!guest_data8(&map, GUEST_DOS_DATA, 0xffff, 15, &byte));
+    assert(!guest_data16(&map, GUEST_DOS_DATA, 0xffff, 14, &word));
+    assert(!guest_write8(&map, 0xf000, 0xfffe, 0));
+    byte = 0xaa;
     assert(!guest_data8(&map, GUEST_DOS_DATA, 0xf000, 0xfff4, &byte));
     assert(!guest_data8(&map, GUEST_DOS_DATA, 0xf000, 0xfffd, &byte));
     assert(!guest_data8(&map, GUEST_DOS_DATA, 0xf000, 0xfff5, NULL));

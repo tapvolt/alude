@@ -286,10 +286,11 @@ IFS=' ' read -r -a words <<< "$records" || exit 1
 
 An empty root yields a blank line. Omit the catalog option in that case
 to use the default empty drive. Keep the report outside SNAP. Discard all
-output on failure. Never evaluate the line as shell code. For Amiga use,
-check the whole command including redirection and quoted arguments. The
-stock TREE examples exercised 97-byte lines before LF. The 64-record
-catalog limit alone cannot guarantee a line will fit.
+output on failure. Never evaluate the line as shell code. On AmigaDOS,
+count the whole command as typed, including redirection, quotes and spaces.
+The longest [recorded A500 TREE command](docs/research/tree.md#start-at-a-subdirectory)
+was 98 bytes before LF. The 64-record catalog limit alone cannot guarantee
+a line will fit.
 
 See the [four-record TREE example](docs/research/tree.md#list-an-exported-snapshot) for the exact listing and Amiga command.
 

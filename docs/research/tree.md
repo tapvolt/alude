@@ -1,7 +1,7 @@
 # Microsoft TREE on a small directory catalog
 
-With the tested MS-DOS 4.00 TREE.COM, ALUDE lists a directory and its
-child on the native host, in vamos and in stock A500 emulation. The catalog
+With the tested MS-DOS 4.00 TREE.COM, ALUDE lists nested directories
+and files on the native host, in vamos and in stock A500 emulation. The catalog
 supplies guest metadata. The guest cannot inspect your host directories.
 
 ## List two nested directories
@@ -42,6 +42,55 @@ expected = (b"Directory PATH listing\r\n"
             b"    \\---SUB\r\n")
 assert Path("m.out").read_bytes() == expected
 ```
+
+## Include files with /F
+
+Give each file a parent, an 8.3 name and a size in bytes. Here R.TXT
+belongs to the root, A.LOG to LOGS and N.ERR to SUB. The sizes describe
+the entries. TREE prints only their names. The catalog supplies no file
+contents.
+
+Run these commands from the project root with the private COM in that
+directory. Check each exit status before using its output. Both quoted
+arguments end in two spaces.
+
+```sh
+./build/alude --dos=4.00 --catalog D:0:LOGS D:1:SUB F:0:R.TXT:3 F:1:A.LOG:5 F:2:N.ERR:7 -- TREE.COM '/A  ' </dev/null >dirs.out
+./build/alude --dos=4.00 --catalog D:0:LOGS D:1:SUB F:0:R.TXT:3 F:1:A.LOG:5 F:2:N.ERR:7 -- TREE.COM '/A /F  ' </dev/null >files.out
+```
+
+On the emulated A500 we used a fresh drive per command. In the boot
+drive root, A is ALUDE, T is TREE.COM and e is empty. The short names
+keep both lines below 100 bytes. Read the binary return code immediately.
+
+```text
+A <e >m --dos=4.00 --catalog D:0:LOGS D:1:SUB F:0:R.TXT:3 F:1:A.LOG:5 F:2:N.ERR:7 -- T "/A  "
+RC >DH0:m.rc
+A <e >m --dos=4.00 --catalog D:0:LOGS D:1:SUB F:0:R.TXT:3 F:1:A.LOG:5 F:2:N.ERR:7 -- T "/A /F  "
+RC >DH0:m.rc
+```
+
+The directory report matched the 53 bytes above. The file report retained
+the NUL and included three lines of padding. This check uses the previous
+example's `expected` value and preserves every trailing space.
+
+```python
+assert Path("dirs.out").read_bytes() == expected
+files = (expected[:30]
+         + b"|   R.TXT\r\n" + b"|" + b" " * 16 + b"\r\n"
+         + b"\\---LOGS\r\n"
+         + b"    |   A.LOG\r\n" + b"    |" + b" " * 16 + b"\r\n"
+         + b"    \\---SUB\r\n"
+         + b"            N.ERR\r\n" + b" " * 25 + b"\r\n")
+assert len(files) == 167
+assert Path("files.out").read_bytes() == files
+```
+
+For each command all three targets produced identical bytes. All six utility runs returned zero. Before
+the two A500 boots a separate control boot verified both command tails,
+binary stdin and catalog lookups using the same relative redirections.
+The A500 captures include one zero byte per immediate status and a
+completion marker on each drive.
 
 ## What passed
 

@@ -56,3 +56,11 @@ ROADMAP and this decision track the work.
 For each change check locally on the host, cross-build, run 68000 vamos
 and inspect the Hunk where applicable. Use fresh isolated volumes for ROM
 checks. Record measured configuration and distinguish hardware from emulation.
+
+### Portable pages
+
+The eight 4,096-byte strides each expose 4,000 visible bytes. Space/07
+initializes all pages including padding; scrolling and repeats stay visible.
+Shape scanlines are 0..7 for the initial font. Attribute byte bits 0..3
+select foreground, 4..6 background, bit 7 selects blink or bright background.
+The portable tests exercise these operations on host and in 68000 vamos.

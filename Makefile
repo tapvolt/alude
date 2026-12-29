@@ -444,11 +444,12 @@ build/test-les.com: tests/fixtures/test-les.asm | build
 build/test-lds.com: tests/fixtures/test-lds.asm | build
 	$(NASM) -f bin -o $@ $<
 
-test: all build/test-memory build/test-blocks build/test-com build/test-cpu \
+test: all build/test-text build/test-memory build/test-blocks build/test-com build/test-cpu \
 		build/test-alloc build/test-ownership build/test-ram build/test-ram-config $(PROBES)
 	./build/test-alloc
 	./build/test-ram
 	./build/test-ram-config
+	./build/test-text
 	./build/test-memory
 	./build/test-blocks
 	./build/test-com
@@ -492,12 +493,13 @@ build/test-stdin-68k: tests/amiga_stdin.c src/platform/amiga.c $(RAM_HEADERS) Ma
 		-DSetSignal=record_signal -DInput=record_input -DRead=record_read \
 		-DSeek=record_seek -DIsInteractive=record_interactive $< src/platform/amiga.c -o $@
 
-test-amiga: amiga build/test-memory-68k build/test-blocks-68k build/test-com-68k build/test-cpu-68k \
+test-amiga: amiga build/test-text-68k build/test-memory-68k build/test-blocks-68k build/test-com-68k build/test-cpu-68k \
 		build/test-alloc-68k build/test-stdin-68k build/test-ram-68k build/test-ram-config-68k $(PROBES)
 	$(VAMOS) -S -C 68000 build/test-alloc-68k
 	$(VAMOS) -S -C 68000 build/test-stdin-68k
 	$(VAMOS) -S -C 68000 build/test-ram-68k
 	$(VAMOS) -S -C 68000 build/test-ram-config-68k
+	$(VAMOS) -S -C 68000 build/test-text-68k
 	$(VAMOS) -S -C 68000 build/test-memory-68k
 	$(VAMOS) -S -C 68000 build/test-blocks-68k
 	$(VAMOS) -S -C 68000 build/test-com-68k
@@ -525,3 +527,9 @@ clean:
 		build/test-ram build/test-ram-68k build/test-ram-config build/test-ram-config-68k \
 		$(PROBES) $(HOST_FIXTURES) build/test-drive-search.com build/test-drive-search.inc build/test-version-run.com build/test-version-run.inc \
 		build/amiga/ALUDE $(AMIGA_FIXTURES)
+
+TEXT_TEST = tests/text.c src/text_display.c src/dos/video.c
+build/test-text: $(TEXT_TEST) include/bios_video.h include/text_display.h include/cpu.h Makefile | build
+	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude $(TEXT_TEST) -o $@
+build/test-text-68k: $(TEXT_TEST) include/bios_video.h include/text_display.h include/cpu.h Makefile | build
+	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude $(TEXT_TEST) -o $@

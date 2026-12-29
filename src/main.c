@@ -87,7 +87,8 @@ static int parse_entry(DosEntry *entry, const char *text)
 
 static bool reserved(const char *arg)
 {
-    return !strncmp(arg, "--display=", 10) || !strncmp(arg, "--dos=", 6) || !strcmp(arg, "--catalog") || !strcmp(arg, "--");
+    return !strncmp(arg, "--document=", 11) || !strcmp(arg, "--save-stdout") ||
+           !strncmp(arg, "--display=", 10) || !strncmp(arg, "--dos=", 6) || !strcmp(arg, "--catalog") || !strcmp(arg, "--");
 }
 
 static int run_program(const char *path, const uint8_t *tail, size_t length, Workspace *work,
@@ -99,6 +100,8 @@ static DisplayMode mode, requested;
 static int override;
 static HostAllocation pages;
 static RamSettings display_settings;
+static const char *document_path;
+static int publish;
 
 static int enough_memory(void)
 {
@@ -122,7 +125,7 @@ static TextDisplay *acquire_display(int present)
         if (screen_open()) {
             console.active = 1;
             console.dos_in = screen_interactive(0);
-            console.dos_out = screen_interactive(1);
+            console.dos_out = publish || screen_interactive(1);
             console.running = screen_live();
             if (!enough_memory())
                 return NULL;
@@ -140,6 +143,8 @@ int main(int argc, char **argv)
                         .keyboard = {.poll = screen_poll}};
     override = 0;
     mode = DISPLAY_AUTO;
+    document_path = NULL;
+    publish = 0;
     ComConfig config = {.console = &console};
     int program = 1;
     if (program < argc && !strncmp(argv[program], "--dos=", 6)) {
@@ -159,7 +164,18 @@ int main(int argc, char **argv)
         }
         override = 1;
     }
-    if (program < argc && !strcmp(argv[program], "--catalog")) {
+    if (program < argc && !strncmp(argv[program], "--document=", 11)) {
+        document_path = argv[program++] + 11;
+        if (!*document_path) {
+            fputs("ALUDE: missing document path\n", stderr);
+            return 10;
+        }
+        if (program < argc && !strcmp(argv[program], "--save-stdout")) {
+            ++program;
+            publish = 1;
+        }
+    }
+    if (!document_path && program < argc && !strcmp(argv[program], "--catalog")) {
         first = ++program;
         while (program < argc && strcmp(argv[program], "--"))
             ++program;
@@ -201,7 +217,25 @@ int main(int argc, char **argv)
         return 10;
     }
     int status = 10;
+    HostAllocation file = {0};
     HostAllocation table = {0};
+    if (document_path) {
+        file = host_ram.try_alloc(RAM_ANY, sizeof(Document));
+        if (!file.bytes) {
+            fputs("ALUDE: document allocation failed\n", stderr);
+            goto cleanup;
+        }
+        Document *doc = (Document *)file.bytes;
+        memset(doc,0,sizeof *doc);
+        long bytes = host_read(document_path,doc->data,sizeof doc->data);
+        if (bytes < 0 || bytes > DOCUMENT_LIMIT) {
+            fputs("ALUDE: cannot read document or exceeds 16384 bytes\n",stderr);
+            goto cleanup;
+        }
+        doc->size = (uint16_t)bytes;
+        doc->writable = publish;
+        console.document = doc;
+    }
     DosDrive drive = {0};
     if (count) {
         table = host_ram.try_alloc(RAM_ANY, count * sizeof(DosEntry));
@@ -224,6 +258,8 @@ int main(int argc, char **argv)
     }
     status = run_program(argv[program], tail, length, (Workspace *)scratch.bytes, &config);
 cleanup:
+    if (file.bytes)
+        host_ram.release(file);
     if (table.bytes)
         host_ram.release(table);
     host_ram.release(scratch);
@@ -256,11 +292,23 @@ static int run_program(const char *path, const uint8_t *tail, size_t length, Wor
 #else
     int (*take_break)(void) = NULL;
 #endif
-    if (size >= 0 && mode == DISPLAY_SCREEN && !acquire_display(1))
+    if (size >= 0 && publish && !acquire_display(0))
+        result.error = "cannot reserve document console";
+    else if (size >= 0 && mode == DISPLAY_SCREEN && !acquire_display(1))
         result.error = "screen unavailable or insufficient system reserve";
-    else if (size >= 0)
+    else if (size >= 0) {
+        if (publish)
+            console.dos_out = 1;
         result = com_run_configured(&memory, allocation.size - ENV_BYTES, (size_t)size, tail, length,
                                     work->pairs, take_break, config);
+    }
+    if (size >= 0 && !result.error && !result.interrupted && !result.value && publish) {
+        Document *doc = console.document;
+        if (!doc->saved || doc->dirty)
+            result.error = "document was not saved and closed";
+        else if (doc->size && !host_write(doc->data,doc->size))
+            result.error = "cannot export edited document";
+    }
     if (console.active) {
         screen_present(console.display, 1);
         screen_close();

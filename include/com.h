@@ -82,7 +82,7 @@ const char *dos_resize_program(Cpu *cpu, struct DosBlocks *blocks);
 
 /* Per-run stream identities. No guest table or host descriptors. */
 enum { DOS_HANDLE_COUNT = 20 };
-enum { DOS_CLOSED, DOS_STDIN, DOS_STDOUT, DOS_OPAQUE };
+enum { DOS_CLOSED, DOS_STDIN, DOS_STDOUT, DOS_OPAQUE, DOS_DOCUMENT };
 typedef struct {
     uint8_t slots[DOS_HANDLE_COUNT];
 } DosHandles;

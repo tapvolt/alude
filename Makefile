@@ -6,7 +6,7 @@ AMIGA_CC ?= $(or $(wildcard build/tools/m68k-amigaos-gcc-16.2/bin/m68k-amigaos-g
 AMIGA_FLAGS = -m68000 -msoft-float -mcrt=nix13 -Os -s
 VAMOS ?= $(or $(wildcard build/vamos/bin/vamos),vamos)
 CPU = src/cpu/interpreter.c src/guest_memory.c
-CORE = src/dos/keyboard.c $(CPU) src/text_display.c src/dos/video.c src/dos/com.c src/dos/search.c src/dos/input.c src/dos/output.c src/dos/blocks.c
+CORE = src/dos/document.c src/dos/keyboard.c $(CPU) src/text_display.c src/dos/video.c src/dos/com.c src/dos/search.c src/dos/input.c src/dos/output.c src/dos/blocks.c
 ALLOC_TEST_SRC = tests/host_alloc.c src/ram.c
 RAM_HEADERS = include/ram.h include/host.h include/dos_layout.h
 ALLOC_TEST_DEPS = $(ALLOC_TEST_SRC) $(RAM_HEADERS) Makefile
@@ -19,7 +19,7 @@ BLOCK_TEST_DEPS = $(BLOCK_TEST_SRC) include/dos_blocks.h include/guest_memory.h 
 MEMORY_TEST_DEPS = tests/guest_memory.c src/guest_memory.c include/guest_memory.h Makefile
 CPU_TEST_DEPS = tests/cpu.c tests/8088.inc $(CPU) include/cpu.h include/com.h include/dos_layout.h include/guest_memory.h Makefile
 COM_TEST_DEPS = tests/com.c build/test-drive-search.inc build/test-version-run.inc $(CORE) $(HEADERS) Makefile
-HEADERS = include/keyboard.h include/console.h include/text_display.h include/bios_video.h include/cpu.h include/com.h include/dos_layout.h include/host.h include/guest_memory.h include/dos_blocks.h src/dos/search.h
+HEADERS = include/document.h include/keyboard.h include/console.h include/text_display.h include/bios_video.h include/cpu.h include/com.h include/dos_layout.h include/host.h include/guest_memory.h include/dos_blocks.h src/dos/search.h
 CLI_CORE = $(CORE) src/render.c src/font.c src/ram.c src/ram_config.c
 CLI_HEADERS = $(HEADERS) include/presentation.h include/render.h include/ram.h include/ram_config.h
 CLI = src/main.c $(CLI_CORE)
@@ -95,7 +95,7 @@ build/test-ownership: tests/ownership.c build/test-main.o src/platform/screen_po
 	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude $< build/test-main.o src/platform/screen_posix.c $(CLI_CORE) -o $@
 
 # Binary probes for tests only, not part of the Amiga deployment.
-PROBES = build/video_palette.com build/keyboard_check.com build/interactive_screen.com build/video_memory.com build/video_cursor.com build/video_hello.com build/test-grant.exe build/test-allocate.com build/test-ioctl.com build/test-ioctl-set.com build/test-error-query.com build/test-dbcs.com build/test-dbcs4.com build/test-dbcs4.exe build/test-date.com build/test-handles.com build/test-saved-input.com build/test-display.com build/test-psp.com build/test-write.com build/test-stdin.com build/test-seek-stdin.com build/test-copy.com \
+PROBES = build/video_transfer.com build/document_check.com build/interactive_file.com build/video_palette.com build/keyboard_check.com build/interactive_screen.com build/video_memory.com build/video_cursor.com build/video_hello.com build/test-grant.exe build/test-allocate.com build/test-ioctl.com build/test-ioctl-set.com build/test-error-query.com build/test-dbcs.com build/test-dbcs4.com build/test-dbcs4.exe build/test-date.com build/test-handles.com build/test-saved-input.com build/test-display.com build/test-psp.com build/test-write.com build/test-stdin.com build/test-seek-stdin.com build/test-copy.com \
 	build/test-relocate.com build/test-xchg.com build/test-lods.com build/test-shr-byte.com build/test-sar-cl.com build/test-sar-one.com build/test-shl-one.com build/test-shr-one.com build/test-rotate-word.com build/test-rcl-word.com build/test-rcr-byte.com build/test-rol-byte.com build/test-xlat.com build/test-es-lodsb.com build/test-es-lodsw.com build/test-ds-load-al.com \
 	build/test-ss-lodsb.com build/test-cs-lodsb.com build/test-ss-byte-load.com build/test-ss-load.com build/test-ss-store-byte.com build/test-stosb.com build/test-rep-stosb.com build/test-repne-scasb.com \
 	build/test-stc.com build/test-lahf.com build/test-sahf.com build/test-cli-sti.com build/test-adc.com build/test-sbb-byte.com build/test-adc-byte-source.com build/test-adc-dest.com build/test-shift-cl.com build/test-not.com \
@@ -554,5 +554,5 @@ build/test-keyboard: tests/keyboard.c src/dos/keyboard.c include/keyboard.h incl
 build/test-keyboard-68k: tests/keyboard.c src/dos/keyboard.c include/keyboard.h include/cpu.h | build
 	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude tests/keyboard.c src/dos/keyboard.c -o $@
 
-build/keyboard_check.com build/interactive_screen.com: build/%.com: tests/dos/%.asm | build
+build/document_check.com build/interactive_file.com build/keyboard_check.com build/interactive_screen.com: build/%.com: tests/dos/%.asm | build
 	$(NASM) -f bin -o $@ $<

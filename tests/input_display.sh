@@ -29,3 +29,17 @@ rc=0
 build/alude --display=window build/HELLO.COM >"$tmp/out" 2>"$tmp/err" || rc=$?
 test "$rc" = 10 && test ! -s "$tmp/out" && grep -q 'invalid display' "$tmp/err"
 echo 'Display selection and keyboard probes OK'
+
+# These are original guest programs. No guest-provided native filename.
+printf ab >"$tmp/input"
+printf '\033[CZ\r' | build/alude --display=screen "--document=$tmp/input" --save-stdout build/interactive_file.com EDIT.TXT >"$tmp/new"
+printf aZb | cmp - "$tmp/new"
+printf ab | cmp - "$tmp/input"
+rc=0
+printf '\033' | build/alude --display=screen "--document=$tmp/input" --save-stdout build/interactive_file.com EDIT.TXT >"$tmp/cancel" || rc=$?
+test "$rc" -eq 2 && test ! -s "$tmp/cancel"
+rc=0
+build/alude "--document=$tmp/input" build/interactive_file.com >"$tmp/ro" || rc=$?
+test "$rc" -eq 1 && test ! -s "$tmp/ro"
+echo 'Document insert, save, cancel and read-only probes OK'
+build/alude "--document=$tmp/input" build/document_check.com

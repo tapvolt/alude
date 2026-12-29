@@ -574,7 +574,7 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
             } else if (vector == 0x10 && config && config->console) {
                 Console *con = config->console;
                 unsigned fn = cpu.reg[AX] >> 8;
-                if (fn == 14 && !con->active) {
+                if (fn == 14 && !con->active && !con->dos_out) {
                     uint8_t ch = cpu.reg[AX];
                     if (!host_write(&ch, 1)) {
                         result.error = "console write failed";
@@ -642,7 +642,7 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
                 result.error = "console input ended";
                 return result;
             }
-            if (result.value == 1 && !host_write(&ch, 1)) {
+            if (result.value == 1 && !con->dos_out && !host_write(&ch, 1)) {
                 result.error = "console write failed";
                 return result;
             }
@@ -731,9 +731,41 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
             cpu.flags |= CPU_FLAG_CF;
             goto dos_status;
         }
+        Document *doc = con ? con->document : NULL;
+        int opening = result.value == 0x3d || result.value == 0x3c;
+        if (doc && (opening || ((result.value == 0x3f || result.value == 0x40 ||
+            result.value == 0x42) && dos_stream(&handles, cpu.reg[BX]) == DOS_DOCUMENT))) {
+            unsigned slot = 0xffff;
+            if (opening) {
+                for (unsigned i = 0; i < DOS_HANDLE_COUNT; ++i) {
+                    if (handles.slots[i] == DOS_DOCUMENT) {
+                        slot = 0xffff;
+                        break;
+                    }
+                    if (i >= 5 && handles.slots[i] == DOS_CLOSED && slot == 0xffff)
+                        slot = i;
+                }
+            }
+            unsigned err = document_io(doc, memory, &cpu, slot);
+            if (err) {
+                cpu.reg[AX] = err;
+                cpu.flags |= CPU_FLAG_CF;
+            } else {
+                if (opening)
+                    handles.slots[slot] = DOS_DOCUMENT;
+                cpu.flags &= ~CPU_FLAG_CF;
+            }
+            goto dos_status;
+        }
         if (result.value == 0x3e || cpu.reg[AX] == 0x4400 || cpu.reg[AX] == 0x4401 ||
             result.value == 0x45 || result.value == 0x46) {
+            int closing = result.value == 0x3e && dos_stream(&handles,cpu.reg[BX]) == DOS_DOCUMENT;
             dos_change_handle(&cpu, &handles);
+            if (doc && closing && doc->dirty &&
+                !memchr(handles.slots,DOS_DOCUMENT,sizeof handles.slots)) {
+                doc->saved = 1;
+                doc->dirty = 0;
+            }
             goto dos_status;
         }
         if (result.value == 0x42) {

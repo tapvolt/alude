@@ -546,6 +546,14 @@ sets overflow and clears carry. The reverse comparison sets carry. The
 fixture also checks BP-1 against DL and a distinct DS byte. CPU tests
 cover all ModR/M bytes, short encodings, exact bounds and rollback.
 
+The [IFSFUNC probe](../../tests/fixtures/test-ifs-check.asm) checks
+0500h with carry and direction set, an unmapped ES:DI and saved FLAGS.
+A guest handler replies FFh. Restoring the original pair brings back
+zero AL with carry clear on input. Both DOS 4.00 CLI cases check this
+with and without a catalog. COM tests sweep all 05xxh values in both
+profiles at SP=1, adjacent groups, a different vector, an invalid target
+with the default offset, and the final execution unit.
+
 The [APPEND installation probe](../../tests/fixtures/test-append-query.asm)
 checks both carry inputs, saved flags, the null AL reply, a guest handler
 returning FFh and restoration of the original vector. It checks B707h with

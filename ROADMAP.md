@@ -570,6 +570,7 @@
 - [x] [Test a checked ES word against an immediate](docs/architecture/runtime.md#register-immediate-test) after the saved 4f27e44 stop at 0EA8h (`26 F7 47 02 20 00`, BX+2 masked by 0020h).
 - [x] [Load a byte register through CS](docs/architecture/runtime.md#cs-byte-register-loads) after the saved b1cce62 stop at 150Ch (`2E 8A 4D 03`, CL from CS:[DI+3]).
 - [x] Support [CMP CS:m8,r8](docs/architecture/runtime.md#cs-byte-comparison) after the saved 24b94b6 stop at 1507h (`2E 38 35`, CS:[DI] minus DH).
+- [x] Report [IFSFUNC absent](docs/decisions/0049-ifs-installation.md) for the exact DOS 4.00 default INT 2Fh AX=0500h check after the saved 149Fh stop.
 - [x] Accept [APPEND off](docs/decisions/0046-append-off.md) on the default vector for B707h with zero BX under both profiles after the saved 0498h stop.
 - [x] Report [APPEND absent](docs/decisions/0045-append-installation.md) for the exact default B700h installation probe in both profiles after the saved 0447h stop.
 - [x] [List LOGS and its child SUB](docs/research/tree.md) with MS-DOS 4.00 TREE /A on the host, 68000 vamos and stock A500 emulation. All three return zero and emit the same 53 bytes.

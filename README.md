@@ -197,6 +197,9 @@ The 4.00 profile supplies a [read-only empty lead-byte list](docs/architecture/r
 for INT 21h AX=6300h. The default 3.30 profile reports it unavailable.
 The 4.00 profile also preserves the caller’s fallback for five optional
 [message address queries](docs/architecture/runtime.md#optional-message-addresses).
+In DOS 4.00 the default INT 2Fh vector reports
+[IFSFUNC absent](docs/architecture/runtime.md#ifsfunc-installation-check)
+for AX=0500h. Extended error text retrieval remains unsupported.
 [Immediate TEST](docs/architecture/runtime.md#register-immediate-test) accepts
 an ES memory word and a full 16-bit mask (`26 F7 /0`).
 A [CS byte load](docs/architecture/runtime.md#cs-byte-register-loads) can

@@ -336,6 +336,8 @@ segments="$psp_segment$psp_segment$psp_segment$psp_segment"
 environment='\0377\0001' # FF 01: environment pointer at PSP:002C
 check_output "$segments$launch_end$environment" build/test-segments.com
 check_probe_line build/test-drive.com 'DRIVE OK'
+check_output 'IFSFUNC ABSENT\r\n' --dos=4.00 -- build/test-ifs-check.com
+check_output 'IFSFUNC ABSENT\r\n' --dos=4.00 --catalog D:0:LOGS -- build/test-ifs-check.com
 check_output 'APPEND ABSENT OFF\r\n' build/test-append-query.com
 check_output 'APPEND ABSENT OFF\r\n' --dos=4.00 --catalog D:0:LOGS -- build/test-append-query.com
 check_output 'QUERY OK\r\n' --dos=4.00 build/test-msg-query.com

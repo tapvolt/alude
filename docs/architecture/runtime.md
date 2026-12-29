@@ -231,6 +231,19 @@ Turning off an absent extension leaves AX=B707h and all other registers
 and flags intact. The default handler rejects nonzero BX for B707h and
 every other B7xxh function except B700h, including B702h.
 
+## IFSFUNC installation check
+
+Only DOS 4.00 with the exact default INT 2Fh vector `F000:002F` accepts
+AX=0500h. [IFSFUNC is absent](../decisions/0049-ifs-installation.md).
+The caller already supplied AL=00h. Resume at the next IP in one unit.
+Preserve all registers, flags, data and stack. No buffer, handler frame,
+host service or saved DOS error is involved. No catalog is required.
+
+An installed guest vector takes precedence in either profile. On failed
+entry the usual target and stack checks apply at the INT. Restoring the
+exact default restores profile-specific handling. Reject all default
+05xxh requests under 3.30 and all nonzero AL under 4.00, including 0502h.
+
 ## Optional message addresses
 
 Under `--dos=4.00` or `DOS_400`, only an exact default `F000:002F` for
@@ -254,7 +267,7 @@ AL selects one of 256 vectors. Each `com_run` starts with [implicit defaults](..
 - INT 21h/AH=35h (Get Interrupt Vector) returns the current pair in ES:BX. All other registers, including AX, are unchanged.
 
 Both preserve the full FLAGS word and resume after the INT at a cost of one unit. Neither accesses guest data, the stack or host services. The two words are not translated or normalised: `0000:0000`, `FFFF:FFFF` and distinct aliases are valid. Only a later memory access checks the mapping. `INT 1Ah`, `INT 20h` and `INT 21h` remain intercepted regardless of their stored values. A tick query neither reads nor changes the pair for `1Ah` (default `F000:001A`). For any other `CD nn`, use the same lookup as AH=35h.
-Except for the [APPEND query and disable request](#append-installation-query) and [default message query](#optional-message-addresses), an absent slot, a restored default or an unmapped target reports
+Except for the [APPEND query and disable request](#append-installation-query), [IFSFUNC installation check](#ifsfunc-installation-check) and [default message query](#optional-message-addresses), an absent slot, a restored default or an unmapped target reports
 `unsupported interrupt` at the original IP with the vector number.
 
 [Guest entry](../decisions/0038-software-interrupt-entry.md) requires one

@@ -1965,6 +1965,46 @@ static void append_query(DosVector *pairs)
     }
 }
 
+static void ifs_installation(DosVector *pairs)
+{
+    /* Even a bad stack and unmapped DS:SI need no frame or pointer check. */
+    uint8_t query[] = {
+        0xbc, 1, 0, 0xbe, 0xff, 0xff, 0x8e, 0xde, 0xbb, 0xff, 0xff,
+        0xb8, 0, 5, 0xcd, 0x2f, 0xcd, 0x20
+    };
+    for (unsigned v = 0; v < 2; ++v) {
+        DosVersion version = v ? DOS_400 : DOS_330;
+        for (unsigned al = 0; al < 256; ++al) {
+            query[12] = (uint8_t)al;
+            ComResult r = multiplex_run(pairs, query, sizeof query, version);
+            if (version == DOS_400 && al == 0)
+                assert(!r.error && !r.value && r.ip == 0x110);
+            else
+                assert(r.error && !strcmp(r.error, "unsupported interrupt") &&
+                       r.ip == 0x10e && r.value == 0x2f);
+        }
+    }
+    query[12] = 0;
+    const uint8_t neighbors[] = {4, 6};
+    for (size_t i = 0; i < sizeof neighbors; ++i) {
+        query[13] = neighbors[i];
+        ComResult r = multiplex_run(pairs, query, sizeof query, DOS_400);
+        assert(r.error && r.ip == 0x10e && r.value == 0x2f);
+    }
+    query[13] = 5;
+    query[15] = 0x2e;
+    ComResult r = multiplex_run(pairs, query, sizeof query, DOS_400);
+    assert(r.error && r.ip == 0x10e && r.value == 0x2e);
+
+    /* Same offset as default, different segment. Guest entry must fault. */
+    static const uint8_t invalid[] = {
+        0xb8, 0xff, 0xff, 0x8e, 0xd8, 0xba, 0x2f, 0, 0xb8, 0x2f, 0x25, 0xcd, 0x21,
+        0xb8, 0, 5, 0xcd, 0x2f, 0xcd, 0x20
+    };
+    r = multiplex_run(pairs, invalid, sizeof invalid, DOS_400);
+    assert(r.error && r.ip == 0x110 && r.value == 0x2f);
+}
+
 static void message_queries(DosVector *pairs)
 {
     /* No stack frame even at SP=1. Test the complete DL domain with a
@@ -2006,6 +2046,12 @@ static void message_queries(DosVector *pairs)
     };
     r = multiplex_run(pairs, budget, sizeof budget, DOS_400);
     assert(r.error && !strcmp(r.error, "execution budget exhausted") && r.ip == 0x10f);
+    budget[9] = 0;
+    budget[10] = 5;
+    r = multiplex_run(pairs, budget, sizeof budget, DOS_400);
+    assert(r.error && !strcmp(r.error, "execution budget exhausted") && r.ip == 0x10f);
+    r = multiplex_run(pairs, budget, sizeof budget, DOS_330);
+    assert(r.error && !strcmp(r.error, "unsupported interrupt") && r.ip == 0x10d && r.value == 0x2f);
     budget[9] = 7;
     budget[10] = 0xb7;
     r = multiplex_run(pairs, budget, sizeof budget, DOS_400);
@@ -2286,6 +2332,7 @@ int main(void)
     drive_search(pairs);
     error_query(pairs);
     append_query(pairs);
+    ifs_installation(pairs);
     message_queries(pairs);
     version_runs(pairs);
     mapped_directory(pairs);

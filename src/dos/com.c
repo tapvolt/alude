@@ -515,6 +515,9 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
                 /* APPEND is absent. AL already reports absence on query,
                  * and disabling an absent extension needs no state change. */
                 continue;
+            } else if (version == DOS_400 && vector == 0x2f && cpu.reg[AX] == 0x0500) {
+                /* No resident IFSFUNC provider. AL is already zero. */
+                continue;
             } else if (version == DOS_400 && vector == 0x2f && cpu.reg[AX] == 0x122e) {
                 /* No resident message provider. Keep the caller's ES:DI
                  * fallback and accept only the five read selectors. */

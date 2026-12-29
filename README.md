@@ -290,6 +290,27 @@ catalog limit alone cannot guarantee a line will fit.
 
 See the [four-record TREE example](docs/research/tree.md#list-an-exported-snapshot) for the exact listing and Amiga command.
 
+To [list root file sizes](#list-root-file-sizes) instead, build the report
+above and use this Bash block in place of the TREE example. Start with a
+fresh `sizes.out` outside SNAP. Keep all records in order so parent IDs
+still refer to the right directories.
+
+```bash
+records=$(./build/catalog-export SNAP) || exit 1
+args=()
+if [[ -n $records ]]; then
+    IFS=' ' read -r -a words <<< "$records" || exit 1
+    args=(--catalog "${words[@]}" --)
+fi
+./build/alude "${args[@]}" build/test-manifest.com </dev/null >sizes.out || exit 1
+```
+
+A nonempty catalog can still give an empty report. In the four-record
+example, BIN and DOC are the only root entries. B.DAT and D.TXT have
+parent IDs 1 and 2, so neither qualifies as a root file (`F:0:`).
+For an empty SNAP the array supplies no arguments and ALUDE uses its
+default empty drive.
+
 ## Optional RAM settings
 
 No configuration file is needed. To override the defaults, use `S:ALUDE.cfg` on AmigaOS or `$HOME/.config/alude/ALUDE.cfg` on macOS and Linux:

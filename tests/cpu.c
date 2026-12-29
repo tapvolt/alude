@@ -4493,7 +4493,7 @@ static void es_byte_masks(void)
     assert(wide[0xfffe] == 0xab && !wide[0xffff] && wide[0x10000] == 0xcd);
 }
 
-static void segment_cmp_modrm(uint8_t prefix, uint8_t op)
+static void segment_memory_modrm(uint8_t prefix, uint8_t op)
 {
     static const uint8_t sources[] = {1, 2, 3, 9, 0x91, 0x42, 0x63, 0}; /* AL through BH */
     unsigned width = op == 0x81 || op == 0x83 ? 2 : 1;
@@ -4535,10 +4535,12 @@ static void segment_cmp_modrm(uint8_t prefix, uint8_t op)
             length += 2;
         }
         int mask = op == 0x80 && (reg == 1 || reg == 4);
-        int supported = mod != 3 && (mask || op == 0x38 || op == 0x3a || reg == 7);
+        int supported = mod != 3 && (mask || op == 0x8a || op == 0x38 || op == 0x3a || reg == 7);
         unsigned data = supported ? (prefix == 0x26 ? E : 0) + offsets[mod][rm] : 0;
         if (supported) {
-            if (mask)
+            if (op == 0x8a)
+                bytes[data] = 0xde;
+            else if (mask)
                 bytes[data] = 0x81;
             else if (op == 0x83)
                 memcpy(bytes + data, "\xff\xff", 2);
@@ -4569,7 +4571,13 @@ static void segment_cmp_modrm(uint8_t prefix, uint8_t op)
             }
             assert(step(&cpu, map) == CPU_BUDGET); /* retry at exact fit */
             expected.ip = length;
-            expected.flags = 0xf72a | CPU_FLAG_PF | (mask ? CPU_FLAG_SF : CPU_FLAG_ZF);
+            if (op == 0x8a) {
+                unsigned shift = reg < 4 ? 0 : 8;
+                unsigned dest = reg & 3;
+                expected.reg[dest] = (expected.reg[dest] & ~(0xffu << shift)) | (0xdeu << shift);
+            } else {
+                expected.flags = 0xf72a | CPU_FLAG_PF | (mask ? CPU_FLAG_SF : CPU_FLAG_ZF);
+            }
             if (mask && reg == 1)
                 original[data] = 0xff;
         } else {
@@ -8145,6 +8153,7 @@ static void split_faults(void)
         {{0x2e, 0x3b, 6, 1}, 4, 0x303, 4, CPU_FETCH},
         {{0x2e, 0x3b, 6, 1, 3}, 5, 0x303, 0x202, CPU_MEMORY},
         {{0x2e, 0x3b, 0xc0}, 3, 0x303, 3, CPU_UNSUPPORTED},
+        {{0x2e, 0x8a, 0x4d, 3}, 4, 0x303, 0x204, CPU_MEMORY},
         {{0x2e, 0x38, 0x35}, 3, 0x303, 3, CPU_MEMORY},
         {{0x2e, 0x39}, 2, 0x303, 2, CPU_UNSUPPORTED},
         {{0x2e, 0x0a, 0xb7, 0xf4, 0x49}, 5, 0x303, 5, CPU_MEMORY},
@@ -9931,7 +9940,7 @@ static void lodsb_prefix_faults(uint8_t prefix)
     check_cpu(&cpu, &split_cpu);
     assert(!memcmp(segment + COM_ENTRY, code, sizeof code));
 
-    /* segment_cmp_modrm checks all four comparisons with the same two-byte limit. */
+    /* segment_memory_modrm checks all four comparisons with the same two-byte limit. */
     map = limited(split_map(), 2);
     segment[0] = prefix;
     for (unsigned next = 0; next < 256; ++next) {
@@ -12471,6 +12480,37 @@ static void les_es_source(void)
     check_cpu(&load, &expected);
 }
 
+static void cs_byte_load(void)
+{
+    Cpu cpu = copy_cpu;
+    cpu.reg[DI] = 0xfffc;
+    cpu.reg[CX] = 0x5a10;
+    cpu.flags = 0xffff;
+    Cpu expected = cpu;
+    memcpy(segment + COM_ENTRY, "\x2e\x8a\x4d\x03", 4);
+    segment[0xffff] = 0x81;
+    size_t budget = 0;
+    uint8_t value;
+    assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET);
+    check_cpu(&cpu, &expected);
+    budget = 1;
+    assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
+    expected.ip += 4;
+    expected.reg[CX] = 0x5a81;
+    check_cpu(&cpu, &expected);
+    assert(segment[0xffff] == 0x81);
+
+    cpu.reg[DI] = 0xfffd;
+    expected = cpu;
+    memcpy(segment + cpu.ip, "\x2e\x8a\x4d\x03", 4);
+    segment[0] = 0x37;
+    assert(step(&cpu, com_map) == CPU_BUDGET);
+    expected.ip += 4;
+    expected.reg[CX] = 0x5a37;
+    check_cpu(&cpu, &expected);
+    assert(segment[0] == 0x37);
+}
+
 static void ss_byte_load(void)
 {
     GuestMemory map = split_map();
@@ -13558,13 +13598,14 @@ int main(void)
     es_word_adjustment();
     es_byte_adjustment();
     es_byte_masks();
-    segment_cmp_modrm(0x26, 0x80);
-    segment_cmp_modrm(0x26, 0x81);
-    segment_cmp_modrm(0x26, 0x83);
+    segment_memory_modrm(0x26, 0x80);
+    segment_memory_modrm(0x26, 0x81);
+    segment_memory_modrm(0x26, 0x83);
     es_cmp_signed_byte();
-    segment_cmp_modrm(0x2e, 0x38);
-    segment_cmp_modrm(0x26, 0x38);
-    segment_cmp_modrm(0x26, 0x3a);
+    segment_memory_modrm(0x2e, 0x8a);
+    segment_memory_modrm(0x2e, 0x38);
+    segment_memory_modrm(0x26, 0x38);
+    segment_memory_modrm(0x26, 0x3a);
     es_cmp_wrap();
     es_cmp_alias();
     mov_imm_mem();
@@ -13729,6 +13770,7 @@ int main(void)
     ss_far_load(0xc5);
     lds_ss_then_ds();
     les_es_source();
+    cs_byte_load();
     ss_byte_load();
     es_byte_load();
     es_immediate_store();

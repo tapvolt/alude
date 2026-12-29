@@ -1105,6 +1105,18 @@ source gives `CPU_UNSUPPORTED` and an unavailable operand gives `CPU_MEMORY`.
 All three restore IP to the prefix without changing registers, memory or
 FLAGS. One unit advances IP by 3–5 bytes on success.
 
+## CS byte register loads
+
+`2E 8A /r` reads one byte through CS into AL, CL, DL, BL, AH, CH, DH
+or BH. Decode the full memory operand using the original registers, even
+when BL or BH changes part of the base. BP also selects CS here. The
+effective offset wraps to 16 bits and FFFFh is valid. The checked data
+read follows the active memory policy. Fetch stays strict.
+
+Only the selected byte and IP change. Flags, the sibling byte and memory
+survive. A fetch or data fault rolls back to the prefix. Register forms
+remain unsupported. The whole instruction costs one budget unit.
+
 ## CS byte comparison
 
 `2E 38 /r` subtracts the selected low or high byte register from the

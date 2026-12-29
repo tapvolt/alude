@@ -1,4 +1,5 @@
 #include "guest_memory.h"
+#include "dos_layout.h"
 
 #define LINEAR_LIMIT 0x100000ul
 
@@ -48,12 +49,19 @@ int guest_read8(const GuestMemory *memory, uint16_t segment, uint16_t offset, ui
 static int unavailable_display(const GuestMemory *memory, GuestDataMode mode,
                                uint16_t segment, uint16_t offset, unsigned width)
 {
-    if ((mode != GUEST_DISPLAY_UNAVAILABLE && mode != GUEST_DOS_DATA) || !guest_valid(memory))
+    if ((mode != GUEST_DISPLAY_UNAVAILABLE && mode != GUEST_DOS_DATA &&
+         mode != GUEST_DOS4_DATA) || !guest_valid(memory))
         return 0;
     uint32_t start = (uint32_t)segment * 16ul + offset;
     uint32_t end = start + width;
     return start >= 0x44au && end <= 0x44eu &&
            (end <= memory->base || start >= memory->base + memory->length);
+}
+
+int guest_dbcs_available(const GuestMemory *memory)
+{
+    return guest_valid(memory) && (memory->base >= DBCS_LINEAR + 2 ||
+                                  memory->base + memory->length <= DBCS_LINEAR);
 }
 
 int guest_data8(const GuestMemory *memory, GuestDataMode mode, uint16_t segment,
@@ -62,9 +70,12 @@ int guest_data8(const GuestMemory *memory, GuestDataMode mode, uint16_t segment,
     if (guest_read8(memory, segment, offset, value))
         return 1;
     uint32_t linear = (uint32_t)segment * 16ul + offset;
-    int unavailable_date = mode == GUEST_DOS_DATA && guest_valid(memory) &&
+    int unavailable_date = (mode == GUEST_DOS_DATA || mode == GUEST_DOS4_DATA) &&
+                           guest_valid(memory) &&
                            linear >= 0xffff5ul && linear <= 0xffffcul;
-    if (!value || (!unavailable_date && !unavailable_display(memory, mode, segment, offset, 1)))
+    int table = mode == GUEST_DOS4_DATA && linear >= DBCS_LINEAR &&
+                linear < DBCS_LINEAR + 2 && guest_dbcs_available(memory);
+    if (!value || (!table && !unavailable_date && !unavailable_display(memory, mode, segment, offset, 1)))
         return 0;
     *value = 0;
     return 1;
@@ -75,7 +86,9 @@ int guest_data16(const GuestMemory *memory, GuestDataMode mode, uint16_t segment
 {
     if (guest_read16(memory, segment, offset, value))
         return 1;
-    if (!value || !unavailable_display(memory, mode, segment, offset, 2))
+    int table = mode == GUEST_DOS4_DATA && offset != 0xffff &&
+                (uint32_t)segment * 16ul + offset == DBCS_LINEAR && guest_dbcs_available(memory);
+    if (!value || (!table && !unavailable_display(memory, mode, segment, offset, 2)))
         return 0;
     *value = 0;
     return 1;

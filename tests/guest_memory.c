@@ -119,6 +119,42 @@ static void linear_limit(void)
     assert(bytes[0] == 0xaa && bytes[0xffef] == 0xbb);
 }
 
+static void empty_lead_bytes(void)
+{
+    GuestMemory map = {bytes, sizeof bytes, 0x1ff0, sizeof bytes};
+    const uint8_t *span;
+    uint16_t word = 0x1234;
+    uint8_t byte = 0xaa;
+    bytes[0] = 0x77;
+    assert(guest_dbcs_available(&map));
+    assert(!guest_data16(&map, GUEST_DOS_DATA, 0x1fe, 14, &word));
+    assert(!guest_data8(&map, GUEST_RAM_ONLY, 0, 0x1fee, &byte));
+    assert(!guest_data8(&map, GUEST_DISPLAY_UNAVAILABLE, 0, 0x1fef, &byte));
+    assert(!guest_data8(&map, GUEST_DOS4_DATA, 0, 0x1fed, &byte) && byte == 0xaa);
+    assert(!guest_data16(&map, GUEST_DOS4_DATA, 0, 0x1fed, &word) && word == 0x1234);
+    assert(!guest_data16(&map, GUEST_DOS4_DATA, 0, 0x1fef, &word) && word == 0x1234);
+    assert(guest_data16(&map, GUEST_DOS4_DATA, 0x1fe, 14, &word) && !word);
+    assert(guest_data8(&map, GUEST_DOS4_DATA, 0x1fd, 30, &byte) && !byte);
+    assert(guest_data8(&map, GUEST_DOS4_DATA, 0, 0x1fef, &byte) && !byte);
+    assert(guest_data8(&map, GUEST_DOS4_DATA, 0, 0x1ff0, &byte) && byte == 0x77);
+    assert(guest_data8(&map, GUEST_DOS4_DATA, 0xf000, 0xfff5, &byte) && !byte);
+    assert(guest_data16(&map, GUEST_DOS4_DATA, 0, 0x44a, &word) && !word);
+    assert(!guest_borrow(&map, 0x1fe, 14, 2, &span));
+    assert(!guest_write16(&map, 0x1fe, 14, 1));
+    assert(!guest_write8(&map, 0, 0x1fef, 1));
+    assert(!guest_read16(&map, 0, 0x1fee, &word));
+    assert(!guest_mapped(&map, 0, 0x1fee));
+    assert(bytes[0] == 0x77);
+    map.base = 0x1fef;
+    assert(!guest_dbcs_available(&map));
+    assert(!guest_data8(&map, GUEST_DOS4_DATA, 0, 0x1fee, &byte));
+    assert(guest_data8(&map, GUEST_DOS4_DATA, 0, 0x1fef, &byte) && byte == 0x77);
+    map.base = 0x1fee;
+    assert(!guest_dbcs_available(&map));
+    assert(guest_data16(&map, GUEST_DOS4_DATA, 0, 0x1fee, &word) && (word & 255) == 0x77);
+    assert(!guest_dbcs_available(NULL));
+}
+
 static void unavailable_date(void)
 {
     GuestMemory map = {bytes, sizeof bytes, 0x1ff0, sizeof bytes};
@@ -201,6 +237,7 @@ static void display_data(void)
 
 int main(void)
 {
+    empty_lead_bytes();
     unavailable_date();
     display_data();
     image_span();

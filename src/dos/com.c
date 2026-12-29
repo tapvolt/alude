@@ -442,6 +442,7 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
         return (ComResult){.error = "invalid DOS version"};
     if (drive && !dos_drive_valid(drive))
         return (ComResult){.error = "invalid DOS drive"};
+    GuestDataMode mode = version == DOS_400 ? GUEST_DOS4_DATA : GUEST_DOS_DATA;
     Cpu cpu;
     DosBlocks blocks;
     DosHandles handles = {{DOS_STDIN, DOS_STDOUT, DOS_OPAQUE}};
@@ -462,7 +463,7 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
         return result;
     for (;;) {
         uint8_t vector = 0;
-        CpuStop stop = cpu_run_sliced(&cpu, memory, &budget, &vector, GUEST_DOS_DATA,
+        CpuStop stop = cpu_run_sliced(&cpu, memory, &budget, &vector, mode,
                                       take_break ? refill_slice : NULL, &slices);
         result.ip = cpu.ip;
         result.value = vector;
@@ -601,9 +602,15 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
                 dos_no_more_files(&cpu);
             goto dos_status;
         }
-        if (cpu.reg[AX] == 0x6300) { /* No DBCS lead-byte table. */
-            cpu.reg[AX] = 0x63ff;
-            cpu.flags |= CPU_FLAG_CF;
+        if (cpu.reg[AX] == 0x6300) {
+            if (version == DOS_400 && guest_dbcs_available(memory)) {
+                cpu.ds = DBCS_SEGMENT;
+                cpu.reg[SI] = DBCS_OFFSET;
+                cpu.flags &= ~CPU_FLAG_CF;
+            } else {
+                cpu.reg[AX] = 0x63ff;
+                cpu.flags |= CPU_FLAG_CF;
+            }
             continue;
         }
         if (cpu.reg[AX] == 0x6506) { /* No extended country collating table. */

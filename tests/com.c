@@ -1167,18 +1167,39 @@ static void empty_search(DosVector *pairs)
 
 static void dbcs_query(DosVector *pairs)
 {
+    const ComConfig four = {NULL, DOS_400};
     uint8_t other[] = {0xb8, 1, 0x63, 0xcd, 0x21};
     for (unsigned al = 1; al <= 0xff; ++al) {
         other[1] = (uint8_t)al;
         ComResult result = readonly_run(pairs, other, sizeof other);
         assert(result.error && !strcmp(result.error, "unsupported INT 21h function"));
         assert(result.ip == COM_ENTRY + 3 && result.value == 0x63);
+        memcpy(bytes + ENV_BYTES + COM_ENTRY, other, sizeof other);
+        result = com_run_configured(&memory, SEGMENT_SIZE, sizeof other, NULL, 0, pairs, NULL, &four);
+        assert(result.error && result.ip == COM_ENTRY + 3 && result.value == 0x63);
     }
     /* MOV AX,6300h / INT 21h / JMP back. Each pass costs three units. */
     static const uint8_t loop[] = {0xb8, 0, 0x63, 0xcd, 0x21, 0xeb, 0xf9};
     ComResult result = readonly_run(pairs, loop, sizeof loop);
     assert(result.error && !strcmp(result.error, "execution budget exhausted"));
     assert(result.ip == COM_ENTRY + (COM_EXECUTION_BUDGET % 3 == 1 ? 3 : 0));
+    memcpy(bytes + ENV_BYTES + COM_ENTRY, loop, sizeof loop);
+    result = com_run_configured(&memory, SEGMENT_SIZE, sizeof loop, NULL, 0, pairs, NULL, &four);
+    assert(result.error && !strcmp(result.error, "execution budget exhausted"));
+    assert(result.ip == COM_ENTRY + (COM_EXECUTION_BUDGET % 3 == 1 ? 3 : 0));
+
+    /* A conflicting RAM byte makes the pointer unavailable. */
+    GuestMemory overlap = memory;
+    --overlap.base;
+    ++overlap.length;
+    const uint8_t probe[] = {
+        0xb8, 0, 0x63, 0xcd, 0x21, 0x72, 1, 0xf4,
+        0x3d, 0xff, 0x63, 0x74, 1, 0xf4, 0xcd, 0x20
+    };
+    bytes[0] = 0x81;
+    memcpy(bytes + 1 + ENV_BYTES + COM_ENTRY, probe, sizeof probe);
+    result = com_run_configured(&overlap, SEGMENT_SIZE, sizeof probe, NULL, 0, pairs, NULL, &four);
+    assert(!result.error && !result.value && bytes[0] == 0x81);
 }
 
 static void collation_query(DosVector *pairs)

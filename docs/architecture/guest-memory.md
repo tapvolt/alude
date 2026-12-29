@@ -191,6 +191,16 @@ A synthetic zero cannot supply the old value for a store. A fault consumes
 one opcode unit and restores IP, registers and FLAGS. Read-only CMP and
 TEST and memory sources for register results retain the DOS data policy.
 
+## DOS 4.00 lead-byte list
+
+`GUEST_DOS4_DATA` inherits display and firmware date behavior. Checked
+data reads can also see two zero bytes at 1FEEh and 1FEFh, including
+segment aliases. Only the word starting at 1FEEh fits. A mixed word fails.
+Real RAM wins and any overlap disables both synthetic bytes. The view is
+active throughout a 4.00 run. Strict fetch, stack, writes, DTA searches
+and DOS buffer borrows still require real RAM. The base remains 1FF0h
+for the standard map. See [decision 0048](../decisions/0048-empty-lead-list.md).
+
 ## Unavailable firmware date
 
 [Decision 0030](../decisions/0030-unavailable-date.md) adds a DOS-only fallback to `guest_data8`. Real RAM wins. On a valid map, unmapped linear `FFFF5h..FFFFCh` reads as zero in `GUEST_DOS_DATA`, including segment aliases. The display-only and strict modes retain their previous limits. No word can combine RAM with a synthetic date byte. Fetches, branch targets, stack accesses, writes and DOS buffer borrows still require checked RAM.

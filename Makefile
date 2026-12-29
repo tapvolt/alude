@@ -88,7 +88,7 @@ build/test-ownership: tests/ownership.c build/test-main.o $(CLI_CORE) $(CLI_HEAD
 	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude $< build/test-main.o $(CLI_CORE) -o $@
 
 # Binary probes for tests only, not part of the Amiga deployment.
-PROBES = build/test-grant.exe build/test-allocate.com build/test-ioctl.com build/test-ioctl-set.com build/test-error-query.com build/test-dbcs.com build/test-date.com build/test-handles.com build/test-saved-input.com build/test-display.com build/test-psp.com build/test-write.com build/test-stdin.com build/test-seek-stdin.com build/test-copy.com \
+PROBES = build/test-grant.exe build/test-allocate.com build/test-ioctl.com build/test-ioctl-set.com build/test-error-query.com build/test-dbcs.com build/test-dbcs4.com build/test-dbcs4.exe build/test-date.com build/test-handles.com build/test-saved-input.com build/test-display.com build/test-psp.com build/test-write.com build/test-stdin.com build/test-seek-stdin.com build/test-copy.com \
 	build/test-relocate.com build/test-xchg.com build/test-lods.com build/test-shr-byte.com build/test-sar-cl.com build/test-sar-one.com build/test-shl-one.com build/test-shr-one.com build/test-rotate-word.com build/test-rcl-word.com build/test-rcr-byte.com build/test-rol-byte.com build/test-xlat.com build/test-es-lodsb.com build/test-es-lodsw.com build/test-ds-load-al.com \
 	build/test-ss-lodsb.com build/test-cs-lodsb.com build/test-ss-byte-load.com build/test-ss-load.com build/test-ss-store-byte.com build/test-stosb.com build/test-rep-stosb.com build/test-repne-scasb.com \
 	build/test-stc.com build/test-lahf.com build/test-sahf.com build/test-cli-sti.com build/test-adc.com build/test-sbb-byte.com build/test-adc-byte-source.com build/test-adc-dest.com build/test-shift-cl.com build/test-not.com \
@@ -122,6 +122,10 @@ build/test-ioctl-set.com: tests/fixtures/test-ioctl-set.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-ioctl.com: tests/fixtures/ioctl.asm | build
 	$(NASM) -f bin -o $@ $<
+build/test-dbcs4.com: tests/fixtures/dbcs4.asm | build
+	$(NASM) -f bin -o $@ $<
+build/test-dbcs4.exe: tests/fixtures/dbcs4.asm | build
+	$(NASM) -DMZ -f bin -o $@ $<
 build/test-dbcs.com: tests/fixtures/dbcs.asm | build
 	$(NASM) -f bin -o $@ $<
 build/test-date.com: tests/fixtures/date.asm | build

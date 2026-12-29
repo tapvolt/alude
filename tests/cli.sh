@@ -490,6 +490,8 @@ check_startup_quoted_pair
 check_output '' build/test-display.com
 check_output '' build/test-date.com
 check_output '' build/test-dbcs.com
+check_output '' --dos=4.00 build/test-dbcs4.com
+check_output '' --dos=4.00 --catalog D:0:LOGS -- build/test-dbcs4.exe
 check_output '' build/test-ioctl.com
 check_output '' build/test-error-query.com
 check_output '' --dos=4.00 --catalog D:0:LOGS -- build/test-error-query.com

@@ -24,8 +24,10 @@ int guest_write8(GuestMemory *memory, uint16_t segment, uint16_t offset, uint8_t
 int guest_read16(const GuestMemory *memory, uint16_t segment, uint16_t offset, uint16_t *value);
 int guest_write16(GuestMemory *memory, uint16_t segment, uint16_t offset, uint16_t value);
 
-/* DOS adds byte-only unavailable firmware date reads to the display policy. */
-typedef enum { GUEST_RAM_ONLY, GUEST_DISPLAY_UNAVAILABLE, GUEST_DOS_DATA } GuestDataMode;
+/* Both DOS modes add byte-only date reads. DOS 4 also exposes the
+ * immutable empty lead-byte list to checked data operands only. */
+int guest_dbcs_available(const GuestMemory *memory);
+typedef enum { GUEST_RAM_ONLY, GUEST_DISPLAY_UNAVAILABLE, GUEST_DOS_DATA, GUEST_DOS4_DATA } GuestDataMode;
 int guest_data8(const GuestMemory *memory, GuestDataMode mode, uint16_t segment,
                 uint16_t offset, uint8_t *value);
 int guest_data16(const GuestMemory *memory, GuestDataMode mode, uint16_t segment,

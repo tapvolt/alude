@@ -14,7 +14,12 @@ inputs, unchanged slots, neighboring stops and exact budget exhaustion.
 
 The [stream information probe](../../tests/fixtures/ioctl.asm) checks [AX=4400h](runtime.md#redirected-stream-handles) through TEST DL,80h and JZ before duplicating, replacing and closing an alias.
 
-The [DBCS probe](../../tests/fixtures/dbcs.asm) checks the [AX=6300h response](runtime.md#unavailable-dbcs-lead-byte-table) with both carry inputs and unmapped DS:SI values.
+The [DOS 4.00 COM and MZ probe](../../tests/fixtures/dbcs4.asm) reads
+the empty word, its high byte and a segment alias. It repeats the call
+with opposite carry and verifies that error 18 survives. C tests cover
+selector rejection, budget, overlaps, mixed words and read-only bounds.
+
+The [DOS 3.30 DBCS probe](../../tests/fixtures/dbcs.asm) checks the [AX=6300h response](runtime.md#dbcs-lead-byte-table) with both carry inputs and unmapped DS:SI values.
 
 ALUDE interprets a bounded real-mode subset. [Checked translation](guest-memory.md#access-and-commit-order) uses
 the current CS for fetch and all targets, SS for the stack and the 8086 DS/SS defaults

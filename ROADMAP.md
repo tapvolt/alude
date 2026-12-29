@@ -350,6 +350,7 @@
 
 - [x] Support register-first [ES byte comparison](docs/architecture/runtime.md#es-comparisons) (`26 3A /r`) for TEE.
 
+- [x] Return a [stable empty SBCS list](docs/decisions/0048-empty-lead-list.md) in DOS 4.00 after the saved 08CCh null word read.
 - [x] Report [unavailable DBCS lead-byte table](docs/decisions/0031-dbcs.md) for DOS AX=6300h.
 
 - [x] Provide [unavailable firmware date bytes](docs/decisions/0030-unavailable-date.md) for DOS data reads.

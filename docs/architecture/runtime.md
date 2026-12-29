@@ -52,9 +52,16 @@ INT 1Ah/AH=00h returns [nominal noon](../decisions/0017-bios-ticks.md) on every 
 
 Any nonzero AH stops with `unsupported INT 1Ah function` (status 10, IP of `CD`, value AH). No time setting, RTC or other BIOS service is supported.
 
-## Unavailable DBCS lead-byte table
+## DBCS lead-byte table
 
-INT 21h with exactly AX=`6300h` returns AL=`FFh` and sets CF. Preserve AH, DS:SI, all other registers, other flags and guest memory. The [unavailable table policy](../decisions/0031-dbcs.md) consumes the normal interrupt unit and resumes after the interrupt. Other AH=`63h` requests stop as unsupported.
+Under DOS 4.00, exact INT 21h AX=`6300h` returns AX=6300h, CF clear and
+DS:SI=01FE:000Eh. The [empty list](../decisions/0048-empty-lead-list.md)
+is a zero word at linear 1FEEh. Repeated queries return the same pointer.
+Only DS, SI and carry change. The query leaves the saved extended error
+alone and consumes one ordinary INT unit. No drive catalog is required.
+If either byte overlaps RAM, use the unavailable result below.
+
+Under DOS 3.30, INT 21h with exactly AX=`6300h` returns AL=`FFh` and sets CF. Preserve AH, DS:SI, all other registers, other flags and guest memory. The [unavailable table policy](../decisions/0031-dbcs.md) consumes the normal interrupt unit and resumes after the interrupt. Other AH=`63h` requests stop as unsupported.
 
 ## Unavailable collation table
 

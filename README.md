@@ -191,6 +191,8 @@ root directory and its immediate files in catalog order.
 
 Use `ALUDE [--dos=3.30|--dos=4.00] [--catalog record ... --] program [arguments ...]`.
 Supply the version switch first. It selects the INT 21h/AH=30h reply.
+The 4.00 profile supplies a [read-only empty lead-byte list](docs/architecture/runtime.md#dbcs-lead-byte-table)
+for INT 21h AX=6300h. The default 3.30 profile reports it unavailable.
 The 4.00 profile also preserves the caller’s fallback for five optional
 [message address queries](docs/architecture/runtime.md#optional-message-addresses).
 [Immediate TEST](docs/architecture/runtime.md#register-immediate-test) accepts

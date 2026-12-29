@@ -170,9 +170,28 @@ For a simpler task, [turn tabs into commas](docs/research/everyday-filters.md#co
 with TRCH and Amiga CLI redirection. Both byte conversion examples matched
 FreeDOS on the stock A500 emulator.
 
+## List a real drawer with TREE
+
+Merge these lines into **S:ALUDE.cfg**. Give the guest only the directory
+you want to list. On Linux or macOS use an absolute directory path in
+$HOME/.config/alude/ALUDE.cfg, for example `C:=/Users/gareth/DOS`.
+
+~~~ini
+[General]
+DOSVersion=4.00
+[Drives]
+C:=DH0:DOS
+~~~
+
+With your own MS-DOS 4.00 TREE.COM in the current directory, run
+`ALUDE TREE.COM`. Try `ALUDE TREE.COM /A /F` for an ASCII listing
+including filenames. See [drive mappings](docs/drives.md) for removable
+media, root boundaries, short names, resource limits and physical tests.
+Each mapping exposes names and metadata. The drive API exposes no file contents.
+
 ## Supply a guest directory catalog
 
-The default drive is empty. To try a directory search, build the original
+Without mappings the default drive is empty. To try a directory search, build the original
 [CAT probe](tests/fixtures/test-catalog.asm) with `make build/test-catalog.com`.
 Copy the resulting file to the current directory as `CAT.COM` on the Amiga
 and put ALUDE on the command path. Use a fresh output file.
@@ -231,7 +250,7 @@ The catalog describes guest C: for one invocation. Selecting another
 drive leaves C: current. A [media ID query](docs/architecture/runtime.md#catalog-drive-selection-and-media-id)
 reports that the catalog has no serial number. A record exposes its
 name, attributes and declared size to the guest. It grants no file contents
-or host directory access. Only the program operand names a host image.
+or host directory access. The program operand still names the host image.
 Shell redirection still controls standard input and output.
 
 ### List root file sizes

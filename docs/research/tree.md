@@ -2,7 +2,7 @@
 
 With the tested MS-DOS 4.00 TREE.COM, ALUDE lists nested directories
 and files on the native host, in vamos and in stock A500 emulation. The catalog
-supplies guest metadata. The guest cannot inspect your host directories.
+supplies guest metadata. For live directory metadata see [drive settings](../drives.md).
 
 ## List two nested directories
 
@@ -297,3 +297,44 @@ explain why the terminator can reach redirected output.
 The resulting 6,302-byte COM has SHA-256
 `a830b50b7304bebda3d82e98e13f758b1ede9a90bcb6917ea8f62aab6b01a0d5`. See the
 [research review](engines.md#microsoft-ms-dos-40-tree).
+
+## Configured drives with ordinary tails
+
+Use [the configuration walkthrough](../drives.md#run-tree-from-amigashell).
+For the optional Linux compatibility check supply your own matching image:
+
+~~~sh
+make all
+sh tests/tree-mapped.sh /absolute/path/to/TREE.COM
+~~~
+
+The script uses a temporary HOME and constructs only private test data.
+The ordinary test suites build original probes and require no third-party
+DOS image. The version-only 4.00 control stopped at AH=69h and 3.30 at
+INT 2Fh. With a configured 4.00 profile the unpadded catalog control
+(LOGS/SUB with /A) returned 53 bytes including the NUL. The profile
+and availability of a drive are separate requirements.
+
+The live test under C: had GAMES/ACTION, GAMES/PUZZLE, UTILS/EDITORS
+and README.TXT. The D: tree had GAMES/OTHER. A: contained TOOLS.
+On Linux and 68000 vamos these byte counts matched including the header
+NUL. Each present-media command returned zero.
+
+| Guest tail | Bytes | Distinguishing result |
+| --- | ---: | --- |
+| empty | 101 | OEM branches and two children under GAMES |
+| /A | 101 | ASCII branches |
+| /A /F | 136 | README.TXT also appears |
+| C:\UTILS /F | 48 | EDITORS, no GAMES |
+| D:\GAMES | 46 | OTHER |
+| A: | 41 | TOOLS |
+
+The same Hunk in FS-UAE with Kickstart 1.3 rev 34.5, cycle-exact 68000,
+512 KiB Chip and no Fast or Slow RAM matched the first five outputs
+byte for byte with the mapped root in a subdrawer on DH0: and D: in a separate
+drawer on the same volume. A sibling outside DOS was absent from the
+C: listing. Empty DF0: yielded an empty redirected file and the next
+command ran. Host and vamos returned 1 with no listing for unavailable A:.
+The ROM runs captured output and a completion marker only. These are
+emulator comparisons. The CP437 glyph appearance, real floppy changes,
+hardware and matching independent DOS 4.00 references remain unverified.

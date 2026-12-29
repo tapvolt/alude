@@ -12,8 +12,10 @@ Both hosts parse the same leading arguments. Recognize `--dos=` with exact
 with optional `--save-stdout` or `--catalog` and its records ending in `--`.
 A standalone `--` ends option recognition. Other program names retain
 their ordinary interpretation. Tail limits apply only after the program.
-The CLI passes one `ComConfig` to `com_run_configured`. A missing catalog
-selects the empty namespace even with an explicit version.
+The CLI passes one `ComConfig` to `com_run_configured`. The explicit catalog wins, then
+[configured drives](#mapped-drive-service-boundary), then empty synthetic C:.
+The executable name never selects a DOS profile. The explicit CLI profile
+overrides the configured profile and the fallback remains DOS 3.30.
 
 [Decision 0041](../decisions/0041-cli-catalog.md) bounds each record.
 After the workspace request, allocate a separate table only for a supplied
@@ -21,6 +23,57 @@ catalog. Parse without changing argv and check the borrowed metadata through
 `dos_drive_valid` before settings discovery. Hold the table through RAM
 selection and execution. Release it before the workspace on every return.
 The runtime checks the table again before startup for direct callers.
+
+## Mapped-drive service boundary
+
+See the [binding decision](../decisions/0053-mapped-metadata.md) and
+[operator guide](../drives.md). Each CLI launch borrows validated config
+spans only until it copies the roots into a separate native allocation
+before guest allocation. The vector workspace can then reuse the settings
+bytes. No mappings means no extra allocation. The CPU has no filesystem
+dependency. The COM/MZ DOS dispatcher selects one namespace for the run.
+
+* AH=19h reads the initial or selected letter. AH=0Eh returns the span
+  through the highest configured letter, gaps included. An unavailable
+  selection leaves the previous letter current. There is one cwd per
+  letter. AH=3Bh on another drive updates only that cwd. AH=47h checks
+  availability and returns the canonical relative name or an empty root.
+  AX=6900h checks availability, then reports no media ID (error 1).
+  AH=36h returns FFFFh. No capacity or label is invented.
+* AH=4Eh supports the terminal *.* pattern with regular, directory,
+  archive and read-only selection, or an empty label query. Resolve the
+  optional DOS drive and leading backslash, fold ASCII, handle dot and
+  parent without crossing the root, and discard invalid syntax before
+  native descent. The shared adapter scans one ancestor at a time, matches
+  the requested child by enumerated name, sorts and validates a complete
+  batch before exposing it. A folded collision, traversal I/O failure or
+  directory overflow fails the batch. No available leaf grants open rights.
+* AH=4Fh uses a checked 43-byte DTA. Bytes 0–7 identify a drive,
+  bounded slot, ordinal, directory selection and little-endian generation.
+  Result bytes start at 21, size at 26 and the name at 30.
+  A copied DTA can survive a drive or cwd switch. Both counting and walking
+  can share directory state. Preserve ancestor searches while descending.
+  Retired slots outside the path may be reused. Each continuation reopens
+  from the configured root and compares a 32-bit change stamp over identity,
+  names, sizes and attributes. A mismatch reports 21. This detects ordinary
+  changes without promising a snapshot or distinguishing identical media.
+  A forged or colliding stamp cannot bypass fresh containment checks.
+* Invalid drives report 15, missing media 21, bad paths 3 and exhausted
+  searches 18. An unsafe or incomplete listing (5) or exhausted bounds (8)
+  stops the launch with a diagnostic so a guest cannot mistake a partial
+  batch for success. The existing DOS status machinery records other
+  failures. The adapters release native resources on every request.
+
+Linux uses openat2 under a pinned root, and O_PATH plus fstat on leaves.
+macOS uses no-follow opens on enumerated components, directory-relative
+metadata, volume checks and available firmlink exclusions. AmigaDOS scans
+the volume first, resolves configured components separately from short
+names and uses a DOS-allocated, aligned FileInfoBlock. It restores
+CurrentDir after every child lock, compares live parent handler, volume
+and key, and restores the process requester window on return. Disk keys
+can be recycled across unlocks, so only live locks are compared. Directory
+timestamps and volume identity contribute to the search stamp. See
+[limits and trust assumptions](../drives.md#what-guests-can-see).
 
 ## Host allocation
 
@@ -289,7 +342,7 @@ with IF clear. No host vector or guest IVT is consulted.
 
 ## DOS environment
 
-Every successful launch writes `FF 01` at PSP:002Ch. The [environment paragraph](../decisions/0011-dos-environment.md#guest-bytes) at `01FF:0000` contains `00 00` (no variables), `01 00` (one following string), the ASCII alias `C:\APP.COM`, a NUL and one zero pad byte. No host path or variable is copied, and `C:` names no mapped drive. The auxiliary block has the same owner and lifetime as the program. Both are rebuilt on each launch; editing the guest bytes cannot change ownership. With DS still pointing to the PSP, `MOV DS,[002Ch]` [loads the environment segment](#loading-data-segments). DS:0004 then names the path and DS:0010 aliases PSP:0000. Alternatively, `MOV ES,[002Ch]` followed by [`ES:LODSB`](#directional-loads) with SI=4 reads the initial `C` without changing DS.
+Every successful launch writes `FF 01` at PSP:002Ch. The [environment paragraph](../decisions/0011-dos-environment.md#guest-bytes) at `01FF:0000` contains `00 00` (no variables), `01 00` (one following string), the ASCII alias `C:\APP.COM`, a NUL and one zero pad byte. No host path or variable is copied, and the launch alias is independent of any drive bindings. The auxiliary block has the same owner and lifetime as the program. Both are rebuilt on each launch; editing the guest bytes cannot change ownership. With DS still pointing to the PSP, `MOV DS,[002Ch]` [loads the environment segment](#loading-data-segments). DS:0004 then names the path and DS:0010 aliases PSP:0000. Alternatively, `MOV ES,[002Ch]` followed by [`ES:LODSB`](#directional-loads) with SI=4 reads the initial `C` without changing DS.
 
 ## Program block resize
 
@@ -1526,74 +1579,4 @@ at slice boundaries. Ordinary stream sessions remain bounded. Explicit
 screen acquisition fails before guest entry if a native surface is
 unavailable. The caller owns cleanup on faults, cancellation and exit.
 
-### Installed colour text adapter
-
-Default INT 10h AH=12h accepts BL=10h only. Return BX=0000h and CX=0007h
-with AX and flags preserved. This represents an active primary colour
-80-column text adapter, minimal EGA memory class, feature bits zero.
-The [function fields](https://www.bitsavers.org/components/video7/700-0242_V7_VGA_Technical_Reference_Manual_Jun88.pdf#page=156)
-and [switch values](https://book.martypc.net/appendices/video/ega-switches)
-describe the logical profile. No additional planes become guest-accessible.
-A query marks BIOS information available without allocating pages or
-asking the presentation backend to open. It does not alter page or cursor.
-Unsupported selectors still stop. The [video option bytes](https://numberformat.github.io/helppc_reference_library_html/tables/video_information.html)
-at 0040:0087h and 0088h read as 00h and 07h in the selected DOS view.
-The mode, page and cursor remain dependent on the live text state.
-
-### Code-segment data moves
-
-On 2E C7 /0 the ModR/M and full word immediate are fetched before a
-checked little-endian CS store. Reject nonzero groups and register operands.
-2E A0 through A3 override the segment of the direct accumulator transfers,
-including byte stores and both load widths. The prefix and opcode share one
-unit. Neither form changes flags. Fetch and data faults retain the prefix IP.
-
-AH=02h retains both cursor bytes verbatim for an existing page, including
-coordinates beyond the 80×25 grid. AH=03h returns that position. While
-parked the cursor has no visible mask, writes by repetition and teletype
-are suppressed and AH=08h cannot obtain a cell. A valid position resumes
-normal drawing. This avoids aliasing column 80 onto the next row.
-
-
-### Further integer and document operations
-
-F6 /4 reads one unsigned r/m8 and the original AL before storing AX. DX
-is untouched. Set CF and OF when AH is nonzero and clear them otherwise.
-Retain the other, undefined arithmetic flags for deterministic tests.
-The 2E prefix now also admits FF /0 (INC memory word), F6 /0 (TEST memory
-byte with a mask) and 80 /1 and /7 (OR or CMP memory byte with an immediate).
-Use CS for effective addresses, including BP forms. TEST and CMP never
-store. OR uses the checked mutable path. INC keeps CF. All instructions
-use the same fetch, charge and fault rules as their ordinary forms.
-
-[Document policy](../decisions/0052-document-capability.md) adds AH=41h,
-4300h and 56h only inside an explicit document launch. The name operands
-are checked in guest RAM up to and including the terminator at both endpoints.
-Read-only launches never obtain a stage. No names reach native file APIs.
-
-## Mapped-drive service boundary
-
-[Decision 0053](../decisions/0053-mapped-metadata.md) is an additional
-metadata source. One optional owner-supplied table behind ComConfig lives
-outside guest memory. An absent table keeps the original empty C: or
-validated catalog semantics. A new launch always starts at the configured
-root. The record table and this service do not share cursor formats.
-
-AH=19h returns the current zero-based letter without touching media. AH=0Eh
-takes zero-based DL, returns the span through the highest configured letter
-and changes the default only on success. AH=3Bh changes the addressed
-drive's current directory without implicitly switching. AH=47h DL and
-AX=6900h BL are one-based, zero selects current. The former copies a checked
-NUL-terminated path without letter or initial slash. No volume serial, disk
-space information or labels are fabricated. An absent letter gives DOS 15.
-No file handles or streams arise from this dispatch.
-
-AH=4Eh reads a bounded ASCIIZ pattern at DS:DX. AX=4Fxx resumes from the
-checked 43-byte DTA irrespective of the current directory. Only bytes
-0..7 identify drive, slot, ordinal, directory filter and issue number.
-Metadata starts at 21, unsigned little-endian size at 26 and the zero-ended
-name at 30. Reissue a fresh directory read and compare its change stamp
-before continuing. No native address is part of DOS memory. Error 18 means
-end or invalid search. The saved directory remains independent of any
-later drive selection. The launch can hold 40 searches needing another
-record. Exhaustion returns 8. A completed cursor can release its slot.
+#

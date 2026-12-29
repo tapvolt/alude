@@ -601,12 +601,14 @@
 
 - [x] Section-aware launch settings and DOS profile precedence.
 - [x] Per-drive DOS state and bounded search protocol against an injected read-only listing.
-- [ ] Bind configured roots on demand through checked native metadata adapters.
-- [ ] Bounded real-directory enumeration and compatibility checks.
+- [x] Bind configured roots on demand through checked native metadata adapters.
+- [x] Bounded real-directory enumeration and compatibility checks.
+- [x] Plain [TREE on configured metadata](docs/drives.md) with optional media and a root below the startup volume on a stock A500 emulator.
+- [ ] Repeat on physical Kickstart 1.3 media and on macOS, including handler and mount boundary checks.
 
 ## Later, not implemented
 
-2. DOS utilities: choose the next capability against a concrete utility need. General filesystem mappings still require containment tests.
+2. DOS utilities: choose the next capability against a concrete utility need. Named file operations remain outside the metadata grant.
 3. Productivity: extend BIOS calls and test real text applications.
 4. Performance: profile on hardware, compare with PC-Task/PCx, evaluate optional 68k translation against the interpreter.
 5. Graphics and games: introduce devices only for demonstrated application needs.

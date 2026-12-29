@@ -77,3 +77,12 @@ overhead. The same noninterlaced geometry fits PAL and NTSC. Intuition
 owns the screen and backdrop window. Program-owned glyphs require no
 installed font. Render tests exercise the portable callback independent
 of native window creation.
+
+### Input
+
+INT 16h consumes a scan:ASCII pair. ZF reports empty on peek, otherwise
+the next read gets the same pair. DOS reads an extended key as zero then
+its scan byte. The backend keeps additional messages until requested;
+there is no polling thread. The synthesised BIOS modifier mask follows
+the most recent native qualifier. Tests cover peek, read, flags, extended
+keys and cancellation using a deterministic source.

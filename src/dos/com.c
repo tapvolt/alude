@@ -409,6 +409,29 @@ typedef struct {
     int (*take_break)(void);
 } ExecutionSlices;
 
+/* DOS byte input and BIOS word input share one native event stream. */
+static int console_input(Console *con, Cpu *cpu, unsigned fn)
+{
+    uint8_t ch = 0;
+    int rc;
+    if (fn == 0x0b) {
+        rc = con->keyboard.scan ? 1 : keyboard_poll(&con->keyboard, 0);
+        ch = rc > 0 ? 255 : 0;
+    } else {
+        rc = console_byte(&con->keyboard, fn != 6, &ch);
+        if (fn == 6) {
+            if (rc == 0)
+                cpu->flags |= CPU_FLAG_ZF;
+            else
+                cpu->flags &= ~CPU_FLAG_ZF;
+        }
+        if (fn == 1 && rc > 0)
+            text_tty(con->display, ch);
+    }
+    cpu->reg[AX] = (cpu->reg[AX] & 0xff00u) | ch;
+    return rc >= 0;
+}
+
 static size_t refill_slice(void *context)
 {
     ExecutionSlices *slices = context;
@@ -511,6 +534,24 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
                     result.error = "invalid guest memory access";
                     return result;
                 }
+            } else if (vector == 0x16 && config && config->console) {
+                Console *con = config->console;
+                if (!con->active && !con->acquire(1)) {
+                    result.error = "keyboard unavailable";
+                    return result;
+                }
+                unsigned fn = cpu.reg[AX] >> 8;
+                if (con->active && (fn == 0 || fn == 16))
+                    con->refresh(con->display, 1);
+                int rc = bios_keyboard(&con->keyboard, &cpu);
+                if (rc < 0)
+                    goto interrupted;
+                if (!rc) {
+                    result.value = fn;
+                    result.error = "unsupported INT 16h function";
+                    return result;
+                }
+                continue;
             } else if (vector == 0x10 && config && config->console) {
                 Console *con = config->console;
                 unsigned fn = cpu.reg[AX] >> 8;
@@ -566,6 +607,16 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
             continue;
         }
 
+        Console *con = config ? config->console : NULL;
+        if (con && con->active && (result.value == 1 || result.value == 7 ||
+            result.value == 8 || result.value == 11 ||
+            (result.value == 6 && (uint8_t)cpu.reg[DX] == 255))) {
+            if (result.value != 6 && result.value != 11)
+                con->refresh(con->display, 1);
+            if (!console_input(con, &cpu, result.value))
+                goto interrupted;
+            continue;
+        }
         if (result.value == 0x4c) {
             result.value = (uint8_t)cpu.reg[AX];
             return result;

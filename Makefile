@@ -6,7 +6,7 @@ AMIGA_CC ?= $(or $(wildcard build/tools/m68k-amigaos-gcc-16.2/bin/m68k-amigaos-g
 AMIGA_FLAGS = -m68000 -msoft-float -mcrt=nix13 -Os -s
 VAMOS ?= $(or $(wildcard build/vamos/bin/vamos),vamos)
 CPU = src/cpu/interpreter.c src/guest_memory.c
-CORE = $(CPU) src/text_display.c src/dos/video.c src/dos/com.c src/dos/search.c src/dos/input.c src/dos/output.c src/dos/blocks.c
+CORE = src/dos/keyboard.c $(CPU) src/text_display.c src/dos/video.c src/dos/com.c src/dos/search.c src/dos/input.c src/dos/output.c src/dos/blocks.c
 ALLOC_TEST_SRC = tests/host_alloc.c src/ram.c
 RAM_HEADERS = include/ram.h include/host.h include/dos_layout.h
 ALLOC_TEST_DEPS = $(ALLOC_TEST_SRC) $(RAM_HEADERS) Makefile
@@ -19,7 +19,7 @@ BLOCK_TEST_DEPS = $(BLOCK_TEST_SRC) include/dos_blocks.h include/guest_memory.h 
 MEMORY_TEST_DEPS = tests/guest_memory.c src/guest_memory.c include/guest_memory.h Makefile
 CPU_TEST_DEPS = tests/cpu.c tests/8088.inc $(CPU) include/cpu.h include/com.h include/dos_layout.h include/guest_memory.h Makefile
 COM_TEST_DEPS = tests/com.c build/test-drive-search.inc build/test-version-run.inc $(CORE) $(HEADERS) Makefile
-HEADERS = include/console.h include/text_display.h include/bios_video.h include/cpu.h include/com.h include/dos_layout.h include/host.h include/guest_memory.h include/dos_blocks.h src/dos/search.h
+HEADERS = include/keyboard.h include/console.h include/text_display.h include/bios_video.h include/cpu.h include/com.h include/dos_layout.h include/host.h include/guest_memory.h include/dos_blocks.h src/dos/search.h
 CLI_CORE = $(CORE) src/ram.c src/ram_config.c
 CLI_HEADERS = $(HEADERS) include/ram.h include/ram_config.h
 CLI = src/main.c $(CLI_CORE)
@@ -444,13 +444,14 @@ build/test-les.com: tests/fixtures/test-les.asm | build
 build/test-lds.com: tests/fixtures/test-lds.asm | build
 	$(NASM) -f bin -o $@ $<
 
-test: all build/test-render build/test-text build/test-memory build/test-blocks build/test-com build/test-cpu \
+test: all build/test-keyboard build/test-render build/test-text build/test-memory build/test-blocks build/test-com build/test-cpu \
 		build/test-alloc build/test-ownership build/test-ram build/test-ram-config $(PROBES)
 	./build/test-alloc
 	./build/test-ram
 	./build/test-ram-config
 	./build/test-text
 	./build/test-render
+	./build/test-keyboard
 	./build/test-memory
 	./build/test-blocks
 	./build/test-com
@@ -494,7 +495,7 @@ build/test-stdin-68k: tests/amiga_stdin.c src/platform/amiga.c $(RAM_HEADERS) Ma
 		-DSetSignal=record_signal -DInput=record_input -DRead=record_read \
 		-DSeek=record_seek -DIsInteractive=record_interactive $< src/platform/amiga.c -o $@
 
-test-amiga: amiga build/test-render-68k build/test-text-68k build/test-memory-68k build/test-blocks-68k build/test-com-68k build/test-cpu-68k \
+test-amiga: amiga build/test-keyboard-68k build/test-render-68k build/test-text-68k build/test-memory-68k build/test-blocks-68k build/test-com-68k build/test-cpu-68k \
 		build/test-alloc-68k build/test-stdin-68k build/test-ram-68k build/test-ram-config-68k $(PROBES)
 	$(VAMOS) -S -C 68000 build/test-alloc-68k
 	$(VAMOS) -S -C 68000 build/test-stdin-68k
@@ -502,6 +503,7 @@ test-amiga: amiga build/test-render-68k build/test-text-68k build/test-memory-68
 	$(VAMOS) -S -C 68000 build/test-ram-config-68k
 	$(VAMOS) -S -C 68000 build/test-text-68k
 	$(VAMOS) -S -C 68000 build/test-render-68k
+	$(VAMOS) -S -C 68000 build/test-keyboard-68k
 	$(VAMOS) -S -C 68000 build/test-memory-68k
 	$(VAMOS) -S -C 68000 build/test-blocks-68k
 	$(VAMOS) -S -C 68000 build/test-com-68k
@@ -545,3 +547,8 @@ build/test-render: tests/render.c $(RENDER) src/text_display.c $(RENDER_H) | bui
 	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude tests/render.c $(RENDER) src/text_display.c -o $@
 build/test-render-68k: tests/render.c $(RENDER) src/text_display.c $(RENDER_H) | build
 	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude tests/render.c $(RENDER) src/text_display.c -o $@
+
+build/test-keyboard: tests/keyboard.c src/dos/keyboard.c include/keyboard.h include/cpu.h | build
+	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude tests/keyboard.c src/dos/keyboard.c -o $@
+build/test-keyboard-68k: tests/keyboard.c src/dos/keyboard.c include/keyboard.h include/cpu.h | build
+	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude tests/keyboard.c src/dos/keyboard.c -o $@

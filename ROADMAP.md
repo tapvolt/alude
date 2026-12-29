@@ -580,6 +580,7 @@
 - [x] [List a Linux snapshot with TREE](docs/research/tree.md#list-an-exported-snapshot) using only exported records. The 124-byte report matched on the host, vamos and emulated A500.
 - [x] [Report root file sizes](README.md#list-root-file-sizes) from catalog metadata with an original 8086 COM and exact host and vamos CLI comparisons through 4,294,967,295 bytes.
 - [x] [Extract byte sizes from the saved root listing](docs/research/everyday-filters.md#extract-byte-sizes-from-a-root-listing) with FAM on the host, vamos and emulated A500, including a directory-only input.
+- [x] [Count adjacent file sizes](docs/research/everyday-filters.md#count-adjacent-file-sizes) with FAM and UNIQ on the host, vamos and emulated A500. A zero-byte file separates two runs of the same size.
 - [ ] Compare the same catalog under Microsoft TREE on an independent DOS 4.00 system, including the raw root line and exit code.
 
 ## Later, not implemented

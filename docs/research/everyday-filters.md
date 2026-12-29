@@ -274,6 +274,67 @@ We checked both bytes and both reports after shutdown. The scripts fed
 q directly to FAM without a host rewrite. We captured no separate guest
 stderr on the A500.
 
+## Count adjacent file sizes
+
+To spot consecutive files of the same size, feed the saved sizes from
+[the root listing](#extract-byte-sizes-from-a-root-listing) to
+[UNIQ 1.2](#collapse-adjacent-records-and-count-runs). A.ZIP and B.ZIP
+form one run. C.ZIP breaks it, so D.ZIP starts a new run even though it
+has the same declared size as A.ZIP. The catalog supplies names and sizes
+only. The commands read no ZIP contents.
+
+In a fresh private host directory put the production CLI, the report as
+M, FAM.COM as F and UNIQ.EXE as U. Keep both spaces before each closing
+quote in the utility arguments. Each utility reads its predecessor’s
+saved output file.
+
+```sh
+./alude --catalog F:0:A.ZIP:65537 F:0:B.ZIP:65537 F:0:C.ZIP:0 F:0:D.ZIP:65537 -- M </dev/null >q || exit 1
+printf 'A.ZIP,65537\r\nB.ZIP,65537\r\nC.ZIP,0\r\nD.ZIP,65537\r\n' | cmp - q || exit 1
+./alude F /C, '\F1  ' <q >o || exit 1
+printf '65537\r\n65537\r\n0\r\n65537\r\n' | cmp - o || exit 1
+./alude U '-c  ' <o >r || exit 1
+printf '   2 65537\r\n   1 0\r\n   1 65537\r\n' | cmp - r || exit 1
+```
+
+On a fresh AmigaDOS drive use M, F and U as above, A for ALUDE and an
+empty file e.
+Run one command at a time. Check the return code immediately and compare
+each new file with the bytes above before continuing. The RC helper in
+the test records a single zero byte for each successful command.
+
+```text
+A <e >q --catalog F:0:A.ZIP:65537 F:0:B.ZIP:65537 F:0:C.ZIP:0 F:0:D.ZIP:65537 -- M
+RC >DH0:q.rc
+A <q >o F /C, "\F1  "
+RC >DH0:o.rc
+A <o >r U "-c  "
+RC >DH0:r.rc
+```
+
+The count takes four columns, followed by a space and the size. Each
+line ends in CRLF. The 32-byte report r reads as follows:
+
+```text
+   2 65537
+   1 0
+   1 65537
+```
+
+At `8c421a5` the host, 68000 vamos with 2 MiB and FS-UAE emulating a
+512 KiB Chip-only A500 with Kickstart 1.3 agreed byte for byte on q
+(48 bytes), o (24 bytes) and r (32 bytes). All used a fixed 128 KiB
+guest with DOS 3.30. FreeDOS started with the literal 48-byte input
+shown above. It ran FAM, then UNIQ on FAM’s saved output.
+
+The host and vamos checks matched each producer’s output file to the
+next input by device, inode and digest. Both captured empty stderr.
+On the emulated A500 a separate control boot checked the three argument
+tails and echoed both inputs. The report script redirected q and o
+directly and recorded the three return codes. It could continue after
+an error. After shutdown we verified three distinct files, three zero
+statuses and the end marker. The A500 test captured no separate stderr.
+
 ## A two-command Amiga report
 
 To list the values from the Alpha rows of a simple comma-separated log,

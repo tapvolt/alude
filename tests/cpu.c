@@ -1301,6 +1301,45 @@ static void ds_store_al(void)
     assert(!memcmp(wide + 0xfffe, "[\x03]", 3) && wide[0] == 0x5a);
 }
 
+static void cs_store_imm16(void)
+{
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu;
+    cpu.flags = 0x08d7;
+    Cpu expected = cpu;
+    uint8_t opcode;
+    /* An odd destination, with independent data and stack segment decoys. */
+    memcpy(segment, "\x2e\xc7\x06\xf9\x01\x56\x78", 7);
+    memcpy(segment + 0xf8, "[..]", 4);
+    memcpy(segment + 0x10f8, "[Dd]", 4);
+    memcpy(segment + 0x20f8, "[Ee]", 4);
+    memcpy(segment + 0x30f8, "[Ss]", 4);
+    for (unsigned n = 1; n <= 7; ++n) {
+        map.length = n == 7 ? 0xfa : n;
+        size_t budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &opcode) == (n == 7 ? CPU_MEMORY : CPU_FETCH));
+        assert(!budget);
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment + 0xf8, "[..]", 4));
+    }
+    map = split_map();
+    for (unsigned selector = 1; selector <= 8; ++selector) {
+        segment[2] = selector == 8 ? 0xc0 : (6 | selector << 3);
+        size_t budget = 1;
+        assert(cpu_run(&cpu, &map, &budget, &opcode) == CPU_UNSUPPORTED);
+        check_cpu(&cpu, &expected);
+    }
+    segment[2] = 6;
+    size_t budget = 1;
+    assert(cpu_run(&cpu, &map, &budget, &opcode) == CPU_BUDGET && !budget);
+    expected.ip += 7;
+    check_cpu(&cpu, &expected);
+    assert(!memcmp(segment + 0xf8, "[Vx]", 4));
+    assert(!memcmp(segment + 0x10f8, "[Dd]", 4));
+    assert(!memcmp(segment + 0x20f8, "[Ee]", 4));
+    assert(!memcmp(segment + 0x30f8, "[Ss]", 4));
+}
+
 static void cs_store_ax(void)
 {
     GuestMemory map = split_map();
@@ -6720,7 +6759,7 @@ static void unsupported_word_prefixes(uint8_t op, uint8_t modrm)
             continue;
         if (prefixes[i] == 0x36 && op == 0xff && (modrm == 0x36 || modrm == 0x0e || modrm == 0x06))
             continue; /* PUSH, DEC and INC through SS */
-        if (prefixes[i] == 0x2e && (op == 0x8f || (op == 0xff && (modrm == 0x26 || modrm == 0x16 || modrm == 0x36 || modrm == 0x0e))))
+        if (prefixes[i] == 0x2e && (op == 0xc7 || op == 0x8f || (op == 0xff && (modrm == 0x26 || modrm == 0x16 || modrm == 0x36 || modrm == 0x0e))))
             continue; /* POP, DEC, PUSH, near CALL and JMP support CS memory. */
         memcpy(segment, code, sizeof code);
         size_t budget = 2;
@@ -13586,6 +13625,7 @@ int main(void)
     ds_load_al();
     es_direct_byte();
     ds_store_al();
+    cs_store_imm16();
     cs_store_ax();
     es_store_ax();
     es_store_al();

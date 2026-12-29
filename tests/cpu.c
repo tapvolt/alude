@@ -1340,6 +1340,38 @@ static void cs_store_imm16(void)
     assert(!memcmp(segment + 0x30f8, "[Ss]", 4));
 }
 
+static void cs_accumulator(void)
+{
+    GuestMemory map = split_map();
+    Cpu cpu = split_cpu;
+    cpu.reg[AX] = 0xcd12;
+    cpu.flags = 0xad7;
+    Cpu expected = cpu;
+    const uint8_t ops[] = {0xa2, 0xa0, 0xa1};
+    const uint16_t results[] = {0xcd12, 0x0072, 0x3472};
+    memcpy(segment + 0xf8, "[..]", 4);
+    memcpy(segment + 0x10f8, "[Dd]", 4);
+    for (unsigned i=0; i<3; ++i) {
+        segment[0] = 0x2e;
+        segment[1] = ops[i];
+        segment[2] = 0xf9;
+        segment[3] = 1;
+        cpu.ip = split_cpu.ip;
+        expected.ip = cpu.ip + 4;
+        size_t budget = 1;
+        uint8_t opcode;
+        assert(cpu_run(&cpu, &map, &budget, &opcode) == CPU_BUDGET && !budget);
+        expected.reg[AX] = results[i];
+        check_cpu(&cpu, &expected);
+        assert(!memcmp(segment + 0x10f8, "[Dd]", 4));
+        if (!i) {
+            assert(!memcmp(segment + 0xf8, "[\x12.]", 4));
+            memcpy(segment + 0xf8, "[r4]", 4);
+            cpu.reg[AX] = 0;
+        }
+    }
+}
+
 static void cs_store_ax(void)
 {
     GuestMemory map = split_map();
@@ -8052,9 +8084,9 @@ static void split_faults(void)
         {{0x36, 0xa0, 1, 3}, 4, 0x303, 0x3201, CPU_MEMORY},
         {{0x36, 0xa0, 0xff, 0xff}, 4, 0x303, 0x3203, CPU_MEMORY},
         {{0xa2, 1, 3}, 3, 0x303, 0x1201, CPU_MEMORY},
-        {{0x2e, 0xa2}, 2, 0x303, 2, CPU_UNSUPPORTED},
-        {{0x2e, 0xa1}, 2, 0x303, 2, CPU_UNSUPPORTED},
-        {{0x2e, 0xa0}, 2, 0x303, 2, CPU_UNSUPPORTED},
+        {{0x2e, 0xa2}, 2, 0x303, 2, CPU_FETCH},
+        {{0x2e, 0xa1}, 2, 0x303, 2, CPU_FETCH},
+        {{0x2e, 0xa0}, 2, 0x303, 2, CPU_FETCH},
         {{0x2e, 0xa3, 0xf9, 1}, 4, 0x303, 0xfa, CPU_MEMORY},
         {{0x2e, 0xa3, 0xff, 0xff}, 4, 0x303, 0x3203, CPU_MEMORY},
         {{0x2e, 0x36}, 2, 0x303, 2, CPU_UNSUPPORTED},
@@ -13626,6 +13658,7 @@ int main(void)
     es_direct_byte();
     ds_store_al();
     cs_store_imm16();
+    cs_accumulator();
     cs_store_ax();
     es_store_ax();
     es_store_al();

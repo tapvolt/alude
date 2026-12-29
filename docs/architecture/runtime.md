@@ -1539,3 +1539,11 @@ asking the presentation backend to open. It does not alter page or cursor.
 Unsupported selectors still stop. The [video option bytes](https://numberformat.github.io/helppc_reference_library_html/tables/video_information.html)
 at 0040:0087h and 0088h read as 00h and 07h in the selected DOS view.
 The mode, page and cursor remain dependent on the live text state.
+
+### Code-segment data moves
+
+On 2E C7 /0 the ModR/M and full word immediate are fetched before a
+checked little-endian CS store. Reject nonzero groups and register operands.
+2E A0 through A3 override the segment of the direct accumulator transfers,
+including byte stores and both load widths. The prefix and opcode share one
+unit. Neither form changes flags. Fetch and data faults retain the prefix IP.

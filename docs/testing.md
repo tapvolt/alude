@@ -411,3 +411,92 @@ Normal tests use [checked-in vectors](../tests/8088.inc) offline. They don’t n
 ```sh
 python3 tools/select-8088.py build/8088 | cmp - tests/8088.inc
 ```
+
+## Interactive baseline
+
+The [text guide](interactive.md) covers display options. Source probes in
+tests/dos are original NASM 8086 flat binaries. `tests/text.c` checks
+scroll direction and clipping, repetitions, bytes, attributes and cursor.
+`tests/render.c` counts paint callbacks for stable pages, blinking, page
+selection and cursor changes. Keyboard tests include repeated peeks,
+extended byte order and cancellation after overflow. The CLI exercises
+memory, BIOS, BDA and private file access. The scripted host test also
+exercises save-as, output isolation, cancellation and forced handle
+replacement. The test fixtures run without supplying TED.
+
+### Synthetic timing
+
+Run `make bench-text`, then `make build/bench-text-68k` and
+`build/vamos/bin/vamos -S -C 68000 -m 2048 -- build/bench-text-68k`.
+Totals are one sample per workload. Linux x86-64 uses cc -O2 and process
+clock milliseconds. The soft-float 68000 build uses -Os and DOS DateStamp
+ticks under vamos with 2 MiB, with no PAL/NTSC DMA or actual screen.
+The interpreter test loops on a short jump. The paint callback writes to
+four ordinary arrays, so these figures exclude real display scheduling.
+
+| Work | Iterations | Cells painted | Linux ms | vamos ticks |
+|---|---:|---:|---:|---:|
+| Guest branch | 200000 | 0 | 5.176 | 77 |
+| Forced full | 300 | 600000 | 25.207 | 299 |
+| Stable | 300 | 0 | 1.577 | 11 |
+| One changed cell | 300 | 300 | 1.772 | 12 |
+| Synthetic dirty list | 300 | 300 | 0.467 | 2 |
+| Scroll and rewrite | 300 | 576300 | 23.798 | 277 |
+
+The dirty-list comparison assumes perfect knowledge of each changed cell.
+It omits the interpreter cost of discovering aliases and in-place updates,
+and cursor, blink and page invalidation. Snapshot comparison keeps ordinary
+writes cheap. Revisit this trade-off with real Chip RAM measurements.
+The live native backend checks time at execution slices and targets a
+40 ms minimum interval, with forced presentation on blocking reads and
+exit. Empty keyboard probes yield after four misses. Neither target frame
+rate nor hardware keystroke latency is measured here.
+
+The 68000 build reports 32,788 bytes for all guest pages and state, 4,008
+for a snapshot and 64,000 bytes of Chip plane payload (640×200×4/8).
+The original 256×8 glyphs occupy another 2,048 bytes. Pages prefer Fast if
+configured, then any RAM. On a Chip-only A500 the pages must also fit Chip.
+The file option adds a separate document allocation. Add OS objects,
+screen allocation overhead, executable, stack and guest RAM before sizing
+a real machine. The build after the keyboard and document fixes has a 54,616-byte Hunk on disk.
+A file size does not measure free memory.
+
+### What ran
+
+* Linux shell tests used piped input. A separate pseudo-terminal test
+  redirected the edit to an output pipe with the UI on stderr, verified
+  aZb and restoration of the original terminal state. A burst of 60
+  ordinary keys followed by Ctrl+C ended the drawing probe with status 10.
+* The 68000 vamos suite checks COM status, screen logic and CLI streams.
+  Its replacement libraries cannot demonstrate native Intuition rendering.
+* FS-UAE Kickstart 1.3 34.5 CLI checks cover startup and redirected I/O
+  with both the expanded and 512 KiB Chip A500 profiles. During backend
+  development a separate stock-profile palette boot returned 10. With
+  the explicit [128 KiB guest and 32 KiB reserve](hardware-testing.md#interactive-text-check)
+  a separate palette boot reached the completion marker with status zero.
+  This demonstrates the screen path and clean return. The cause of the
+  first failure and the appearance of individual glyphs remain unverified.
+* A separate private test build replaced **only** the Amiga input poll
+  with scripted BIOS words while the screen was open. In the 512 KiB
+  profile a native AmigaDOS source containing ab stayed intact, a distinct
+  output contained aZb, and the status was zero. This tests the save path.
+  The stock binary still needs manual raw-key and visual testing.
+* No physical Phase 2 measurements yet. Record PAL and NTSC separately.
+  Existing physical results apply only to their earlier releases.
+
+### FreeDOS return-code reference
+
+I assembled the original video_cursor, video_memory, video_scroll and
+video_hello fixtures and compared their exact COM files with the inputs
+on a private FreeDOS boot floppy. Bochs used 8 MiB, a Willamette CPU
+profile (CPUID 00000F12h), VGA with VBE and the LGPL VGA BIOS.
+One isolated batch recorded READY, then saved the shell error level
+immediately after each probe to a separate file. Both FATs and the
+cluster owners were checked after the timed spin. Each file held
+30 0D 0A hex and the final DONE marker was present.
+
+This is a comparison of reported status only. In particular, the cursor
+probe assumes a specific hidden shape and register result. The other three
+use a near RET to the PSP and the teletype case lacks a visual readback.
+The automated ALUDE checks additionally compare the literal Hi and CRLF.
+No firmware image or DOS distribution belongs in the test sources.

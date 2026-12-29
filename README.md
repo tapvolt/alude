@@ -8,6 +8,8 @@ ALUDE interprets the program’s x86 instructions and handles its DOS calls usin
 
 ## What you can try
 
+[Try the interactive screen and one-line editor](docs/interactive.md). The original assembly examples exercise BIOS keys, direct video memory and a save-as operation. Ordinary redirected DOS filters keep their existing streams.
+
 The build includes [eleven example programs](tests/fixtures/). Here’s an Amiga Shell session with the files on `DF1:`:
 
 ```text
@@ -28,18 +30,18 @@ DF1:ALUDE DF1:SUM.COM
 | Programs | 16-bit `.COM` files up to 65,278 bytes. [Bounded MZ files](docs/architecture/runtime.md#bounded-mz-startup) can occupy up to 155,498 bytes including the header when guest RAM permits. |
 | CPU | A [subset of the 8086](docs/architecture/instruction-coverage.md), including arithmetic, branches, loops, calls, [stack operations including PUSHF and POPF](docs/architecture/runtime.md#es-and-flags-stack-operations), string copies, [directional loads](docs/architecture/runtime.md#directional-loads), [byte stores](docs/architecture/runtime.md#directional-byte-stores) and [byte scans](docs/architecture/runtime.md#directional-byte-scans). |
 | Numeric hardware | ALUDE models an [absent 8087](docs/decisions/0037-absent-coprocessor.md). Programs that assume one is present can silently give incorrect results. |
-| DOS services | Command-line arguments, the [per-run disk transfer address](docs/architecture/runtime.md#disk-transfer-address), [empty searches by default](docs/architecture/runtime.md#empty-file-searches), a [DOS 3.30 default reply and optional 4.00 reply](docs/architecture/runtime.md#dos-version), [guest drive and directory queries](docs/architecture/runtime.md#current-drive-and-directory), [reading and setting interrupt vectors](docs/architecture/runtime.md#guest-interrupt-vectors), [redirected standard input](docs/architecture/runtime.md#counted-stdin), standard output, [20 launch-local stream slots](docs/architecture/runtime.md#redirected-stream-handles) with close, duplication and [limited IOCTL set requests](docs/decisions/0044-set-stream-info.md), and exit codes. [Relative input seek](docs/architecture/runtime.md#relative-input-position) on seekable stdin aliases. The [optional catalog](#supply-a-guest-directory-catalog) can change the guest [working directory](docs/architecture/runtime.md#mapped-working-directory) and enumerate synthetic metadata with relative searches. Guests cannot open named files. |
-| BIOS | Only [INT 1Ah/AH=00h](docs/architecture/runtime.md#fixed-bios-ticks). It always reports nominal noon, not a running clock. |
+| DOS services | Command-line arguments, the [per-run disk transfer address](docs/architecture/runtime.md#disk-transfer-address), [empty searches by default](docs/architecture/runtime.md#empty-file-searches), a [DOS 3.30 default reply and optional 4.00 reply](docs/architecture/runtime.md#dos-version), [guest drive and directory queries](docs/architecture/runtime.md#current-drive-and-directory), [reading and setting interrupt vectors](docs/architecture/runtime.md#guest-interrupt-vectors), [redirected standard input](docs/architecture/runtime.md#counted-stdin), standard output, [20 launch-local stream slots](docs/architecture/runtime.md#redirected-stream-handles) with close, duplication and [limited IOCTL set requests](docs/decisions/0044-set-stream-info.md), and exit codes. [Relative input seek](docs/architecture/runtime.md#relative-input-position) on seekable stdin aliases. The [optional catalog](#supply-a-guest-directory-catalog) can change the guest [working directory](docs/architecture/runtime.md#mapped-working-directory) and enumerate synthetic metadata with relative searches. An explicit [single-document option](docs/interactive.md) binds EDIT.TXT. |
+| BIOS | [Mode 3 video](docs/architecture/runtime.md#text-bios), [INT 16h keyboard](docs/interactive.md) and [fixed INT 1Ah ticks](docs/architecture/runtime.md#fixed-bios-ticks). |
 | Memory | Configurable conventional RAM. Programs can [resize their program and owned auxiliary blocks](docs/architecture/runtime.md#program-block-resize) and [allocate auxiliary blocks](docs/decisions/0033-paragraphs.md). Guest free remains unsupported. Code stays in the 64 KiB COM segment. Programs can load DS and ES for data and [switch SS](docs/architecture/runtime.md#loading-the-stack-segment) for the stack. Each access must fit in mapped guest RAM. |
-| Display and devices | Text output through the host. No PC graphics, sound or direct hardware access. |
+| Display and devices | Shell streams, 80×25 colour text, checked B800 data and an optional native Amiga screen. PC graphics, sound and port I/O remain outside scope. |
 
-ALUDE stops on unsupported instructions and limits execution to catch runaway loops, but programs can still send control sequences to your terminal. Supply finite input to programs that read stdin: the execution limit cannot interrupt a blocked read.
+ALUDE stops on unsupported instructions and limits batch execution to catch runaway loops, but programs can still send control sequences to your terminal. Supply finite input to programs that read stdin: the batch limit cannot interrupt a blocked read. A live text screen renews its allowance until exit or cancellation.
 
 **Amiga Shell:** Press **Ctrl+C** during guest execution to return to the Shell with status 10 and `ALUDE: Execution interrupted`. If AmigaDOS is waiting for console input, the handler may need Return or EOF before ALUDE can check the signal. If Ctrl+C leaves the console waiting, press Return. Use redirected input for repeatable runs. See the [manual break check](docs/testing.md#amiga-shell-break).
 
 ## Why start with DOS utilities?
 
-A command-line utility can use the Amiga’s existing Shell and output stream. That makes it possible to work on useful programs before tackling PC display hardware or interactive applications. The project aims to keep the original 68000 usable, adapt to the memory available and add DOS features that real programs need.
+A command-line utility can use the Amiga’s existing Shell and output stream. This stream path remains available alongside the dedicated text screen.
 
 For example, `FIND` reads text and prints matching lines. Running the original binary means ALUDE must first execute its unpacker and set up the DOS environment it expects, then let it read input. The [compatibility investigation](docs/research/freedos-find.md) guides that work. The [first host run](docs/research/find-reference.md#step-2-host-diagnostic) stopped during startup at an unsupported ES prefix (`0138h`), before producing any output.
 
@@ -327,6 +329,7 @@ MinRAM=72
 MaxRAM=640
 PreferFastRAM=Yes
 SystemReserve=128
+Display=Auto
 ```
 
 Sizes are in KiB. By default ALUDE tries Fast RAM first on the Amiga, falls back to any available memory and aims to leave 128 KiB free for the system. It tries smaller allocations down to `MinRAM`, so you don’t need 640 KiB free to run the examples. See [memory sizing and settings](docs/architecture/conventional-ram.md) for the exact rules.

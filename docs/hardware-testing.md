@@ -41,3 +41,69 @@ Run `LOOP.COM` last. It deliberately loops forever in guest code to test whether
 ## Report the results
 
 Please include the build revision if known, the machine details above, each command, its actual output and whether the Shell prompt returned. For failures, include the full diagnostic and any steps needed to reproduce it. Partial runs are useful too, especially `ARGS.COM` and `WRITE.COM` on a physical A500. Do not attach ROMs, toolchain archives or commercial applications.
+
+## Interactive text check
+
+Build locally with `make test amiga verify-amiga-hunk`. Copy the following
+binary files into a fresh writable test drawer and use the short destination
+names shown. The repository includes the assembly for every guest. Keep
+your existing configuration backed up. Use a private boot or spare boot disk
+with its own S: if possible. No Workbench icons or installation required.
+
+| Build file | Copy as |
+| --- | --- |
+| build/amiga/ALUDE | ALUDE |
+| build/video_palette.com | P |
+| build/keyboard_check.com | K |
+| build/interactive_screen.com | D |
+| build/interactive_file.com | J |
+| build/video_memory.com | V |
+
+On the test boot set these four lines in S:ALUDE.cfg. The 32 KiB reserve
+is a small test setting. Close other applications first. Raising the memory
+cap can leave insufficient Chip RAM for a contiguous screen.
+
+```ini
+MinRAM=128
+MaxRAM=128
+SystemReserve=32
+Display=Screen
+```
+
+Run from that drawer in AmigaShell. After each command use `Echo $RC`
+if your shell provides it, or check the immediate return code before
+proceeding. Record failures and any diagnostic. Each successful test
+should give zero and return to the Shell with the original colours.
+Escape in the editor is a deliberate exception.
+
+1. `Avail`, then `ALUDE P`. Expect a brief palette grid, full blocks,
+   horizontal and vertical strokes and a heading. Some cells intentionally
+   use equal foreground and background. Check both bottom corners and
+   clipping on the monitor. The timed final frame closes itself.
+2. `ALUDE V`. Check exit zero for direct colour memory and BIOS readback.
+3. `ALUDE K`. Tap lowercase **a**, **Up**, **Escape** once each, in order.
+   This checks BIOS peeking twice and consuming once. The display can be
+   blank during this test. Use Ctrl+C to cancel if necessary.
+4. `ALUDE D`. Read the banner, move the cursor and draw a trail. Stop
+   typing to check cursor blink. Use Left Amiga+M/N to cycle screens
+   and come back, then Escape. Repeat once and use Ctrl+C for status 10.
+   Check memory with `Avail` after each return. Record free Chip and Fast,
+   largest block and any growing loss. Watch for stuck key repeat.
+5. Put **two bytes** `ab` without a newline in a new file named OLD.
+   Use a fresh target NEW each time. AmigaDOS opens it before launch.
+   Keep the Amiga output redirection immediately after the command name.
+
+   ```text
+   ALUDE >NEW --document=OLD --save-stdout J EDIT.TXT
+   ```
+
+   Move right once, type Shift+Z, press Return. Check status before
+   `Type NEW` (aZb) and `Type OLD` (ab). Try Escape with another fresh
+   target for status 2 and no published bytes. Inspect the source again.
+   Avoid the CLI command-length limit by keeping paths short.
+
+Report the ROM revision, CPU, PAL or NTSC, memory profile, screen switch,
+key delay, font defects and any failure to restore the Shell. An optional
+`build/bench-text-68k` measures execution and in-memory painting. It needs
+additional memory. A stopwatch on the real editor and Chip RAM before,
+during and after a session give separate evidence of actual usability.

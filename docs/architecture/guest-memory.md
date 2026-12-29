@@ -215,3 +215,12 @@ spanning past BFFFFh or word starting at offset FFFFh. Fetch, landing,
 image and DOS stream borrows remain RAM-only. Data reads and writes take
 the ordinary RAM path first. No display callback runs per RAM store.
 The renderer can compare 4,000 bytes even after an in-place operand write.
+
+After a CLI display becomes active through BIOS presentation or the aperture,
+DOS operand reads synthesize 0449h–0465h and 0484h–0486h for mode, columns,
+page stride and offset, cursor positions and shape, active page, nominal
+controller information, rows minus one and glyph height. The view is read-only
+and requires the map to leave these addresses free. The earlier zero geometry
+reply is retained for cold filters. Querying INT 10h/AH=0Fh alone can report
+mode 03h without activating the view. No BIOS data area writes, IVT alias,
+port access or direct native framebuffer pointers are exposed.

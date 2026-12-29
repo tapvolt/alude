@@ -314,3 +314,26 @@ line drawing extended to the cell edges and no ninth pixel column. It
 contains no ROM dump, third-party font file or external font code. Keep
 the source under the same terms as ALUDE. No external editor or executable
 is a dependency of the screen.
+
+## Tiny EDitor trial gate
+
+The candidate is David King's TED 3.0, 2 March 1991, descended from
+Tom Kihlken's PC Magazine TED via James Galbraith's revision. The
+[version 3 manual](https://files.mpoli.fi/unpacked/software/dos/offline/rnt010b.zip/ted3.doc)
+describes DOS 2 or later, PC/XT/AT, text mode and 150 KiB free memory.
+XT suitability suggests an 8088-class candidate. Verify the actual image
+before claiming ISA coverage. The small 128 KiB screen profile is too small.
+The [earlier TED2 notice](https://files.mpoli.fi/unpacked/software/programm/asm/asm_n-z.zip/ted2.doc)
+explicitly discusses continuing magazine copyright. A matching source,
+distribution grant and authenticated original executable remain unresolved.
+No editor code, font data or binary from those packages has been imported.
+
+For a private original supplied with permission to run it, retain the
+archive and executable SHA-256 values, name, version, size, provenance,
+terms and documented system requirements. Check its startup and access
+needs before using an isolated test document, then record the first
+unhandled operation in the existing fault format. Add a minimal original
+regression before extending general services. Recheck the untouched
+guest through native save and Shell return. No TED execution or checksum
+has been established. The one-line editor in tests/dos is an independent
+fixture for file and keyboard behaviour.

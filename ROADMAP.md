@@ -592,13 +592,14 @@
 - [x] Native Amiga screen module, glyphs and incremental refresh (integration below).
 - [x] BIOS and DOS keyboard queue.
 - [x] Auto, CLI and Screen selection.
-- [ ] Interactive regression applications and measurements.
+- [x] [Interactive probes and measurements](docs/interactive.md), including bounded document save-as.
+- [ ] Physical PAL/NTSC input, screen timing, cleanup and memory measurements.
 - [ ] Private unmodified TED evaluation after provenance and file gates.
 
 ## Later, not implemented
 
-2. DOS utilities: choose the next capability against a concrete utility need. Filesystem mappings with containment tests and interactive console remain future work.
-3. Productivity: text video, keyboard, additional BIOS calls, application compatibility testing.
+2. DOS utilities: choose the next capability against a concrete utility need. General filesystem mappings still require containment tests.
+3. Productivity: extend BIOS calls and test real text applications.
 4. Performance: profile on hardware, compare with PC-Task/PCx, evaluate optional 68k translation against the interpreter.
 5. Graphics and games: introduce devices only for demonstrated application needs.
 6. Advanced CPU: later x86 generations, protected mode, x87 and extenders.

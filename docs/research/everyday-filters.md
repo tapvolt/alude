@@ -356,10 +356,19 @@ printf '0\r\n65537\r\n65537\r\n65537\r\n' | cmp - q || exit 1
 printf '   1 0\r\n   3 65537\r\n' | cmp - r || exit 1
 ```
 
-On a fresh AmigaDOS drive copy the saved o as b. Use A for ALUDE and T
-for SORT.EXE because S is the system directory on this drive.
-Check each return code and file before continuing. With the RC helper,
-each status file should contain one zero byte.
+On AmigaDOS start in the root of a fresh writable `DH0:`. Put ALUDE
+there as A, SORT.EXE as T and UNIQ.EXE as U. The name S is already
+used by the system directory. Verify o against the first `printf` above
+and copy it in binary mode to `DH0:b`. Check that q, r, q.rc and r.rc
+are absent so the redirects cannot overwrite the earlier reports.
+
+The commands use relative names for programs and data. The Shell
+redirects the RC helper’s output to absolute paths on the same drive.
+Put RC in the root too, or omit its lines and check the Shell status
+immediately after each command. Before starting U, check
+that SORT returned zero and q matches the second `printf` above. Check
+r against the third `printf` and confirm U returned zero. With RC, each
+status file should contain exactly one zero byte.
 
 ```text
 A <b >q T

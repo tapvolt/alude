@@ -271,14 +271,17 @@ must qualify. Use uppercase 8.3 names as above. No names are shortened.
 For example, prepare a private directory named SNAP in the project root.
 Place your own MS-DOS 4.00 TREE.COM beside SNAP. In Bash, capture the
 complete result before constructing the command. This example requires
-at least one record.
+at least one record. Choose a new output name outside SNAP. The subshell
+uses `set -C` to prevent overwriting an existing regular file.
 
 ```bash
 records=$(./build/catalog-export SNAP) || exit 1
 [[ -n $records ]] || { echo "SNAP is empty" >&2; exit 1; }
 IFS=' ' read -r -a words <<< "$records" || exit 1
-./build/alude --dos=4.00 --catalog "${words[@]}" -- TREE.COM '/A /F  ' </dev/null >listing.out
-printf '%s\n' "$?"
+(
+    set -C
+    ./build/alude --dos=4.00 --catalog "${words[@]}" -- TREE.COM '/A /F  ' </dev/null >listing.out
+) || exit "$?"
 ```
 
 An empty root yields a blank line. Omit the catalog option in that case
@@ -302,7 +305,10 @@ if [[ -n $records ]]; then
     IFS=' ' read -r -a words <<< "$records" || exit 1
     args=(--catalog "${words[@]}" --)
 fi
-./build/alude "${args[@]}" build/test-manifest.com </dev/null >sizes.out || exit 1
+(
+    set -C
+    ./build/alude "${args[@]}" build/test-manifest.com </dev/null >sizes.out
+) || exit "$?"
 ```
 
 A nonempty catalog can still give an empty report. In the four-record

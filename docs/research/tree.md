@@ -207,6 +207,9 @@ or file contents.
 To make an equivalent example in a trusted project root, use a new
 private directory. Keep the report and your own TREE.COM outside SNAP.
 Run the following in Bash after building the exporter and host CLI.
+Use a new `listing.out`. The subshell refuses to overwrite an existing
+regular file and passes a failed command’s status back to the script.
+If TREE fails, discard any partial listing before comparing bytes.
 
 ```bash
 umask 077
@@ -217,8 +220,10 @@ printf 12 >SNAP/BIN/B.DAT || exit 1
 records=$(./build/catalog-export SNAP) || exit 1
 [[ $records == 'D:0:BIN D:0:DOC F:1:B.DAT:2 F:2:D.TXT:3' ]] || exit 1
 IFS=' ' read -r -a words <<< "$records" || exit 1
-./build/alude --dos=4.00 --catalog "${words[@]}" -- TREE.COM '/A /F  ' </dev/null >listing.out
-printf '%s\n' "$?"
+(
+    set -C
+    ./build/alude --dos=4.00 --catalog "${words[@]}" -- TREE.COM '/A /F  ' </dev/null >listing.out
+) || exit "$?"
 ```
 
 The exporter sorted BIN before DOC even though DOC was created first.

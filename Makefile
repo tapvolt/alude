@@ -20,8 +20,8 @@ MEMORY_TEST_DEPS = tests/guest_memory.c src/guest_memory.c include/guest_memory.
 CPU_TEST_DEPS = tests/cpu.c tests/8088.inc $(CPU) include/cpu.h include/com.h include/dos_layout.h include/guest_memory.h Makefile
 COM_TEST_DEPS = tests/com.c build/test-drive-search.inc build/test-version-run.inc $(CORE) $(HEADERS) Makefile
 HEADERS = include/keyboard.h include/console.h include/text_display.h include/bios_video.h include/cpu.h include/com.h include/dos_layout.h include/host.h include/guest_memory.h include/dos_blocks.h src/dos/search.h
-CLI_CORE = $(CORE) src/ram.c src/ram_config.c
-CLI_HEADERS = $(HEADERS) include/ram.h include/ram_config.h
+CLI_CORE = $(CORE) src/render.c src/font.c src/ram.c src/ram_config.c
+CLI_HEADERS = $(HEADERS) include/presentation.h include/render.h include/ram.h include/ram_config.h
 CLI = src/main.c $(CLI_CORE)
 FIXTURES = HELLO RET COUNT ALPHABET SUM CALL FLAGS LOOP TRIM ARGS WRITE
 HOST_FIXTURES = $(addprefix build/,$(addsuffix .COM,$(FIXTURES)))
@@ -33,8 +33,8 @@ all: build/alude $(HOST_FIXTURES)
 build build/amiga:
 	mkdir -p $@
 
-build/alude: $(CLI) src/platform/posix.c $(CLI_HEADERS) Makefile | build
-	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude $(CLI) src/platform/posix.c -o $@
+build/alude: $(CLI) src/platform/screen_posix.c src/platform/posix.c $(CLI_HEADERS) Makefile | build
+	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude $(CLI) src/platform/screen_posix.c src/platform/posix.c -o $@
 
 .PHONY: test-catalog-export
 build/catalog-export: tools/catalog-export.c src/dos/search.c $(HEADERS) | build
@@ -91,11 +91,11 @@ build/test-alloc: $(ALLOC_TEST_DEPS) src/platform/posix.c | build
 build/test-main.o: src/main.c $(CLI_HEADERS) Makefile | build
 	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude -DALUDE_AMIGA_BREAK -Dmain=alude_main -c $< -o $@
 
-build/test-ownership: tests/ownership.c build/test-main.o $(CLI_CORE) $(CLI_HEADERS) Makefile | build
-	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude $< build/test-main.o $(CLI_CORE) -o $@
+build/test-ownership: tests/ownership.c build/test-main.o src/platform/screen_posix.c $(CLI_CORE) $(CLI_HEADERS) Makefile | build
+	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude $< build/test-main.o src/platform/screen_posix.c $(CLI_CORE) -o $@
 
 # Binary probes for tests only, not part of the Amiga deployment.
-PROBES = build/video_memory.com build/video_cursor.com build/video_hello.com build/test-grant.exe build/test-allocate.com build/test-ioctl.com build/test-ioctl-set.com build/test-error-query.com build/test-dbcs.com build/test-dbcs4.com build/test-dbcs4.exe build/test-date.com build/test-handles.com build/test-saved-input.com build/test-display.com build/test-psp.com build/test-write.com build/test-stdin.com build/test-seek-stdin.com build/test-copy.com \
+PROBES = build/video_palette.com build/keyboard_check.com build/interactive_screen.com build/video_memory.com build/video_cursor.com build/video_hello.com build/test-grant.exe build/test-allocate.com build/test-ioctl.com build/test-ioctl-set.com build/test-error-query.com build/test-dbcs.com build/test-dbcs4.com build/test-dbcs4.exe build/test-date.com build/test-handles.com build/test-saved-input.com build/test-display.com build/test-psp.com build/test-write.com build/test-stdin.com build/test-seek-stdin.com build/test-copy.com \
 	build/test-relocate.com build/test-xchg.com build/test-lods.com build/test-shr-byte.com build/test-sar-cl.com build/test-sar-one.com build/test-shl-one.com build/test-shr-one.com build/test-rotate-word.com build/test-rcl-word.com build/test-rcr-byte.com build/test-rol-byte.com build/test-xlat.com build/test-es-lodsb.com build/test-es-lodsw.com build/test-ds-load-al.com \
 	build/test-ss-lodsb.com build/test-cs-lodsb.com build/test-ss-byte-load.com build/test-ss-load.com build/test-ss-store-byte.com build/test-stosb.com build/test-rep-stosb.com build/test-repne-scasb.com \
 	build/test-stc.com build/test-lahf.com build/test-sahf.com build/test-cli-sti.com build/test-adc.com build/test-sbb-byte.com build/test-adc-byte-source.com build/test-adc-dest.com build/test-shift-cl.com build/test-not.com \
@@ -457,11 +457,12 @@ test: all build/test-keyboard build/test-render build/test-text build/test-memor
 	./build/test-com
 	./build/test-cpu
 	sh tests/cli.sh host
+	sh tests/input_display.sh
 
 amiga: build/amiga/ALUDE $(AMIGA_FIXTURES)
 
 build/amiga/ALUDE: $(RENDER) $(RENDER_H) src/platform/screen_amiga.c $(CLI) src/platform/amiga.c $(CLI_HEADERS) Makefile | build/amiga
-	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude -DALUDE_AMIGA_BREAK $(CLI) src/platform/amiga.c src/platform/screen_amiga.c $(RENDER) -o $@
+	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude -DALUDE_AMIGA_BREAK $(CLI) src/platform/amiga.c src/platform/screen_amiga.c -o $@
 
 build/amiga/%.COM: build/%.COM | build/amiga
 	cp $< $@
@@ -552,3 +553,6 @@ build/test-keyboard: tests/keyboard.c src/dos/keyboard.c include/keyboard.h incl
 	$(CC) -std=c99 $(WARN) -pedantic $(CFLAGS) -Iinclude tests/keyboard.c src/dos/keyboard.c -o $@
 build/test-keyboard-68k: tests/keyboard.c src/dos/keyboard.c include/keyboard.h include/cpu.h | build
 	$(AMIGA_CC) -std=gnu99 $(WARN) $(AMIGA_FLAGS) -Iinclude tests/keyboard.c src/dos/keyboard.c -o $@
+
+build/keyboard_check.com build/interactive_screen.com: build/%.com: tests/dos/%.asm | build
+	$(NASM) -f bin -o $@ $<

@@ -590,8 +590,8 @@
 - [x] INT 10h text services and COM checks.
 - [x] Checked B800 data and string transfers.
 - [x] Native Amiga screen module, glyphs and incremental refresh (integration below).
-- [x] BIOS and DOS keyboard queue (input backend activation next).
-- [ ] Auto, CLI and Screen selection.
+- [x] BIOS and DOS keyboard queue.
+- [x] Auto, CLI and Screen selection.
 - [ ] Interactive regression applications and measurements.
 - [ ] Private unmodified TED evaluation after provenance and file gates.
 

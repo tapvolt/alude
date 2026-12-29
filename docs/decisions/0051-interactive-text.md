@@ -86,3 +86,19 @@ its scan byte. The backend keeps additional messages until requested;
 there is no polling thread. The synthesised BIOS modifier mask follows
 the most recent native qualifier. Tests cover peek, read, flags, extended
 keys and cancellation using a deterministic source.
+
+### Selection
+
+Display uses the same one-kilobyte per-launch parser as RAM settings.
+Auto is lazy: a mode query alone, BIOS teletype and ordinary filter use
+do not open a screen. Cursor positioning, mode selection, BIOS keys
+and video-memory operands can promote the session. CLI keeps in-memory
+BIOS pages. Screen requests immediate presentation before execution.
+Redirection remains a property of each native stream. Key events go
+through the separate OS window port on Amiga. No CPU headers depend on
+Intuition. The hosted backend uses a terminal if interactive, otherwise
+it is a headless fixture runner. Ctrl+C cancels the CLI and the native
+window. Batch budgets are unchanged. A live screen renews slices until
+exit or cancellation. SystemReserve is rechecked on page and screen
+acquisition. A large guest allocation can leave too little contiguous
+Chip memory. Use fixed 128 KiB for the screen fixtures on a stock A500.

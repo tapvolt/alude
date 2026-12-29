@@ -1,3 +1,4 @@
+#include <proto/dos.h>
 #include "presentation.h"
 #include "render.h"
 #include <devices/inputevent.h>
@@ -18,6 +19,7 @@ struct GfxBase *GfxBase;
 static struct Screen *screen;
 static struct Window *window;
 static TextFrame frame;
+static const TextDisplay *visible;
 static ULONG last_sec, last_us, blink_sec, blink_us;
 static int first, phase, cancelled, printed;
 
@@ -40,6 +42,16 @@ static void paint(void *ctx, unsigned col, unsigned row, uint8_t ch,
     }
 }
 
+void screen_idle(void)
+{
+    if (window) WaitTOF();
+}
+
+int screen_live(void)
+{
+    return window != NULL;
+}
+
 int screen_open(void)
 {
     static UWORD colors[16] = {
@@ -53,7 +65,7 @@ int screen_open(void)
     struct NewWindow nw = {
         .Width = 640, .Height = 200, .Type = CUSTOMSCREEN,
         .DetailPen = 0xff, .BlockPen = 0xff,
-        .IDCMPFlags = IDCMP_RAWKEY,
+        .IDCMPFlags = IDCMP_RAWKEY | IDCMP_INTUITICKS,
         .Flags = WFLG_BORDERLESS | WFLG_BACKDROP | WFLG_ACTIVATE |
                  WFLG_SIMPLE_REFRESH | WFLG_NOCAREREFRESH
     };
@@ -98,7 +110,8 @@ void screen_present(const TextDisplay *display, int force)
     }
     last_sec = sec;
     last_us = us;
-    text_render(&frame, display, force || first, force || phase, paint, &screen->BitMap);
+    visible = display;
+    text_render(&frame, display, first, phase, paint, &screen->BitMap);
     first = 0;
     printed = force;
 }
@@ -154,7 +167,18 @@ static uint16_t translate(unsigned raw, unsigned q)
 
 int screen_poll(int wait, uint16_t *key, uint8_t *modifiers)
 {
-    if (!window || cancelled) return -1;
+    if (!window) {
+        BPTR in = Input();
+        if (!in || (!wait && !WaitForChar(in, 0)))
+            return 0;
+        UBYTE ch;
+        if (Read(in, &ch, 1) != 1)
+            return wait ? -1 : 0;
+        *key = ch;
+        *modifiers = 0;
+        return 1;
+    }
+    if (cancelled) return -1;
     struct MsgPort *port = window->UserPort;
     ULONG ready = 1UL << port->mp_SigBit;
     for (;;) {
@@ -167,6 +191,8 @@ int screen_poll(int wait, uint16_t *key, uint8_t *modifiers)
             ULONG kind = msg->Class;
             UWORD raw = msg->Code, q = msg->Qualifier;
             ReplyMsg((struct Message *)msg);
+            if (kind == IDCMP_INTUITICKS && wait && visible)
+                screen_present(visible, 0);
             if (kind != IDCMP_RAWKEY) continue;
             *modifiers = ((q & IEQUALIFIER_RSHIFT) ? 1 : 0) |
                          ((q & IEQUALIFIER_LSHIFT) ? 2 : 0) |
@@ -204,6 +230,7 @@ void screen_close(void)
                 WaitTOF();
             }
         }
+        visible = NULL;
         CloseWindow(window);
         window = NULL;
     }
@@ -215,4 +242,10 @@ void screen_close(void)
     if (IntuitionBase) CloseLibrary((struct Library *)IntuitionBase);
     GfxBase = NULL;
     IntuitionBase = NULL;
+}
+
+int screen_interactive(int output)
+{
+    BPTR file = output ? Output() : Input();
+    return file && IsInteractive(file);
 }

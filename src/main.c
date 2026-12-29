@@ -1,4 +1,5 @@
 #include "com.h"
+#include "presentation.h"
 #include <stdlib.h>
 #include "guest_memory.h"
 #include "ram_config.h"
@@ -11,7 +12,7 @@ typedef union {
     DosVector pairs[DOS_VECTOR_COUNT];
 } Workspace;
 
-static bool load_settings(RamSettings *settings, Workspace *work)
+static bool load_settings(RamSettings *settings, Workspace *work, DisplayMode *mode)
 {
     HostConfig file = host_read_config(work->config, sizeof work->config);
     if (!file.path) {
@@ -20,7 +21,7 @@ static bool load_settings(RamSettings *settings, Workspace *work)
     }
     RamConfigResult result = file.size < 0
         ? (RamConfigResult){"cannot read settings", 0}
-        : ram_config_parse(work->config, (size_t)file.size, settings);
+        : settings_parse(work->config, (size_t)file.size, settings, mode);
     if (!result.error)
         return true;
     fprintf(stderr, "ALUDE: %s", file.path);
@@ -86,7 +87,7 @@ static int parse_entry(DosEntry *entry, const char *text)
 
 static bool reserved(const char *arg)
 {
-    return !strncmp(arg, "--dos=", 6) || !strcmp(arg, "--catalog") || !strcmp(arg, "--");
+    return !strncmp(arg, "--display=", 10) || !strncmp(arg, "--dos=", 6) || !strcmp(arg, "--catalog") || !strcmp(arg, "--");
 }
 
 static int run_program(const char *path, const uint8_t *tail, size_t length, Workspace *work,
@@ -94,14 +95,39 @@ static int run_program(const char *path, const uint8_t *tail, size_t length, Wor
 
 /* Single-task CLI. A normal DOS filter never allocates text pages. */
 static Console console;
+static DisplayMode mode, requested;
+static int override;
+static HostAllocation pages;
+static RamSettings display_settings;
+
+static int enough_memory(void)
+{
+    return !host_ram.total_free ||
+           host_ram.total_free() / 1024u >= display_settings.reserve_kib;
+}
 
 static TextDisplay *acquire_display(int present)
 {
-    (void)present;
     if (!console.display) {
-        console.display = malloc(sizeof *console.display);
-        if (console.display)
-            text_reset(console.display, 0);
+        if (display_settings.prefer_fast && host_ram.has_fast_class)
+            pages = host_ram.try_alloc(RAM_FAST, sizeof(TextDisplay));
+        if (!pages.bytes)
+            pages = host_ram.try_alloc(RAM_ANY, sizeof(TextDisplay));
+        if (!pages.bytes || !enough_memory())
+            return NULL;
+        console.display = (TextDisplay *)pages.bytes;
+        text_reset(console.display, 0);
+    }
+    if (present && !console.active && mode != DISPLAY_CLI) {
+        if (screen_open()) {
+            console.active = 1;
+            console.dos_in = screen_interactive(0);
+            console.dos_out = screen_interactive(1);
+            console.running = screen_live();
+            if (!enough_memory())
+                return NULL;
+        } else if (mode == DISPLAY_SCREEN)
+            return NULL;
     }
     return console.display;
 }
@@ -110,7 +136,10 @@ int main(int argc, char **argv)
 {
     uint8_t tail[COM_TAIL_MAX];
     size_t length = 0;
-    console = (Console){.acquire = acquire_display};
+    console = (Console){.acquire = acquire_display, .refresh = screen_present, .idle = screen_idle,
+                        .keyboard = {.poll = screen_poll}};
+    override = 0;
+    mode = DISPLAY_AUTO;
     ComConfig config = {.console = &console};
     int program = 1;
     if (program < argc && !strncmp(argv[program], "--dos=", 6)) {
@@ -123,6 +152,13 @@ int main(int argc, char **argv)
         }
     }
     int first = 0, count = 0;
+    if (program < argc && !strncmp(argv[program], "--display=", 10)) {
+        if (!display_mode(argv[program++] + 10, &requested)) {
+            fputs("ALUDE: invalid display mode\n", stderr);
+            return 10;
+        }
+        override = 1;
+    }
     if (program < argc && !strcmp(argv[program], "--catalog")) {
         first = ++program;
         while (program < argc && strcmp(argv[program], "--"))
@@ -198,8 +234,11 @@ static int run_program(const char *path, const uint8_t *tail, size_t length, Wor
                        const ComConfig *config)
 {
     RamSettings settings;
-    if (!load_settings(&settings, work))
+    if (!load_settings(&settings, work, &mode))
         return 10;
+    if (override)
+        mode = requested;
+    display_settings = settings;
     const HostAllocation allocation = ram_acquire(settings, &host_ram);
     if (!allocation.bytes) {
         fputs("ALUDE: cannot allocate guest RAM; free memory or check MinRAM and SystemReserve\n", stderr);
@@ -217,10 +256,18 @@ static int run_program(const char *path, const uint8_t *tail, size_t length, Wor
 #else
     int (*take_break)(void) = NULL;
 #endif
-    if (size >= 0)
+    if (size >= 0 && mode == DISPLAY_SCREEN && !acquire_display(1))
+        result.error = "screen unavailable or insufficient system reserve";
+    else if (size >= 0)
         result = com_run_configured(&memory, allocation.size - ENV_BYTES, (size_t)size, tail, length,
                                     work->pairs, take_break, config);
-    free(console.display);
+    if (console.active) {
+        screen_present(console.display, 1);
+        screen_close();
+    }
+    if (pages.bytes)
+        host_ram.release(pages);
+    pages = (HostAllocation){0};
     console.display = NULL;
     host_ram.release(allocation);
     if (size < 0) {

@@ -8,6 +8,10 @@ typedef struct Console {
     TextDisplay *display;
     TextDisplay *(*acquire)(int present);
     int active;
+    int dos_in, dos_out;
+    int running;
+    unsigned empty_polls;
+    void (*idle)(void);
     int mapped;
     Keyboard keyboard;
     void (*refresh)(const TextDisplay *, int);

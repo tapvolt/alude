@@ -407,6 +407,7 @@ static void extended_error(Cpu *cpu, uint16_t error)
 typedef struct {
     size_t remaining;
     int (*take_break)(void);
+    Console *console;
 } ExecutionSlices;
 
 /* DOS byte input and BIOS word input share one native event stream. */
@@ -435,7 +436,15 @@ static int console_input(Console *con, Cpu *cpu, unsigned fn)
 static size_t refill_slice(void *context)
 {
     ExecutionSlices *slices = context;
-    if (!slices->remaining || slices->take_break())
+    Console *con = slices->console;
+    if (con && con->active) {
+        con->refresh(con->display, 0);
+        if (keyboard_poll(&con->keyboard, 0) < 0)
+            return 0;
+        if (!slices->remaining && con->running)
+            slices->remaining = COM_EXECUTION_BUDGET;
+    }
+    if (!slices->remaining || (slices->take_break && slices->take_break()))
         return 0;
     size_t grant = slices->remaining < COM_BREAK_INTERVAL ? slices->remaining : COM_BREAK_INTERVAL;
     slices->remaining -= grant;
@@ -481,15 +490,17 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
         result.error = "missing DOS vector storage";
         return result;
     }
-    ExecutionSlices slices = {COM_EXECUTION_BUDGET, take_break};
-    size_t budget = take_break ? 0 : COM_EXECUTION_BUDGET;
+    Console *term = config ? config->console : NULL;
+    int sliced = take_break || term;
+    ExecutionSlices slices = {COM_EXECUTION_BUDGET, take_break, term};
+    size_t budget = sliced ? 0 : COM_EXECUTION_BUDGET;
     result.error = com_start(&cpu, &blocks, memory, program_bytes, size, tail, length);
     if (result.error)
         return result;
     for (;;) {
         uint8_t vector = 0;
         CpuStop stop = cpu_run_sliced(&cpu, memory, &budget, &vector, mode,
-                                      take_break ? refill_slice : NULL, &slices);
+                                      sliced ? refill_slice : NULL, &slices);
         result.ip = cpu.ip;
         result.value = vector;
         if (stop == CPU_FETCH) {
@@ -501,7 +512,7 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
             return result;
         }
         if (stop == CPU_BUDGET) {
-            if (take_break && slices.remaining)
+            if ((take_break && slices.remaining) || (term && term->keyboard.stopped))
                 goto interrupted;
             result.error = "execution budget exhausted";
             return result;
@@ -544,6 +555,14 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
                 if (con->active && (fn == 0 || fn == 16))
                     con->refresh(con->display, 1);
                 int rc = bios_keyboard(&con->keyboard, &cpu);
+                if (rc > 0 && con->running && (fn == 1 || fn == 17) &&
+                    (cpu.flags & CPU_FLAG_ZF)) {
+                    if (++con->empty_polls >= 4) {
+                        con->empty_polls = 0;
+                        con->idle();
+                    }
+                } else
+                    con->empty_polls = 0;
                 if (rc < 0)
                     goto interrupted;
                 if (!rc) {
@@ -608,13 +627,26 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
         }
 
         Console *con = config ? config->console : NULL;
-        if (con && con->active && (result.value == 1 || result.value == 7 ||
+        if (con && con->dos_in && (result.value == 1 || result.value == 7 ||
             result.value == 8 || result.value == 11 ||
             (result.value == 6 && (uint8_t)cpu.reg[DX] == 255))) {
-            if (result.value != 6 && result.value != 11)
+            if (con->active && result.value != 6 && result.value != 11)
                 con->refresh(con->display, 1);
             if (!console_input(con, &cpu, result.value))
                 goto interrupted;
+            continue;
+        }
+        if (con && (result.value == 1 || result.value == 7 || result.value == 8)) {
+            uint8_t ch;
+            if (host_read_stdin(&ch, 1) != 1) {
+                result.error = "console input ended";
+                return result;
+            }
+            if (result.value == 1 && !host_write(&ch, 1)) {
+                result.error = "console write failed";
+                return result;
+            }
+            cpu.reg[AX] = (cpu.reg[AX] & 0xff00) | ch;
             continue;
         }
         if (result.value == 0x4c) {
@@ -712,7 +744,19 @@ ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t s
             /* A synchronous host read may return an error on Ctrl+C. */
             if (take_break && take_break())
                 goto interrupted;
-            result.error = dos_input(&cpu, memory, &handles);
+            if (con && con->dos_in && dos_stream(&handles, cpu.reg[BX]) == DOS_STDIN && cpu.reg[CX]) {
+                uint8_t *dst;
+                if (!guest_borrow_mut(memory, cpu.ds, cpu.reg[DX], cpu.reg[CX], &dst)) {
+                    result.error = "invalid DOS read buffer";
+                    return result;
+                }
+                con->refresh(con->display, 1);
+                if (console_byte(&con->keyboard, 1, dst) != 1)
+                    goto interrupted;
+                cpu.reg[AX] = 1;
+                cpu.flags &= ~CPU_FLAG_CF;
+            } else
+                result.error = dos_input(&cpu, memory, &handles);
             if (take_break && take_break())
                 goto interrupted;
         } else if (result.value == 0x47)

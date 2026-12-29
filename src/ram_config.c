@@ -27,14 +27,14 @@ static bool space(uint8_t byte)
     return byte == ' ' || byte == '\t';
 }
 
-enum { MIN_RAM, MAX_RAM, PREFER_FAST, RESERVE, KEY_COUNT };
+enum { MIN_RAM, MAX_RAM, PREFER_FAST, RESERVE, DISPLAY, KEY_COUNT };
 
 static const char *parse_line(const uint8_t *start, const uint8_t *end, RamSettings *settings,
-                              unsigned line, unsigned lines[KEY_COUNT])
+                              DisplayMode *mode, unsigned line, unsigned lines[KEY_COUNT])
 {
     static const char *const names[KEY_COUNT] = {
         [MIN_RAM] = "MinRAM", [MAX_RAM] = "MaxRAM",
-        [PREFER_FAST] = "PreferFastRAM", [RESERVE] = "SystemReserve"
+        [PREFER_FAST] = "PreferFastRAM", [RESERVE] = "SystemReserve", [DISPLAY] = "Display"
     };
     while (start < end && space(*start))
         ++start;
@@ -62,6 +62,17 @@ static const char *parse_line(const uint8_t *start, const uint8_t *end, RamSetti
         return "duplicate RAM setting";
     lines[key] = line;
 
+    if (key == DISPLAY) {
+        if (matches(value,end,"Auto"))
+            *mode = DISPLAY_AUTO;
+        else if (matches(value,end,"CLI"))
+            *mode = DISPLAY_CLI;
+        else if (matches(value,end,"Screen"))
+            *mode = DISPLAY_SCREEN;
+        else
+            return "Display must be Auto, CLI or Screen";
+        return NULL;
+    }
     if (key == MIN_RAM)
         return decimal(value, end, &settings->min_kib);
     if (key == MAX_RAM)
@@ -77,13 +88,15 @@ static const char *parse_line(const uint8_t *start, const uint8_t *end, RamSetti
     return NULL;
 }
 
-RamConfigResult ram_config_parse(const uint8_t *bytes, size_t length, RamSettings *out)
+RamConfigResult settings_parse(const uint8_t *bytes, size_t length, RamSettings *out,
+                               DisplayMode *display)
 {
     if (length > RAM_CONFIG_MAX)
         return (RamConfigResult){"settings exceed 1024 bytes", 0};
     if (!out || (!bytes && length))
         return (RamConfigResult){"invalid settings buffer", 0};
     RamSettings settings = ram_defaults;
+    DisplayMode mode = DISPLAY_AUTO;
     unsigned lines[KEY_COUNT] = {0};
     unsigned line = 1;
     size_t pos = 0;
@@ -97,7 +110,7 @@ RamConfigResult ram_config_parse(const uint8_t *bytes, size_t length, RamSetting
                 return (RamConfigResult){"expected printable ASCII, tab, LF or CRLF", line};
             ++pos;
         }
-        const char *error = parse_line(bytes + start, bytes + pos, &settings, line, lines);
+        const char *error = parse_line(bytes + start, bytes + pos, &settings, &mode, line, lines);
         if (error)
             return (RamConfigResult){error, line};
         if (pos < length)
@@ -119,5 +132,25 @@ RamConfigResult ram_config_parse(const uint8_t *bytes, size_t length, RamSetting
         break;
     }
     *out = settings;
+    if (display)
+        *display = mode;
     return (RamConfigResult){0};
+}
+
+RamConfigResult ram_config_parse(const uint8_t *bytes, size_t length, RamSettings *out)
+{
+    return settings_parse(bytes,length,out,NULL);
+}
+
+int display_mode(const char *value, DisplayMode *out)
+{
+    if (!strcmp(value,"auto"))
+        *out = DISPLAY_AUTO;
+    else if (!strcmp(value,"cli"))
+        *out = DISPLAY_CLI;
+    else if (!strcmp(value,"screen"))
+        *out = DISPLAY_SCREEN;
+    else
+        return 0;
+    return 1;
 }

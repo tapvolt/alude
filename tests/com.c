@@ -7,7 +7,7 @@
 
 /* Reuse one backing with a guard paragraph on either side of the largest arena. */
 static uint8_t bytes[16 + 16 + 647168 + 16];
-static GuestMemory memory = {bytes, sizeof bytes, 0x1ff0, 16 + 65536 + 1};
+static GuestMemory memory = {.bytes = bytes, sizeof bytes, 0x1ff0, 16 + 65536 + 1};
 static const DosHandles standard = {{DOS_STDIN, DOS_STDOUT, DOS_OPAQUE}};
 static const Cpu sentinel = {
     {0x09ab, 4, 0x101, 1, 0xfffc, 6, 7, 8},
@@ -106,7 +106,7 @@ static void startup(size_t program_bytes, uint32_t paragraphs, uint16_t limit)
     uint8_t psp[256] = {
         0xcd, 0x20, (uint8_t)limit, (uint8_t)(limit >> 8), [0x2c] = 0xff, 0x01, [0x81] = '\r'
     };
-    GuestMemory map = {bytes, sizeof bytes, 0x1fe0, 32 + program_bytes + 16};
+    GuestMemory map = {.bytes = bytes, sizeof bytes, 0x1fe0, 32 + program_bytes + 16};
     uint8_t *window = bytes + 32;
     Cpu cpu = sentinel;
     memset(bytes, 0xa5, map.length);
@@ -152,7 +152,7 @@ static ComResult run_image(GuestMemory *map, size_t program_bytes, size_t size)
 
 static void expanded_run(void)
 {
-    GuestMemory map = {bytes, 647184, 0x1ff0, 647184};
+    GuestMemory map = {.bytes = bytes, 647184, 0x1ff0, 647184};
     memset(bytes, 0, map.length);
     assert(!guest_mapped(&map, 0x01fe, 15));
     assert(guest_mapped(&map, 0x01ff, 0));
@@ -554,7 +554,7 @@ static void drive_queries(void)
 {
     /* Only DS:FFFF and its preceding guard are mapped. */
     uint8_t data[] = {'[', 'X', ']'};
-    GuestMemory map = {data, sizeof data, 0x20ffe, 2};
+    GuestMemory map = {.bytes = data, sizeof data, 0x20ffe, 2};
     for (unsigned n = 0; n < 256; ++n) {
         Cpu cpu = sentinel;
         cpu.reg[AX] = 0x1900 | n;
@@ -685,7 +685,7 @@ static void check_resize(DosBlocks *blocks, uint16_t es, uint16_t count, uint16_
 
 static void resize_service(size_t program_bytes, uint16_t maximum)
 {
-    GuestMemory map = {bytes, sizeof bytes, 0x1ff0, 16 + program_bytes};
+    GuestMemory map = {.bytes = bytes, sizeof bytes, 0x1ff0, 16 + program_bytes};
     Cpu cpu;
     DosBlocks blocks;
     memset(bytes, 0xa5, map.length + 1);
@@ -772,7 +772,7 @@ static void check_aux_resize(DosBlocks *blocks, uint16_t es, uint16_t count,
 
 static void allocation_service(void)
 {
-    GuestMemory map = {bytes, sizeof bytes, 0x1ff0, 16 + 647168};
+    GuestMemory map = {.bytes = bytes, sizeof bytes, 0x1ff0, 16 + 647168};
     Cpu cpu;
     DosBlocks blocks;
     memset(bytes, 0xa5, sizeof bytes);
@@ -1396,7 +1396,7 @@ static void resize_budget(DosVector *pairs)
 static void dollar_strings(void)
 {
     uint8_t text[] = {'!', 'A', 0, 'B', '$', 'X'};
-    GuestMemory map = {text, sizeof text, 0x11100, 5};
+    GuestMemory map = {.bytes = text, sizeof text, 0x11100, 5};
     Cpu cpu = sentinel; /* DS:DX = 1100:0101, not CS:0101 */
     check_return(cpu, &map, 0x0924, cpu.flags);
     check_output("A\0B", 3);
@@ -1519,7 +1519,7 @@ static void relative_input_positions(void)
 static void counted_reads(void)
 {
     uint8_t text[] = "!abcd?";
-    GuestMemory map = {text, sizeof text, 0x11100, 5};
+    GuestMemory map = {.bytes = text, sizeof text, 0x11100, 5};
     Cpu cpu = sentinel; /* DS:DX = 1100:0101, CX=4 */
     cpu.reg[AX] = 0x3fab;
     cpu.flags = 0x0202;
@@ -1572,7 +1572,7 @@ static void counted_reads(void)
 
 static void read_limit(void)
 {
-    GuestMemory map = {bytes, sizeof bytes, 0x11000, 65537};
+    GuestMemory map = {.bytes = bytes, sizeof bytes, 0x11000, 65537};
     Cpu cpu = sentinel;
     cpu.reg[AX] = 0x3f00;
     cpu.reg[BX] = 0;
@@ -1803,7 +1803,7 @@ static void read_runs(DosVector *pairs)
 static void counted_writes(void)
 {
     uint8_t text[] = {'!', 'A', 0, '$', 'B', 'X'};
-    GuestMemory map = {text, sizeof text, 0x11100, 5};
+    GuestMemory map = {.bytes = text, sizeof text, 0x11100, 5};
     Cpu cpu = sentinel;
     cpu.reg[AX] = 0x40ab;
     check_return(cpu, &map, 4, 0x0ed6);
@@ -1828,7 +1828,7 @@ static void counted_writes(void)
 
 static void offset_limit(void)
 {
-    GuestMemory map = {bytes, sizeof bytes, 0x11000, 65537};
+    GuestMemory map = {.bytes = bytes, sizeof bytes, 0x11000, 65537};
     Cpu cpu = sentinel;
     cpu.reg[DX] = 0xfffe;
     bytes[0xfffe] = 'Z';
@@ -1850,7 +1850,7 @@ static void offset_limit(void)
 static void console_results(void)
 {
     uint8_t text[] = {'A', 'B', '$', 'C'};
-    GuestMemory map = {text, sizeof text, 0x11101, sizeof text};
+    GuestMemory map = {.bytes = text, sizeof text, 0x11101, sizeof text};
     Cpu cpu = sentinel;
     output.fail = 1;
     check_failure(cpu, &map, "console write failed");
@@ -2102,7 +2102,7 @@ static void mapped_directory(DosVector *pairs)
     static const char full[] = "ABCDEFGH.123\\ABCDEFGH.123\\ABCDEFGH.123\\ABCDEFGH.123\\ABCDEFGH.12";
     assert(sizeof full == 64);
     uint8_t ram[160] = {0};
-    GuestMemory map = {ram, sizeof ram, 0, sizeof ram};
+    GuestMemory map = {.bytes = ram, sizeof ram, 0, sizeof ram};
     Cpu cpu = {0};
     cpu.flags = 0xffff;
     uint8_t cwd = 0;
@@ -2247,7 +2247,7 @@ static void drive_search(DosVector *pairs)
     assert(dos_drive_valid(&(DosDrive){NULL, 0}));
     drive.count = 4;
     uint8_t ram[128] = {0};
-    GuestMemory map = {ram, sizeof ram, 0, sizeof ram};
+    GuestMemory map = {.bytes = ram, sizeof ram, 0, sizeof ram};
     DosDta dta = {0, 85};
     Cpu cpu = {0};
     cpu.reg[AX] = 0x4e00;

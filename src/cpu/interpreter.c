@@ -10,16 +10,20 @@ static uint16_t live_flags(uint16_t image)
 
 static int fetch_byte(const GuestMemory *memory, uint16_t cs, uint16_t *ip, uint8_t *value)
 {
-    if (!guest_read8(memory, cs, *ip, value))
+    const uint8_t *p;
+    if (!guest_borrow(memory, cs, *ip, 1, &p))
         return 0;
+    *value = p[0];
     *ip = (uint16_t)(*ip + 1u);
     return 1;
 }
 
 static int fetch_word(const GuestMemory *memory, uint16_t cs, uint16_t *ip, uint16_t *value)
 {
-    if (!guest_read16(memory, cs, *ip, value))
+    const uint8_t *p;
+    if (!guest_borrow(memory, cs, *ip, 2, &p))
         return 0;
+    *value = (uint16_t)p[0] | ((uint16_t)p[1] << 8);
     *ip = (uint16_t)(*ip + 2u);
     return 1;
 }
@@ -869,7 +873,7 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         uint8_t *word;
         if (!modrm.is_memory || modrm.reg != 4)
             return CPU_UNSUPPORTED;
-        if (!guest_borrow_mut(memory, cpu->es, modrm.offset, 2, &word))
+        if (!guest_operand_mut(memory, cpu->es, modrm.offset, 2, &word))
             return CPU_MEMORY;
         /* Validate both bytes before changing either the operand or FLAGS. */
         unsigned source = word[0] | ((unsigned)word[1] << 8);
@@ -889,7 +893,7 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
         uint8_t *target;
         if (!modrm.is_memory || modrm.reg > 1)
             return CPU_UNSUPPORTED;
-        if (!guest_borrow_mut(memory, cpu->es, modrm.offset, 1, &target))
+        if (!guest_operand_mut(memory, cpu->es, modrm.offset, 1, &target))
             return CPU_MEMORY;
         *target = adjust_byte(cpu, *target, modrm.reg);
         return CPU_OK;
@@ -962,7 +966,7 @@ static CpuStop es_or_ss_override(Cpu *cpu, GuestMemory *memory, uint8_t prefix, 
                 return CPU_FETCH;
             if (modrm.is_memory && (modrm.reg == 1 || modrm.reg == 4)) {
                 uint8_t *target;
-                if (!guest_borrow_mut(memory, cpu->es, modrm.offset, 1, &target))
+                if (!guest_operand_mut(memory, cpu->es, modrm.offset, 1, &target))
                     return CPU_MEMORY;
                 *target = modrm.reg == 1 ? *target | source : *target & source;
                 flags_logic(cpu, *target, 8);
@@ -1238,7 +1242,7 @@ CpuStop cpu_run_sliced(Cpu *cpu, GuestMemory *memory, size_t *budget,
                     goto unsupported;
                 if (!fetch_byte(memory, cpu->cs, &cpu->ip, &immediate))
                     goto fetch_fault;
-                if (!guest_borrow_mut(memory, cpu->cs, modrm.offset, 1, &target)) {
+                if (!guest_operand_mut(memory, cpu->cs, modrm.offset, 1, &target)) {
                     stop = CPU_MEMORY;
                     goto fault;
                 }

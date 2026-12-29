@@ -208,7 +208,7 @@ static int run_program(const char *path, const uint8_t *tail, size_t length, Wor
     memset(allocation.bytes, 0, allocation.size);
     GuestMemory memory = {
         .bytes = allocation.bytes, .capacity = allocation.size,
-        .base = ENV_SEGMENT * 16ul, .length = allocation.size
+        .console = config->console, .base = ENV_SEGMENT * 16ul, .length = allocation.size
     };
     long size = allocation.size >= ENV_BYTES ? read_image(path, &memory, allocation.size - ENV_BYTES) : -1;
     ComResult result = {0};

@@ -204,3 +204,14 @@ for the standard map. See [decision 0048](../decisions/0048-empty-lead-list.md).
 ## Unavailable firmware date
 
 [Decision 0030](../decisions/0030-unavailable-date.md) adds a DOS-only fallback to `guest_data8`. Real RAM wins. On a valid map, unmapped linear `FFFF5h..FFFFCh` reads as zero in `GUEST_DOS_DATA`, including segment aliases. The display-only and strict modes retain their previous limits. No word can combine RAM with a synthetic date byte. Fetches, branch targets, stack accesses, writes and DOS buffer borrows still require checked RAM.
+
+## Colour text aperture
+
+A launch can supply a session-local console. On a checked operand miss,
+linear B8000h through BFFFFh then resolves to the very bytes INT 10h uses.
+The 32 KiB region includes eight 4 KiB strides and 96 padding bytes per
+page. Segment aliases and unaligned words work. No wrap, partial overlap,
+spanning past BFFFFh or word starting at offset FFFFh. Fetch, landing,
+image and DOS stream borrows remain RAM-only. Data reads and writes take
+the ordinary RAM path first. No display callback runs per RAM store.
+The renderer can compare 4,000 bytes even after an in-place operand write.

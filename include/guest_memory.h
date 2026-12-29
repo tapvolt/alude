@@ -11,6 +11,7 @@ typedef struct {
     size_t capacity;
     uint32_t base;
     size_t length;
+    struct Console *console; /* Optional data-only overlay. Never part of DOS RAM. */
 } GuestMemory;
 
 /* Nonzero on success. Failure leaves storage and read results unchanged.
@@ -37,6 +38,8 @@ int guest_data16(const GuestMemory *memory, GuestDataMode mode, uint16_t segment
  * valid map succeeds with NULL. Failure leaves the output unchanged. */
 int guest_borrow(const GuestMemory *memory, uint16_t segment, uint16_t offset,
                  size_t count, const uint8_t **span);
+/* Checked memory operands, including the optional colour display. */
+int guest_operand_mut(GuestMemory *m, uint16_t s, uint16_t off, size_t n, uint8_t **p);
 int guest_borrow_mut(GuestMemory *memory, uint16_t segment, uint16_t offset,
                      size_t count, uint8_t **span);
 

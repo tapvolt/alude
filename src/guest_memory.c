@@ -1,5 +1,6 @@
 #include "guest_memory.h"
 #include "dos_layout.h"
+#include "console.h"
 
 #define LINEAR_LIMIT 0x100000ul
 
@@ -36,10 +37,39 @@ int guest_mapped(const GuestMemory *memory, uint16_t segment, uint16_t offset)
     return checked_range(memory, segment, offset, 1, &p);
 }
 
+/* Only a miss outside RAM may request the colour text aperture. Neither
+ * execution targets nor loader/stream borrows can reach this mapping. */
+static int operand(const GuestMemory *m, uint16_t segment, uint16_t offset,
+                   size_t width, uint8_t **span)
+{
+    if (checked_range(m, segment, offset, width, span))
+        return 1;
+    if (!m || !m->console || !guest_valid(m) || width > 0x10000ul - offset)
+        return 0;
+    uint32_t address = (uint32_t)segment * 16ul + offset;
+    if (address < 0xb8000ul || address >= 0xc0000ul || width > 0xc0000ul - address ||
+        (address < m->base + m->length && address + width > m->base))
+        return 0;
+    Console *c = m->console;
+    if (!c->mapped) {
+        c->display = c->acquire(1);
+        if (!c->display)
+            return 0;
+        c->mapped = 1;
+    }
+    *span = (uint8_t *)c->display->bytes + (address - 0xb8000ul);
+    return 1;
+}
+
+int guest_operand_mut(GuestMemory *m, uint16_t s, uint16_t off, size_t n, uint8_t **p)
+{
+    return p && operand(m,s,off,n,p);
+}
+
 int guest_read8(const GuestMemory *memory, uint16_t segment, uint16_t offset, uint8_t *value)
 {
     uint8_t *p;
-    if (!value || !checked_range(memory, segment, offset, 1, &p))
+    if (!value || !operand(memory, segment, offset, 1, &p))
         return 0;
     *value = p[0];
     return 1;
@@ -97,7 +127,7 @@ int guest_data16(const GuestMemory *memory, GuestDataMode mode, uint16_t segment
 int guest_write8(GuestMemory *memory, uint16_t segment, uint16_t offset, uint8_t value)
 {
     uint8_t *p;
-    if (!checked_range(memory, segment, offset, 1, &p))
+    if (!operand(memory, segment, offset, 1, &p))
         return 0;
     p[0] = value;
     return 1;
@@ -106,7 +136,7 @@ int guest_write8(GuestMemory *memory, uint16_t segment, uint16_t offset, uint8_t
 int guest_read16(const GuestMemory *memory, uint16_t segment, uint16_t offset, uint16_t *value)
 {
     uint8_t *p;
-    if (!value || !checked_range(memory, segment, offset, 2, &p))
+    if (!value || !operand(memory, segment, offset, 2, &p))
         return 0;
     *value = (uint16_t)p[0] | ((uint16_t)p[1] << 8);
     return 1;
@@ -115,7 +145,7 @@ int guest_read16(const GuestMemory *memory, uint16_t segment, uint16_t offset, u
 int guest_write16(GuestMemory *memory, uint16_t segment, uint16_t offset, uint16_t value)
 {
     uint8_t *p;
-    if (!checked_range(memory, segment, offset, 2, &p))
+    if (!operand(memory, segment, offset, 2, &p))
         return 0;
     p[0] = (uint8_t)value;
     p[1] = (uint8_t)(value >> 8);

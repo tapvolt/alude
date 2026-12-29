@@ -1,11 +1,12 @@
 #include "guest_memory.h"
 #include <assert.h>
+#include "console.h"
 
 static uint8_t bytes[65536];
 
 static void image_span(void)
 {
-    GuestMemory memory = {bytes, sizeof bytes, 0x10000, sizeof bytes};
+    GuestMemory memory = {.bytes = bytes, sizeof bytes, 0x10000, sizeof bytes};
     uint8_t *image;
 
     /* The 65,279th byte probes oversize at FFFEh, not FFFFh. */
@@ -20,7 +21,7 @@ static void image_span(void)
 
 static void com_addresses(void)
 {
-    GuestMemory memory = {bytes, sizeof bytes, 0x10000, sizeof bytes};
+    GuestMemory memory = {.bytes = bytes, sizeof bytes, 0x10000, sizeof bytes};
     uint8_t value;
 
     assert(guest_write8(&memory, 0x1000, 0, 0xcd) && bytes[0] == 0xcd);
@@ -39,7 +40,7 @@ static void com_addresses(void)
 static void word_boundaries(void)
 {
     uint8_t guarded[] = {0xaa, 0x56, 0x34, 0xbb};
-    GuestMemory memory = {guarded + 1, 3, 0x1ffff, 2};
+    GuestMemory memory = {.bytes = guarded + 1, 3, 0x1ffff, 2};
     uint16_t value = 0xdead;
 
     /* Both bytes are mapped, but only one spelling permits a word. */
@@ -63,7 +64,7 @@ static void word_boundaries(void)
 
 static void span_limits(void)
 {
-    GuestMemory memory = {bytes, sizeof bytes, 0, sizeof bytes};
+    GuestMemory memory = {.bytes = bytes, sizeof bytes, 0, sizeof bytes};
     const uint8_t *text;
     uint8_t *dest = bytes;
 
@@ -82,13 +83,13 @@ static void span_limits(void)
 static void invalid_maps(void)
 {
     GuestMemory invalid[] = {
-        {NULL, 1, 0, 1},
-        {bytes, sizeof bytes, 0, 0},
-        {bytes, 0, 0, 1},
-        {bytes, sizeof bytes, 0, 65537},
-        {bytes, sizeof bytes, 0xfffff, 2},
-        {bytes, sizeof bytes, 0x100000, 1},
-        {bytes, sizeof bytes, UINT32_MAX, 1}
+        {.bytes = NULL, 1, 0, 1},
+        {.bytes = bytes, sizeof bytes, 0, 0},
+        {.bytes = bytes, 0, 0, 1},
+        {.bytes = bytes, sizeof bytes, 0, 65537},
+        {.bytes = bytes, sizeof bytes, 0xfffff, 2},
+        {.bytes = bytes, sizeof bytes, 0x100000, 1},
+        {.bytes = bytes, sizeof bytes, UINT32_MAX, 1}
     };
     uint8_t *dest = bytes;
     assert(!guest_borrow_mut(NULL, 0, 0, 0, &dest));
@@ -102,8 +103,8 @@ static void invalid_maps(void)
 static void linear_limit(void)
 {
     uint8_t last[] = {0, 0xa5};
-    GuestMemory high = {last, sizeof last, 0xfffff, 1};
-    GuestMemory low = {bytes, sizeof bytes, 0, sizeof bytes};
+    GuestMemory high = {.bytes = last, sizeof last, 0xfffff, 1};
+    GuestMemory low = {.bytes = bytes, sizeof bytes, 0, sizeof bytes};
     uint16_t word = 0x1234;
 
     assert(guest_write8(&high, 0xffff, 0x000f, 0x78));
@@ -121,7 +122,7 @@ static void linear_limit(void)
 
 static void empty_lead_bytes(void)
 {
-    GuestMemory map = {bytes, sizeof bytes, 0x1ff0, sizeof bytes};
+    GuestMemory map = {.bytes = bytes, sizeof bytes, 0x1ff0, sizeof bytes};
     const uint8_t *span;
     uint16_t word = 0x1234;
     uint8_t byte = 0xaa;
@@ -157,7 +158,7 @@ static void empty_lead_bytes(void)
 
 static void unavailable_date(void)
 {
-    GuestMemory map = {bytes, sizeof bytes, 0x1ff0, sizeof bytes};
+    GuestMemory map = {.bytes = bytes, sizeof bytes, 0x1ff0, sizeof bytes};
     uint8_t byte = 0xaa;
     uint16_t word = 0xabcd;
     const uint8_t *span;
@@ -196,7 +197,7 @@ static void unavailable_date(void)
 
 static void display_data(void)
 {
-    GuestMemory map = {bytes, sizeof bytes, 0x1ff0, sizeof bytes};
+    GuestMemory map = {.bytes = bytes, sizeof bytes, 0x1ff0, sizeof bytes};
     GuestDataMode mode = GUEST_DISPLAY_UNAVAILABLE;
     uint8_t byte = 0xaa;
     uint16_t word = 0xabba;
@@ -235,8 +236,39 @@ static void display_data(void)
     assert(!guest_data16(&map, mode, 0, 0x44a, &word) && word == 0x1234);
 }
 
+static TextDisplay video;
+static TextDisplay *attach(int present)
+{
+    assert(present);
+    return &video;
+}
+
+static void colour_data(void)
+{
+    Console console = {.acquire = attach};
+    GuestMemory m = {.bytes = bytes, sizeof bytes, 0x2000, sizeof bytes, &console};
+    uint16_t w = 99;
+    uint8_t ch = 42;
+    assert(!guest_write16(&m,0xb800,0x7fff,1) && !console.mapped);
+    assert(!guest_read8(&m,0xc000,0,&ch) && ch == 42);
+    assert(!guest_read16(&m,0xb000,0xffff,&w) && w == 99);
+    assert(!guest_read16(&m,0xb7ff,15,&w) && w == 99);
+    assert(guest_write16(&m,0xb7ff,17,0xdbfe));
+    assert(video.bytes[0][1] == 0xfe && video.bytes[0][2] == 0xdb);
+    assert(guest_read16(&m,0xb800,1,&w) && w == 0xdbfe);
+    assert(guest_write16(&m,0xb800,4095,0xabc4));
+    assert(video.bytes[0][4095] == 0xc4 && video.bytes[1][0] == 0xab);
+    assert(guest_write8(&m,0xbfff,15,0x55));
+    assert(!guest_write16(&m,0xbfff,15,0xabcd));
+    assert(guest_read8(&m,0xb800,32767,&ch) && ch == 0x55);
+    assert(!guest_mapped(&m,0xb800,0));
+    const uint8_t *p;
+    assert(!guest_borrow(&m,0xb800,0,1,&p));
+}
+
 int main(void)
 {
+    colour_data();
     empty_lead_bytes();
     unavailable_date();
     display_data();

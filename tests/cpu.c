@@ -6,9 +6,9 @@
 static uint8_t segment[SEGMENT_SIZE];
 static uint8_t wide[SEGMENT_SIZE + 3];
 
-static GuestMemory full = {segment, sizeof segment, 0, sizeof segment};
-static GuestMemory com_map = {segment, sizeof segment, 0x10000, sizeof segment};
-static GuestMemory wide_map = {wide, sizeof wide, 0x10000, sizeof wide};
+static GuestMemory full = {.bytes = segment, sizeof segment, 0, sizeof segment};
+static GuestMemory com_map = {.bytes = segment, sizeof segment, 0x10000, sizeof segment};
+static GuestMemory wide_map = {.bytes = wide, sizeof wide, 0x10000, sizeof wide};
 
 /* Short mappings exercise real truncation and unmapped targets, not EOF. */
 static GuestMemory limited(GuestMemory memory, size_t length)
@@ -254,7 +254,7 @@ static void code_window(void)
 {
     /* Only CS:0100..0107 is mapped. Jump over HLT to MOV and INT. */
     uint8_t code[] = {0xeb, 1, 0xf4, 0xb8, 0x34, 0x56, 0xcd, 0x21, 0xaa};
-    GuestMemory map = {code, sizeof code, 0x10100, 8};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, 8};
     Cpu cpu = split_cpu, expected = cpu;
     size_t budget = 3;
     uint8_t value;
@@ -409,7 +409,7 @@ static GuestMemory split_map(void)
     memcpy(segment + 0x1200, "[Dd]", 4);
     memcpy(segment + 0x2200, "[Ee]", 4);
     memcpy(segment + 0x3200, "[Ss]", 4);
-    return (GuestMemory){segment, sizeof segment, 0x10100, 0x3203};
+    return (GuestMemory){.bytes = segment, sizeof segment, 0x10100, 0x3203};
 }
 
 static void check_windows(const char *ds, const char *es, const char *ss)
@@ -722,7 +722,7 @@ static void idiv_word_bounds(void)
     expected = cpu;
     segment[0xffff] = 0xf7;
     segment[0] = 0xfb;
-    GuestMemory last = {segment + 0xffff, 1, 0x1ffff, 1};
+    GuestMemory last = {.bytes = segment + 0xffff, 1, 0x1ffff, 1};
     assert(step(&cpu, last) == CPU_FETCH);
     check_cpu(&cpu, &expected);
     assert(step(&cpu, com_map) == CPU_DIVIDE_ERROR);
@@ -844,7 +844,7 @@ static void imul_word(void)
     expected = cpu;
     segment[0xffff] = 0xf7;
     segment[0] = 0xea;
-    GuestMemory last = {segment + 0xffff, 1, 0x1ffff, 1};
+    GuestMemory last = {.bytes = segment + 0xffff, 1, 0x1ffff, 1};
     assert(step(&cpu, last) == CPU_FETCH);
     check_cpu(&cpu, &expected);
     assert(step(&cpu, com_map) == CPU_BUDGET);
@@ -863,7 +863,7 @@ static void cs_mul_word(void)
         cpu.reg[AX] = form & 1 ? 0xffff : 10;
         cpu.reg[DX] = 0x5555;
         cpu.flags = form & 1 ? 0x0602 : 0xffff;
-        GuestMemory map = {segment, sizeof segment, 0x10000, sizeof segment};
+        GuestMemory map = {.bytes = segment, sizeof segment, 0x10000, sizeof segment};
         uint8_t code[] = {0x2e, 0xf7, (mod << 6) | 0x20 | rm, 0, 0};
         unsigned length = 3;
         unsigned offset = 0;
@@ -1031,7 +1031,7 @@ static void cs_byte_immediate(void)
 
 static void display_arithmetic(void)
 {
-    GuestMemory map = {segment, sizeof segment, 0x1ff0, sizeof segment};
+    GuestMemory map = {.bytes = segment, sizeof segment, 0x1ff0, sizeof segment};
     static const uint8_t writes[][6] = {
         {0x80, 0x16, 0x4a, 0, 0},    /* ADC byte [004A],0 */
         {0x83, 0x16, 0x4b, 0, 0},    /* ADC odd word [004B],0 */
@@ -1085,7 +1085,7 @@ static void display_arithmetic(void)
 
 static void display_geometry(void)
 {
-    GuestMemory map = {segment, sizeof segment, 0x1ff0, sizeof segment};
+    GuestMemory map = {.bytes = segment, sizeof segment, 0x1ff0, sizeof segment};
     static const struct {
         uint8_t code[6];
         CpuStop stop;
@@ -1257,7 +1257,7 @@ static void es_direct_byte(void)
     }
 
     /* The normal arena starts at the environment, above the BIOS data area. */
-    GuestMemory map = {segment, sizeof segment, 0x1ff0, sizeof segment};
+    GuestMemory map = {.bytes = segment, sizeof segment, 0x1ff0, sizeof segment};
     Cpu cpu = split_cpu;
     cpu.cs = cpu.ds = 0x0200;
     cpu.es = 0x0040;
@@ -1353,7 +1353,7 @@ static void cs_store_ax(void)
     cpu.cs = 0x40;
     expected = cpu;
     memcpy(segment, "\x2e\xa3\x4a\0", 4);
-    map = (GuestMemory){segment, sizeof segment, 0x500, 4};
+    map = (GuestMemory){.bytes = segment, sizeof segment, 0x500, 4};
     budget = 1;
     assert(cpu_run_with_data(&cpu, &map, &budget, &value, GUEST_DOS_DATA)
            == CPU_MEMORY && !budget);
@@ -2395,7 +2395,7 @@ static void es_byte_immediate(void)
 
 static void es_segment_load(void)
 {
-    GuestMemory map = {segment, sizeof segment, 0x1ff0, sizeof segment};
+    GuestMemory map = {.bytes = segment, sizeof segment, 0x1ff0, sizeof segment};
     Cpu cpu = split_cpu;
     cpu.cs = cpu.es = 0x0200;
     Cpu expected = cpu;
@@ -2421,7 +2421,7 @@ static void es_segment_load(void)
     check_cpu(&cpu, &expected);
     check_windows("[Dd]", "[Ee]", "[Ss]");
 
-    map = (GuestMemory){segment, sizeof segment, 0x10100, sizeof segment};
+    map = (GuestMemory){.bytes = segment, sizeof segment, 0x10100, sizeof segment};
     cpu = split_cpu;
     cpu.es = 0x1010;
     expected = cpu;
@@ -3109,7 +3109,7 @@ static void cs_or_byte(void)
         cpu.reg[BX] = i ? 0xfff5 : 0x4a;
         expected = cpu;
         uint8_t code[] = {0x2e, 0x0a, 0x07};
-        GuestMemory window = {code, sizeof code, cpu.cs * 16ul + COM_ENTRY, sizeof code};
+        GuestMemory window = {.bytes = code, sizeof code, cpu.cs * 16ul + COM_ENTRY, sizeof code};
         assert(step(&cpu, window) == CPU_MEMORY);
         check_cpu(&cpu, &expected);
         budget = 1;
@@ -4506,7 +4506,7 @@ static void segment_memory_modrm(uint8_t prefix, uint8_t op)
         {19, 21, 21, 23, 10, 12, 8, 6}
     };
     uint8_t bytes[128], original[sizeof bytes];
-    GuestMemory map = {bytes, sizeof bytes, 0x10000, sizeof bytes};
+    GuestMemory map = {.bytes = bytes, sizeof bytes, 0x10000, sizeof bytes};
     for (unsigned byte = 0; byte < 256; ++byte) {
         unsigned mod = byte >> 6, rm = byte & 7, reg = (byte >> 3) & 7;
         Cpu cpu = {
@@ -4997,7 +4997,7 @@ static void ss_load_es(void)
 
 static void ss_load_ds(void)
 {
-    GuestMemory map = {segment, sizeof segment, 0x2000, sizeof segment};
+    GuestMemory map = {.bytes = segment, sizeof segment, 0x2000, sizeof segment};
     Cpu cpu = split_cpu;
     cpu.cs = 0x600;
     cpu.ss = 0x300;
@@ -5038,7 +5038,7 @@ static void ss_load_ds(void)
         check_windows("[Dd]", "[Ee]", "[Ss]");
     }
 
-    map = (GuestMemory){segment, sizeof segment, 0x10100, sizeof segment};
+    map = (GuestMemory){.bytes = segment, sizeof segment, 0x10100, sizeof segment};
     cpu = split_cpu;
     cpu.ss = 0x1010;
     expected = cpu;
@@ -5480,7 +5480,7 @@ static void pointer_modrm(uint8_t op, uint16_t flags)
     };
     const Cpu initial = {{1, 2, 3, 9, 0xffff, 13, 17, 25}, 0x1000, 0x1004, 0x1008, 0x100c, 0, 0};
     uint8_t bytes[256], before[sizeof bytes];
-    GuestMemory map = {bytes, sizeof bytes, 0x10000, sizeof bytes};
+    GuestMemory map = {.bytes = bytes, sizeof bytes, 0x10000, sizeof bytes};
     for (unsigned byte = 0; byte < 256; ++byte) {
         unsigned mod = byte >> 6, rm = byte & 7, dst = (byte >> 3) & 7;
         Cpu cpu = initial;
@@ -5921,7 +5921,7 @@ static void ds_stack_wrap(void)
 
 static void ss_push_cs(void)
 {
-    GuestMemory map = {segment, sizeof segment, 0x2100, 0x10000};
+    GuestMemory map = {.bytes = segment, sizeof segment, 0x2100, 0x10000};
     Cpu cpu = split_cpu;
     cpu.cs = 0x0210;
     cpu.ds = 0x0310;
@@ -6083,7 +6083,7 @@ static void push_cs_budget(void)
 
     /* SS:0001 aliases CS:0101. Saving 21CDh replaces two traps with INT 21h. */
     uint8_t bytes[] = {0x0e, 0xf4, 0xf4, ']'};
-    map = (GuestMemory){bytes, sizeof bytes, 0x21dd0, sizeof bytes};
+    map = (GuestMemory){.bytes = bytes, sizeof bytes, 0x21dd0, sizeof bytes};
     cpu = split_cpu;
     cpu.cs = 0x21cd;
     cpu.ss = 0x21dd;
@@ -6421,7 +6421,7 @@ static void retf_alias(void)
     /* STOSB through ES:0009 replaces HLT at CS:0109. DS is unmapped.
      * The hand-built frame starts at SS:0001 (backing index 17). */
     uint8_t bytes[22] = {0xaa, 0xcb};
-    GuestMemory map = {bytes, sizeof bytes, 0x23550, sizeof bytes};
+    GuestMemory map = {.bytes = bytes, sizeof bytes, 0x23550, sizeof bytes};
     memcpy(bytes + 8, "[\xf4\x21]", 4);
     memcpy(bytes + 16, "[\x09\x01\x45\x23]", 6);
     const Cpu initial = {
@@ -6618,7 +6618,7 @@ static void store_mem_modrm(uint8_t op, uint16_t flags)
         {0x1234, 2, 3, 7, 29, 11, 13, 15}, 0x1000, 0x1002, 0x1004, 0x1006, 0, flags
     };
     uint8_t bytes[128], result[sizeof bytes];
-    GuestMemory map = {bytes, sizeof bytes, 0x10000, sizeof bytes};
+    GuestMemory map = {.bytes = bytes, sizeof bytes, 0x10000, sizeof bytes};
     for (unsigned byte = 0; byte < 256; ++byte) {
         unsigned mod = byte >> 6, rm = byte & 7;
         int direct = mod == 0 && rm == 6;
@@ -6870,7 +6870,7 @@ static void ff_modrm(void)
         {28, 25, 18, 7, 31, 11, 13, 15}, 0x1000, 0x1002, 0x1004, 0x1006, 0, 0xa55b
     };
     uint8_t bytes[128], expected_bytes[sizeof bytes];
-    GuestMemory map = {bytes, sizeof bytes, 0x10000, sizeof bytes};
+    GuestMemory map = {.bytes = bytes, sizeof bytes, 0x10000, sizeof bytes};
     for (unsigned byte = 0; byte < 256; ++byte) {
         unsigned mod = byte >> 6, rm = byte & 7;
         unsigned group = (byte >> 3) & 7;
@@ -7310,7 +7310,7 @@ static void indirect_far_jump(void)
     check_cpu(&cpu, &expected);
     assert(!memcmp(segment + 0x3201, "\x05\x33\x00\x10", 4));
 
-    map = (GuestMemory){wide, sizeof wide, 0x10000, sizeof wide};
+    map = (GuestMemory){.bytes = wide, sizeof wide, 0x10000, sizeof wide};
     cpu = split_cpu;
     cpu.ds = cpu.cs;
     expected = cpu;
@@ -8706,7 +8706,7 @@ static void stosb_budget(void)
 {
     /* ES:0001 precedes the opcode at CS:0103, the last byte of the map. */
     uint8_t bytes[] = {'[', '_', ']', 0xaa};
-    GuestMemory map = {bytes, sizeof bytes, 0x10100, 0};
+    GuestMemory map = {.bytes = bytes, sizeof bytes, 0x10100, 0};
     Cpu cpu = split_cpu;
     cpu.ip = 0x103;
     cpu.es = 0x1010;
@@ -9108,7 +9108,7 @@ static void rep_stosb_budget(void)
 {
     /* Data below code; AA is the last mapped byte on exact completion. */
     uint8_t bytes[] = {'[', '_', '_', '_', ']', 0xcd, 0x21, 0xf3, 0xaa};
-    GuestMemory map = {bytes, sizeof bytes, 0x10100, sizeof bytes};
+    GuestMemory map = {.bytes = bytes, sizeof bytes, 0x10100, sizeof bytes};
     Cpu cpu = split_cpu;
     cpu.ip = 0x105;
     cpu.es = 0x1010;
@@ -9242,7 +9242,7 @@ static void single_scasb(void)
 static void repe_scasb(void)
 {
     uint8_t code[] = {0xf3, 0xae};
-    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, sizeof code};
     Cpu cpu = split_cpu;
     cpu.reg[AX] = 0x4a20;
     cpu.reg[CX] = 0;
@@ -9477,7 +9477,7 @@ static void repne_scasb_resume(void)
 {
     /* AL = '4'. Data precedes the code; AE is the last mapped byte. */
     uint8_t bytes[] = {'[', '1', '5', '4', ']', 0xcd, 0x21, 0xf2, 0xae};
-    GuestMemory map = {bytes, sizeof bytes, 0x10100, sizeof bytes};
+    GuestMemory map = {.bytes = bytes, sizeof bytes, 0x10100, sizeof bytes};
     Cpu cpu = split_cpu;
     cpu.ip = 0x105;
     cpu.es = 0x1010;
@@ -9801,7 +9801,7 @@ static void cs_lodsb(void)
     segment[0] = 0xac;
     segment[0x301] = 0xda;
     Cpu expected = cpu;
-    GuestMemory last = {segment + 0xffff, 1, 0x1ffff, 1};
+    GuestMemory last = {.bytes = segment + 0xffff, 1, 0x1ffff, 1};
     size_t budget = 2;
     assert(cpu_run(&cpu, &last, &budget, &value) == CPU_FETCH && budget == 1);
     check_cpu(&cpu, &expected);
@@ -9812,7 +9812,7 @@ static void cs_lodsb(void)
     check_cpu(&cpu, &expected);
 
     /* Both instruction bytes map. DS:SI is valid but CS:SI falls just outside. */
-    GuestMemory map = {segment, sizeof segment, 0x10000, 0x303};
+    GuestMemory map = {.bytes = segment, sizeof segment, 0x10000, 0x303};
     cpu = split_cpu;
     cpu.ds = cpu.cs;
     cpu.cs++;
@@ -9826,7 +9826,7 @@ static void cs_lodsb(void)
     assert(segment[0x2f3] == 0x57 && !memcmp(segment + 0x110, "\x2e\xac", 2));
 
     /* A data-only display byte is visible to LODSB but cannot supply AC. */
-    map = (GuestMemory){segment, sizeof segment, 0x500, 2};
+    map = (GuestMemory){.bytes = segment, sizeof segment, 0x500, 2};
     cpu = split_cpu;
     cpu.cs = 0x40;
     cpu.reg[SI] = 0x4a;
@@ -10213,7 +10213,7 @@ static void exchange_memory_modrm(unsigned bits)
         {0x1234, 0x5678, 0x9abc, 8, 0xfedc, 12, 15, 17}, 0x1000, 0x1002, 0x1004, 0x1006, 0, 0
     };
     uint8_t bytes[128], expected_bytes[sizeof bytes];
-    GuestMemory map = {bytes, sizeof bytes, 0x10000, sizeof bytes};
+    GuestMemory map = {.bytes = bytes, sizeof bytes, 0x10000, sizeof bytes};
     for (unsigned byte = 0; byte < 0xc0; ++byte) {
         unsigned mod = byte >> 6, reg = (byte >> 3) & 7, rm = byte & 7;
         int direct = mod == 0 && rm == 6;
@@ -10678,7 +10678,7 @@ static void flag_effect(uint8_t op, uint16_t flag, int set)
 {
     static const uint16_t flags[] = {0, 1, 0xfffe, 0xffff, 0x0202, 0x0440, 0x0801, 0xa5a4};
     uint8_t code[] = {'[', op, ']'};
-    GuestMemory map = {code + 1, 2, 0x10100, 1}; /* Only CS:0100 is mapped. */
+    GuestMemory map = {.bytes = code + 1, 2, 0x10100, 1}; /* Only CS:0100 is mapped. */
     for (size_t i = 0; i < sizeof flags / sizeof flags[0]; ++i) {
         Cpu cpu = split_cpu, expected;
         cpu.flags = flags[i];
@@ -10747,7 +10747,7 @@ static void pop_flags(void)
 
     /* SS:SP aliases the opcode itself. No write or next-byte fetch. */
     uint8_t alias[] = {0x9d, 0xff};
-    GuestMemory code = {alias, sizeof alias, 0x10100, sizeof alias};
+    GuestMemory code = {.bytes = alias, sizeof alias, 0x10100, sizeof alias};
     cpu = copy_cpu;
     cpu.ss = 0x1001;
     cpu.reg[SP] = 0xf0;
@@ -10765,7 +10765,7 @@ static void pop_flags(void)
 static void load_flags_into_ah(void)
 {
     uint8_t code[] = {0x9f, 0xf4};
-    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, sizeof code};
     uint8_t value;
     /* Vary all five status bits independently, with both stale AH extremes. */
     for (unsigned high = 0; high < 2; ++high) {
@@ -10808,7 +10808,7 @@ static void load_flags_into_ah(void)
 static void store_ah_into_flags(void)
 {
     uint8_t code[] = {0x9e, 0x9f};
-    GuestMemory map = {code, sizeof code, 0x10100, 1};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, 1};
     uint8_t value;
     for (unsigned high = 0; high < 2; ++high) {
         for (unsigned ah = 0; ah < 256; ++ah) {
@@ -10849,7 +10849,7 @@ static void store_ah_into_flags(void)
 static void flag_transfer_prefixes(uint8_t op)
 {
     uint8_t code[] = {0, op};
-    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, sizeof code};
     uint8_t value;
     Cpu cpu;
     size_t budget;
@@ -10867,7 +10867,7 @@ static void flag_transfer_prefixes(uint8_t op)
 static void flag_bounds(uint8_t op, uint16_t before, uint16_t after)
 {
     uint8_t code[] = {op, 0xf4};
-    GuestMemory map = {code, sizeof code, 0x10101, 0};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10101, 0};
     Cpu cpu = split_cpu, expected;
     size_t budget = 0;
     uint8_t value;
@@ -10913,7 +10913,7 @@ static void stc_consumers(void)
 {
     /* STC; JC over HLT; INT 21h */
     uint8_t code[] = {0xf9, 0x72, 1, 0xf4, 0xcd, 0x21};
-    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, sizeof code};
     Cpu initial = split_cpu;
     initial.flags = 0x0202;
     Cpu cpu = initial, expected = initial;
@@ -10947,7 +10947,7 @@ static void interrupt_flags(void)
 {
     /* CLI; INT 21h; STI; INT 1Ah. Only the code is mapped. */
     uint8_t code[] = {0xfa, 0xcd, 0x21, 0xfb, 0xcd, 0x1a};
-    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, sizeof code};
     Cpu cpu = split_cpu, expected = cpu;
     size_t budget = 3;
     uint8_t value;
@@ -10982,7 +10982,7 @@ static void direction_and_interrupt_flags(void)
     static const uint16_t flags[] = {
         0x0603, 0x0403, 0x0403, 0x0603, 0x0603, 0x0403, 0x0003, 0x0203
     };
-    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, sizeof code};
     Cpu cpu = split_cpu;
     cpu.flags = 0x0203;
     Cpu expected = cpu;
@@ -10998,7 +10998,7 @@ static void direction_and_interrupt_flags(void)
 static void carry_operations(uint8_t op)
 {
     uint8_t code[] = {op, op};
-    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, sizeof code};
     static const uint16_t flags[] = {0, 1, 0xffff, 0xfffe, 0x5a5a, 0xa5a5};
     for (size_t i = 0; i < sizeof flags / sizeof flags[0]; ++i) {
         Cpu cpu = split_cpu;
@@ -11254,7 +11254,7 @@ static void neg_registers(void)
     };
     /* Only CS:0100..0101 is mapped, even when negating SP. */
     uint8_t code[2] = {0xf7, 0};
-    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, sizeof code};
     for (unsigned dest = 0; dest < 8; ++dest) {
         code[1] = 0xd8 + dest;
         for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
@@ -11343,7 +11343,7 @@ static void sar_word_one(void)
         {0, 0, CPU_FLAG_PF | CPU_FLAG_ZF}
     };
     uint8_t code[] = {0xd1, 0};
-    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, sizeof code};
     for (unsigned dest = 0; dest < 8; ++dest) {
         code[1] = 0xf8 + dest;
         for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
@@ -11377,7 +11377,7 @@ static void sar_word_one(void)
     uint8_t value;
     assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
     check_cpu(&cpu, &expected);
-    GuestMemory last = {segment + 0xffff, 1, 0x1ffff, 1};
+    GuestMemory last = {.bytes = segment + 0xffff, 1, 0x1ffff, 1};
     assert(step(&cpu, last) == CPU_FETCH);
     check_cpu(&cpu, &expected);
     assert(step(&cpu, com_map) == CPU_BUDGET);
@@ -11398,7 +11398,7 @@ static void sar_word_count(void)
     Cpu expected = cpu;
     segment[0xffff] = 0xd3;
     segment[0] = 0xf9;
-    GuestMemory last = {segment + 0xffff, 1, 0x1ffff, 1};
+    GuestMemory last = {.bytes = segment + 0xffff, 1, 0x1ffff, 1};
     uint8_t value;
     size_t budget = 0;
     assert(cpu_run(&cpu, &last, &budget, &value) == CPU_BUDGET && !budget);
@@ -11453,7 +11453,7 @@ static void shr_word_one(void)
         {0xe9, 0x8007, 0x4003, CPU_FLAG_CF | CPU_FLAG_OF | CPU_FLAG_PF}
     };
     uint8_t code[] = {0xd1, 0};
-    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, sizeof code};
     for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
         Cpu cpu = split_cpu;
         code[1] = cases[i].modrm;
@@ -11475,7 +11475,7 @@ static void shr_word_one(void)
 static void rcl_word(void)
 {
     uint8_t code[] = {0xd1, 0};
-    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, sizeof code};
     for (unsigned dest = 0; dest < 8; ++dest) {
         code[1] = 0xd0 + dest;
         for (unsigned top = 0; top < 4; ++top) {
@@ -11508,7 +11508,7 @@ static void rcl_word(void)
 static void rotate_word_carry(void)
 {
     uint8_t code[] = {0xd1, 0};
-    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, sizeof code};
     for (unsigned dest = 0; dest < 8; ++dest) {
         code[1] = 0xd8 + dest;
         for (unsigned top = 0; top < 4; ++top) {
@@ -11545,7 +11545,7 @@ static void shift_registers(void)
         0x1000, 0x1100, 0x1200, 0x1300, COM_ENTRY, 0
     };
     uint8_t code[2] = {0xd3, 0};
-    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, sizeof code};
     for (unsigned byte = 0xe0; byte <= 0xff; ++byte) {
         if (byte >= 0xf0 && byte < 0xf8)
             continue;
@@ -11774,7 +11774,7 @@ static void es_and_flags_stack(void)
     cpu.reg[SP] = 23;
     cpu.flags = 0x8021;
     memcpy(bytes, code, sizeof code);
-    GuestMemory map = {bytes, sizeof bytes, 0x10000, sizeof bytes};
+    GuestMemory map = {.bytes = bytes, sizeof bytes, 0x10000, sizeof bytes};
     size_t budget = 2;
     uint8_t value;
     assert(cpu_run(&cpu, &map, &budget, &value) == CPU_BUDGET && !budget);
@@ -11791,7 +11791,7 @@ static void es_and_flags_stack(void)
 static void argument_path_instructions(void)
 {
     uint8_t code[] = {0xd1, 0xe3, 0xf7, 0xc6, 1, 0};
-    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, sizeof code};
     Cpu cpu = split_cpu;
     cpu.ip = COM_ENTRY;
     cpu.reg[BX] = 0xc001;
@@ -11830,7 +11830,7 @@ static void argument_path_instructions(void)
 static void immediate_shifts(void)
 {
     uint8_t code[] = {0xc1, 0, 0};
-    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, sizeof code};
     for (unsigned dest = 0; dest < 8; ++dest) {
         code[1] = 0xe0 + dest;
         for (unsigned count = 0; count <= 255; ++count) {
@@ -11873,7 +11873,7 @@ static void shift_faults(uint8_t opcode)
         const uint8_t original[] = {opcode, byte, 0xff, 0xff, 4};
         uint8_t code[sizeof original];
         memcpy(code, original, sizeof code);
-        GuestMemory map = {code, sizeof code, 0x10101, length};
+        GuestMemory map = {.bytes = code, sizeof code, 0x10101, length};
         for (unsigned count = 0; count <= 1; ++count) {
             Cpu cpu = split_cpu;
             cpu.ip = 0x101;
@@ -11928,7 +11928,7 @@ static void shift_wrap(void)
 static void neg_byte(void)
 {
     uint8_t code[] = {0xf6, 0};
-    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, sizeof code};
     for (unsigned reg = 0; reg < 8; ++reg) {
         code[1] = 0xd8 + reg;
         for (unsigned x = 0; x < 256; ++x) {
@@ -12338,7 +12338,7 @@ static void operand_faults(void)
 static void mapping_edges(void)
 {
     uint8_t bytes[] = {0x40, 0x41, 0xaa};
-    GuestMemory memory = {bytes, sizeof bytes, 0, 2};
+    GuestMemory memory = {.bytes = bytes, sizeof bytes, 0, 2};
     Cpu cpu = {0};
     size_t budget = 3;
     uint8_t value;
@@ -12705,7 +12705,7 @@ static void rotate_word_one(void)
         {0xffff, 0xffff, 0xffff, CPU_FLAG_CF, CPU_FLAG_CF}
     };
     uint8_t code[] = {0xd1, 0};
-    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, sizeof code};
     for (unsigned right = 0; right < 2; ++right) {
         for (unsigned dest = 0; dest < 8; ++dest) {
             code[1] = (right ? 0xc8 : 0xc0) + dest;
@@ -12742,7 +12742,7 @@ static void rotate_word_one(void)
     uint8_t value;
     assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
     check_cpu(&cpu, &expected);
-    GuestMemory last = {segment + 0xffff, 1, 0x1ffff, 1};
+    GuestMemory last = {.bytes = segment + 0xffff, 1, 0x1ffff, 1};
     assert(step(&cpu, last) == CPU_FETCH);
     check_cpu(&cpu, &expected);
     assert(step(&cpu, com_map) == CPU_BUDGET);
@@ -12758,7 +12758,7 @@ static void rotate_word_one(void)
 static void rcr_byte_one(void)
 {
     uint8_t code[] = {0xd0, 0};
-    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, sizeof code};
     for (unsigned dest = 0; dest < 8; ++dest) {
         code[1] = 0xd8 + dest;
         unsigned reg = dest & 3, shift = dest >= 4 ? 8 : 0;
@@ -12800,7 +12800,7 @@ static void rcr_byte_one(void)
     uint8_t value;
     assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
     check_cpu(&cpu, &expected);
-    GuestMemory last = {segment + 0xffff, 1, 0x1ffff, 1};
+    GuestMemory last = {.bytes = segment + 0xffff, 1, 0x1ffff, 1};
     assert(step(&cpu, last) == CPU_FETCH);
     check_cpu(&cpu, &expected);
     assert(step(&cpu, com_map) == CPU_BUDGET);
@@ -12835,7 +12835,7 @@ static void rol_byte_one(void)
         {0xc0, 0x81, CPU_FLAG_CF}, {0xff, 0xff, CPU_FLAG_CF}
     };
     uint8_t code[] = {0xd0, 0xc0};
-    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, sizeof code};
     for (unsigned dest = 0; dest < 8; ++dest) {
         code[1] = 0xc0 + dest;
         unsigned reg = dest & 3;
@@ -12870,7 +12870,7 @@ static void rol_byte_one(void)
     size_t budget = 0;
     assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
     check_cpu(&cpu, &expected);
-    GuestMemory last = {segment + 0xffff, 1, 0x1ffff, 1};
+    GuestMemory last = {.bytes = segment + 0xffff, 1, 0x1ffff, 1};
     assert(step(&cpu, last) == CPU_FETCH);
     check_cpu(&cpu, &expected);
     assert(step(&cpu, com_map) == CPU_BUDGET);
@@ -12905,7 +12905,7 @@ static void shift_byte_one(unsigned base)
     const struct ShiftCase *cases = base == 0xe0 ? left : right;
     size_t count = base == 0xe0 ? sizeof left / sizeof left[0] : sizeof right / sizeof right[0];
     uint8_t code[] = {0xd0, 0};
-    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, sizeof code};
     for (unsigned dest = 0; dest < 8; ++dest) {
         code[1] = base + dest;
         unsigned reg = dest & 3;
@@ -12945,7 +12945,7 @@ static void shl_byte_one(void)
     uint8_t value;
     assert(cpu_run(&cpu, &com_map, &budget, &value) == CPU_BUDGET && !budget);
     check_cpu(&cpu, &expected);
-    GuestMemory opcode_only = {segment + 0xffff, 1, 0x1ffff, 1};
+    GuestMemory opcode_only = {.bytes = segment + 0xffff, 1, 0x1ffff, 1};
     assert(step(&cpu, opcode_only) == CPU_FETCH);
     check_cpu(&cpu, &expected);
     assert(step(&cpu, com_map) == CPU_BUDGET);
@@ -13010,7 +13010,7 @@ static void shr_byte_by_cl(void)
         {0xfe, 255, 0, CPU_FLAG_ZF | CPU_FLAG_PF}
     };
     uint8_t code[] = {0xd2, 0xe8};
-    GuestMemory map = {code, sizeof code, 0x10100, sizeof code};
+    GuestMemory map = {.bytes = code, sizeof code, 0x10100, sizeof code};
     for (unsigned dest = 0; dest < 8; ++dest) {
         code[1] = (uint8_t)(0xe8 + dest);
         unsigned reg = dest & 3;

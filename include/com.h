@@ -2,6 +2,7 @@
 #define ALUDE_COM_H
 
 #include "cpu.h"
+#include "console.h"
 #include "dos_layout.h"
 #include "guest_memory.h"
 
@@ -140,6 +141,7 @@ ComResult com_run_with_drive(GuestMemory *memory, size_t program_bytes, size_t s
 typedef struct {
     const DosDrive *drive;
     DosVersion version;
+    Console *console;
 } ComConfig;
 
 ComResult com_run_configured(GuestMemory *memory, size_t program_bytes, size_t size,

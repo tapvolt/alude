@@ -4,7 +4,7 @@
 
 /* Unaligned guards are mapped but not part of the arena. */
 static uint8_t bytes[1 + 16 + 65536 + 1];
-static GuestMemory memory = {bytes, sizeof bytes, 0xffff, sizeof bytes};
+static GuestMemory memory = {.bytes = bytes, sizeof bytes, 0xffff, sizeof bytes};
 
 static void check_capacity(const DosBlocks *blocks, uint16_t psp, uint16_t expected)
 {
@@ -32,7 +32,7 @@ static void launch_end(void)
     assert(!dos_program_capacity(&blocks, 0x1002, NULL));
 
     /* The last paragraph is mapped, but its exclusive end is not a word. */
-    GuestMemory high = {bytes, sizeof bytes, 0xffe00, 512};
+    GuestMemory high = {.bytes = bytes, sizeof bytes, 0xffe00, 512};
     DosBlocks top = {&high, 0xffe0, 0x10000, 2, {
         {0xffe0, 31, DOS_PROGRAM, 0xffe0}, {0xffff, 1, DOS_FREE, 0}
     }};
@@ -120,7 +120,7 @@ static void reject_resize(DosBlocks *blocks, uint16_t psp, uint16_t start, uint3
 static void auxiliary_before_program(void)
 {
     /* Synthetic minimum layout: one owned paragraph, then a full COM window. */
-    GuestMemory map = {bytes + 1, sizeof bytes - 2, 0x1ff0, 65552};
+    GuestMemory map = {.bytes = bytes + 1, sizeof bytes - 2, 0x1ff0, 65552};
     DosBlocks blocks = {&map, 0x01ff, 0x1200, 2, {
         {0x01ff, 1, DOS_AUXILIARY, 0x0200}, {0x0200, 0x1000, DOS_PROGRAM, 0x0200}
     }};
@@ -279,7 +279,7 @@ static void reject_partition(DosBlocks *blocks)
 
 static void malformed_partitions(void)
 {
-    GuestMemory map = {bytes, sizeof bytes, 0x10000, 512};
+    GuestMemory map = {.bytes = bytes, sizeof bytes, 0x10000, 512};
     const DosBlocks valid = {&map, 0x1000, 0x1020, 4, {
         {0x1000, 16, DOS_PROGRAM, 0x1000}, {0x1010, 4, DOS_AUXILIARY, 0x1000},
         {0x1014, 8, DOS_FREE, 0}, {0x101c, 4, DOS_RESERVED, 0}

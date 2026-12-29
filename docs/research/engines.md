@@ -305,3 +305,12 @@ The MZ header occupies 512 bytes and declares one relocation. The
 12,020-byte load image starts execution at relative CS:IP 0000:0000.
 Direct inspection left eleven indirect transfers unresolved. No claim
 of complete instruction coverage follows from that inspection.
+
+## ALUDE text glyphs
+
+The bitmap in src/font.c is original project artwork drawn for this
+implementation. Its indexes follow the IBM PC character repertoire, with
+line drawing extended to the cell edges and no ninth pixel column. It
+contains no ROM dump, third-party font file or external font code. Keep
+the source under the same terms as ALUDE. No external editor or executable
+is a dependency of the screen.

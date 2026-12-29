@@ -64,3 +64,16 @@ initializes all pages including padding; scrolling and repeats stay visible.
 Shape scanlines are 0..7 for the initial font. Attribute byte bits 0..3
 select foreground, 4..6 background, bit 7 selects blink or bright background.
 The portable tests exercise these operations on host and in 68000 vamos.
+
+### OCS presentation
+
+Use one dirty comparison per eligible presentation (40 ms, half-second
+phase), including old and new cursor coverage. A stable page repaints
+zero cells. A forced first or final frame paints 2,000. This bounds work
+without putting a dirty callback in the guest write path or missing alias
+writes. Each 8x8 glyph maps to one byte across eight rows of four planes.
+A 640x200 four-plane bitmap requires 64,000 Chip bytes excluding system
+overhead. The same noninterlaced geometry fits PAL and NTSC. Intuition
+owns the screen and backdrop window. Program-owned glyphs require no
+installed font. Render tests exercise the portable callback independent
+of native window creation.

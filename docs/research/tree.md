@@ -151,7 +151,53 @@ All six TREE calls returned zero. The A500 control boot verified the
 two command tails, redirected input and catalog before the two utility
 boots. The A500 commands measured 92 and 98 bytes before the line feed.
 
-## What passed
+## Distinguish an empty directory from a missing path
+
+**Check the exit status before accepting a report.** The catalog above
+contains an empty TMP directory. BAD has no entry. Both commands printed
+`No sub-directories exist` after the path heading. Only the status
+distinguished success from failure independently of the path spelling.
+
+```sh
+./build/alude --dos=4.00 --catalog D:0:LOGS D:1:SUB D:0:TMP F:1:A.LOG:5 F:2:N.ERR:7 -- TREE.COM '\TMP /A /F  ' </dev/null >tmp.out
+printf '%s\n' "$?"
+./build/alude --dos=4.00 --catalog D:0:LOGS D:1:SUB D:0:TMP F:1:A.LOG:5 F:2:N.ERR:7 -- TREE.COM '\BAD /A /F  ' </dev/null >bad.out
+printf '%s\n' "$?"
+```
+
+The host and 68000 vamos returned **0** for `\TMP` and **1** for `\BAD`,
+with empty stderr. On the emulated A500, use the same short names as
+above on separate fresh drives. Save each report before switching drives.
+
+```text
+A <e >m --dos=4.00 --catalog D:0:LOGS D:1:SUB D:0:TMP F:1:A.LOG:5 F:2:N.ERR:7 -- T "\TMP /A /F  "
+RC >DH0:m.rc
+A <e >m --dos=4.00 --catalog D:0:LOGS D:1:SUB D:0:TMP F:1:A.LOG:5 F:2:N.ERR:7 -- T "\BAD /A /F  "
+RC >DH0:m.rc
+```
+
+The immediate `m.rc` contained one byte, hex `00` then `01` respectively.
+The A500 test captured no separate guest stderr. All three targets produced
+these exact 60-byte reports, including the NUL at offset 30 and extra LF.
+
+```python
+from pathlib import Path
+
+for name, path in [("tmp.out", b"C:\\TMP"), ("bad.out", b"C:\\BAD")]:
+    report = (b"Directory PATH listing\r\n" + path + b"\x00\r\n"
+              + b"No sub-directories exist\r\n\n")
+    assert len(report) == 60 and Path(name).read_bytes() == report
+```
+
+The missing path remains a diagnostic case. The earlier native build
+stopped at IP 149Fh with status 10 after the 33-byte heading. The
+[IFSFUNC installation reply](../decisions/0049-ifs-installation.md)
+in `7a6a59a` let TREE return 1. The expected `Invalid path` text was
+absent from both native streams. [DOS handle 2](../architecture/runtime.md#redirected-stream-handles)
+is opaque. The native empty case used `9b056eb`, and both Amiga emulators
+used the same `7a6a59a` executable.
+
+## Directory listing test setup
 
 At `9b056eb` each target returned zero. The native CLI and 68000 vamos
 (2 MiB) produced empty stderr. A separate vamos driver redirected input.

@@ -335,6 +335,76 @@ directly and recorded the three return codes. It could continue after
 an error. After shutdown we verified three distinct files, three zero
 statuses and the end marker. The A500 test captured no separate stderr.
 
+## Count each size across the whole listing
+
+The [adjacent count](#count-adjacent-file-sizes) splits the three
+65,537-byte files into two groups. To get one count per size, start
+with the original 24-byte file o, while it still has one line per file.
+Sort those lines before counting. Sorting the earlier count report r
+would keep the counts attached to the sizes and give a different result.
+
+Copy the 8,409-byte [FreeDOS SORT](engines.md#freedos-sort--external-research-only)
+as S on the host and use U from the previous example. Use fresh q and r
+in a separate directory with ALUDE and the saved o. Leave the two spaces
+after `-c` inside the quotes.
+
+```sh
+printf '65537\r\n65537\r\n0\r\n65537\r\n' | cmp - o || exit 1
+./alude S <o >q || exit 1
+printf '0\r\n65537\r\n65537\r\n65537\r\n' | cmp - q || exit 1
+./alude U '-c  ' <q >r || exit 1
+printf '   1 0\r\n   3 65537\r\n' | cmp - r || exit 1
+```
+
+On a fresh AmigaDOS drive copy the saved o as b. Use A for ALUDE and T
+for SORT.EXE because S is the system directory on this drive.
+Check each return code and file before continuing. With the RC helper,
+each status file should contain one zero byte.
+
+```text
+A <b >q T
+RC >DH0:q.rc
+A <q >r U "-c  "
+RC >DH0:r.rc
+```
+
+Read the first column as a file count and the second as bytes per file.
+The 20-byte r has two CRLF-terminated lines:
+
+```text
+   1 0
+   3 65537
+```
+
+SORT compares text. Equal decimal strings group together, but a size
+like 10 can precede 2. Equal sizes alone cannot identify duplicate contents.
+
+### What the sorted comparison checked
+
+The host and 68000 vamos (2 MiB) each read their own saved FAM output.
+UNIQ read the file SORT wrote. Both handoffs matched by device, inode
+and digest. Both utilities returned zero with empty stderr. FreeDOS ran
+SORT on the saved 24 bytes from its earlier FAM test, then UNIQ on the
+saved SORT result in a separate boot. The FreeDOS input came from a
+literal listing of the four synthetic records.
+
+For this comparison FS-UAE emulated a cycle-exact 68000 A500 with
+Kickstart 1.3 and 512 KiB Chip RAM only. All three ALUDE runs used
+128 KiB of guest RAM and DOS 3.30. A fresh control boot checked SORT’s
+empty argument tail and echoed the sorted input. The earlier controls
+covered the unsorted input and UNIQ’s argument. A separate report boot
+fed q directly to UNIQ. The script recorded each status immediately
+and could continue after an error. After shutdown both status bytes
+were zero, the end marker was present and q and r matched the other
+runs byte for byte. The emulator captured no separate guest stderr.
+
+The A500 input b came from the earlier report’s saved o. Later vamos
+staging overwrote five setup files in that earlier test directory.
+We verified all 44 files listed in the two original receipts and checked
+o against the host, vamos and FreeDOS copies. The original setup can
+no longer be verified in full. The new boots used a separate directory
+with independently checked inputs.
+
 ## A two-command Amiga report
 
 To list the values from the Alpha rows of a simple comma-separated log,
